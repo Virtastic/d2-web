@@ -10,6 +10,11 @@
 // (imploded sectors) and d2data.mpq's fix-key encrypted (listfile) run on both sets; the cases on
 // d2sfx.mpq and d2char.mpq (encrypted DLLs, sector CRCs and (attributes)) skip where those archives
 // are the empty stand-ins, which is decided from the file size on disk, not through SFile.
+//
+// There are two editions of d2sfx.mpq and d2char.mpq: one also holds the 1.00 programs and an
+// (attributes) file, the other (48928963 and 263369609 bytes) does not. Each has its own expected
+// values, the second's from a second independent reader (JavaScript, after the same format
+// documentation), and the edition too is told from the file size on disk.
 #include "Source/Storm/Source/SErr.h"
 #include "Source/Storm/Source/SFile.h"
 #include "Source/Storm/Source/SMem.h"
@@ -68,7 +73,16 @@ bool ArchiveHasFiles(const char * szName) {
     return stat(DataPath(szName).c_str(), &st) == 0 && st.st_size > 4096;
 }
 
-#define SFILE_REQUIRE_ARCHIVE(szName)                                                          \
+// The edition of d2sfx.mpq and d2char.mpq without the 1.00 programs.
+bool WithoutPrograms(const char * szName) {
+    struct stat st;
+    if (stat(DataPath(szName).c_str(), &st) != 0) {
+        return false;
+    }
+    return st.st_size == (strcmp(szName, "d2sfx.mpq") == 0 ? 48928963 : 263369609);
+}
+
+#define SFILE_REQUIRE_ARCHIVE(szName)                                                         \
     do {                                                                                       \
         if (!ArchiveHasFiles(szName)) {                                                        \
             MESSAGE("skipped: ", szName, " is missing or empty in this data set (the trimmed one)"); \
@@ -137,6 +151,19 @@ const Expect kChar[] = {
     {"data\\global\\CHARS\\AM\\COF\\AMDDHTH.COF", 54, 48, 0x657ce49d},
     {"D2Client.dll", 1175609, 626059, 0x1d42e929},
 };
+// The edition without the programs: encrypted sounds, stored raw and packed, and each archive's
+// encrypted (listfile), of 27 and 103 sectors.
+const Expect kSfxNoPrograms[] = {
+    {"data\\global\\sfx\\Cursor\\pickup.wav", 1676, 1684, 0xa0fc9444},
+    {"data\\global\\sfx\\Item\\monsterbone.wav", 7480, 7301, 0x96a47b51},
+    {"data\\global\\sfx\\Ambient\\Event\\loon1.wav", 31480, 25794, 0xf62d585b},
+    {"(listfile)", 107356, 14317, 0xb63064e3},
+};
+const Expect kCharNoPrograms[] = {
+    {"data\\global\\CHARS\\AM\\COF\\AMA21HT.COF", 2284, 271, 0x4dcfd0c2},
+    {"data\\global\\CHARS\\AM\\COF\\AMDDHTH.COF", 54, 48, 0x657ce49d},
+    {"(listfile)", 418240, 49210, 0x51ff5518},
+};
 // Patch_D2.mpq (the same file in both data sets): every entry imploded under the old flag
 // (0x80000100, no compression-type byte), one sector, 106 sectors, and a WAV that barely packs.
 const char kPatchMpq[] = "Patch_D2.mpq";
@@ -173,6 +200,10 @@ const uint8_t kVerSigHead[16] = {0xf9, 0x5d, 0x6b, 0xd7, 0x66, 0x4d, 0xd8, 0x88,
 // The same over Patch_D2.mpq (2111804 bytes).
 const uint8_t kPatchSigHead[16] = {0x59, 0x65, 0xb1, 0xf0, 0x09, 0x92, 0xe6, 0x55,
                                    0x4b, 0x06, 0x01, 0x2b, 0x26, 0xdd, 0x34, 0x50};
+// The same over a Patch_D2.mpq holding only what the 1.14d patcher carries (1867572 bytes), without
+// what earlier patches left in an installed one. The entries of kPatch are the same in both.
+const uint8_t kPatcherSigHead[16] = {0xd1, 0x24, 0x9c, 0xc0, 0xed, 0x63, 0x69, 0x9b,
+                                     0x6f, 0xed, 0x8f, 0x3d, 0x9d, 0xb4, 0x5f, 0xc8};
 
 // Seeks and partial reads of one open file against its whole contents, read first from its start.
 // The file spans more than seven sectors of 4096 bytes and is at least 25000 + 300 * 37 bytes long.
@@ -280,7 +311,9 @@ TEST_CASE("storm: SFile reads encrypted fix-key files from d2sfx.mpq") {
     SFILE_REQUIRE_ARCHIVE("d2sfx.mpq");
     Archive a("d2sfx.mpq", 0);
     REQUIRE(a.p != nullptr);
-    for (const Expect & e : kSfx) {
+    const bool bNoPrograms = WithoutPrograms("d2sfx.mpq");
+    for (const Expect & e : bNoPrograms ? std::vector<Expect>(std::begin(kSfxNoPrograms), std::end(kSfxNoPrograms))
+                                        : std::vector<Expect>(std::begin(kSfx), std::end(kSfx))) {
         CAPTURE(e.szName);
         D2MPQFileStrc * h = Open(a.p, e.szName);
         REQUIRE(h != nullptr);
@@ -292,11 +325,11 @@ TEST_CASE("storm: SFile reads encrypted fix-key files from d2sfx.mpq") {
         CHECK(Crc(v) == e.nCrc);
         CHECK(F::SFileCloseFile(h));
     }
-    D2MPQFileStrc * h = Open(a.p, "D2.LNG");
+    // A program starts with MZ, a sound with RIFF.
+    D2MPQFileStrc * h = Open(a.p, bNoPrograms ? kSfxNoPrograms[0].szName : "D2.LNG");
     REQUIRE(h != nullptr);
     std::vector<uint8_t> v = ReadAll(h);
-    CHECK(v[0] == 'M');
-    CHECK(v[1] == 'Z');
+    CHECK(memcmp(v.data(), bNoPrograms ? "RIFF" : "MZ", bNoPrograms ? 4 : 2) == 0);
     F::SFileCloseFile(h);
 }
 
@@ -346,7 +379,9 @@ TEST_CASE("storm: SFile reads imploded files and a 1.1 MB encrypted file from d2
     SFILE_REQUIRE_ARCHIVE("d2char.mpq");
     Archive a("d2char.mpq", 0);
     REQUIRE(a.p != nullptr);
-    for (const Expect & e : kChar) {
+    for (const Expect & e : WithoutPrograms("d2char.mpq")
+                                ? std::vector<Expect>(std::begin(kCharNoPrograms), std::end(kCharNoPrograms))
+                                : std::vector<Expect>(std::begin(kChar), std::end(kChar))) {
         CAPTURE(e.szName);
         D2MPQFileStrc * h = Open(a.p, e.szName);
         REQUIRE(h != nullptr);
@@ -407,13 +442,14 @@ TEST_CASE("storm: SFileSetFilePointer and partial reads match the whole file") {
         CheckSeeksAndPartialReads(h, kPatch[1].nSize);
         F::SFileCloseFile(h);
     }
-    SUBCASE("d2sfx.mpq Bnclient.dll") {
+    SUBCASE("d2sfx.mpq Bnclient.dll, or its (listfile)") {
         SFILE_REQUIRE_ARCHIVE("d2sfx.mpq");
+        const Expect & e = WithoutPrograms("d2sfx.mpq") ? kSfxNoPrograms[3] : kSfx[1];
         Archive a("d2sfx.mpq", 0);
         REQUIRE(a.p != nullptr);
-        D2MPQFileStrc * h = Open(a.p, "Bnclient.dll");
+        D2MPQFileStrc * h = Open(a.p, e.szName);
         REQUIRE(h != nullptr);
-        CheckSeeksAndPartialReads(h, 159744);
+        CheckSeeksAndPartialReads(h, e.nSize);
         F::SFileCloseFile(h);
     }
 }
@@ -422,6 +458,41 @@ TEST_CASE("storm: SFile takes per-file CRC, MD5 and time from the archive's (att
     ENGINE_TEST_REQUIRE_DATA();
     // Only the full d2sfx.mpq carries sector-CRC files and an (attributes) file.
     SFILE_REQUIRE_ARCHIVE("d2sfx.mpq");
+    if (WithoutPrograms("d2sfx.mpq")) {
+        // This edition's has none; d2xvideo.mpq's (attributes) has CRCs and times (flags 3), and
+        // the independent reader computes the same CRC over the film. Without the third table the
+        // MD5 reads as zero.
+        SFILE_REQUIRE_ARCHIVE("d2xvideo.mpq");
+        Archive x("d2xvideo.mpq", 0);
+        REQUIRE(x.p != nullptr);
+        D2MPQFileStrc * h = Open(x.p, "Data\\Local\\Video\\ENG\\D2x_Out_640x146.bik");
+        REQUIRE(h != nullptr);
+        CHECK((uint32_t)F::GetFileCrc(h) == 0x40a26fe8u);
+        CHECK((uint32_t)F::GetFileCrc(h) == Crc(ReadAll(h)));
+        uint32_t aMd5[4] = {1, 2, 3, 4};
+        CHECK(F::GetFileMD5(h, aMd5));
+        CHECK(aMd5[0] == 0);
+        CHECK(aMd5[3] == 0);
+        FILETIME ft;
+        ft.dwLowDateTime = ft.dwHighDateTime = 0x55;
+        CHECK(F::GetFileTimestamp(h, &ft));
+        CHECK(ft.dwLowDateTime == 0x3b03d700u);
+        CHECK(ft.dwHighDateTime == 0x1c0d430u);
+        CHECK(!F::GetFileTimestamp(h, nullptr));
+        void * pOwner = nullptr;
+        CHECK(F::SFileGetFileTime(h, &pOwner));
+        CHECK(pOwner == (void *)x.p);
+        F::SFileCloseFile(h);
+        // Its (listfile) has a CRC and no time.
+        h = Open(x.p, "(listfile)");
+        REQUIRE(h != nullptr);
+        CHECK((uint32_t)F::GetFileCrc(h) == 0xfa55e110u);
+        CHECK(F::GetFileTimestamp(h, &ft));
+        CHECK(ft.dwLowDateTime == 0);
+        CHECK(ft.dwHighDateTime == 0);
+        F::SFileCloseFile(h);
+        return;
+    }
     Archive a("d2sfx.mpq", 0);
     REQUIRE(a.p != nullptr);
     // d2sfx's (attributes) has all three tables (flags 7). curindx.wav's CRC entry is ef692489,
@@ -619,9 +690,10 @@ TEST_CASE("storm: SFile reads through the CD thread and with OVERLAPPED requests
     SUBCASE("Patch_D2.mpq monstats.txt") {
         CheckCdThreadAndOverlapped(kPatchMpq, kPatch[1].szName, kPatch[1].nCrc, 70001);
     }
-    SUBCASE("d2sfx.mpq Bnclient.dll") {
+    SUBCASE("d2sfx.mpq Bnclient.dll, or its (listfile)") {
         SFILE_REQUIRE_ARCHIVE("d2sfx.mpq");
-        CheckCdThreadAndOverlapped("d2sfx.mpq", "Bnclient.dll", 0xb1dee43fu, 70001);
+        const Expect & e = WithoutPrograms("d2sfx.mpq") ? kSfxNoPrograms[3] : kSfx[1];
+        CheckCdThreadAndOverlapped("d2sfx.mpq", e.szName, e.nCrc, 70001);
     }
 }
 
@@ -710,7 +782,11 @@ TEST_CASE("storm: AuthenticateArchiveEx checks a strong signature appended to an
     ENGINE_TEST_REQUIRE_DATA();
     namespace S = Storm::Source::SSignature;
     std::vector<uint8_t> vMpq = ReadDiskFile(DataPath(kPatchMpq));
-    REQUIRE(vMpq.size() == 2111804);
+    const bool bPatcher = vMpq.size() == 1867572;
+    if (!bPatcher) {
+        REQUIRE(vMpq.size() == 2111804);
+    }
+    const uint8_t * pSigHead = bPatcher ? kPatcherSigHead : kPatchSigHead;
     // Without a strong signature the Blizzard key check reports 1 (none) and fails.
     {
         Archive a(kPatchMpq, 0);
@@ -730,7 +806,7 @@ TEST_CASE("storm: AuthenticateArchiveEx checks a strong signature appended to an
     uint32_t nLen = (uint32_t)nArchive;
     REQUIRE(S::SSignatureGenerate(vMpq.data(), &nLen, (void *)kModulus, 64, (void *)kPrivate, 64, (void *)kPublic, 4));
     REQUIRE(nLen == vMpq.size());
-    CHECK(memcmp(vMpq.data() + nArchive + 4, kPatchSigHead, sizeof(kPatchSigHead)) == 0);
+    CHECK(memcmp(vMpq.data() + nArchive + 4, pSigHead, sizeof(kPatchSigHead)) == 0);
     const char * szSigned = "storm2_signed_test.mpq";
     FILE * f = fopen(szSigned, "wb");
     REQUIRE(f != nullptr);
