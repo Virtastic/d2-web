@@ -1,0 +1,36 @@
+# Other Multiplayer, TCP/IP, Join Game, 127.0.0.1; Create New Character (the browser starts with
+# none), OK. The server's copy of that name is the one that plays. netplay.sh puts the class's
+# place and the name in the capitals.
+10000 click 780 20
+16000 down 400 416
+16150 up 400 416
+20000 down 400 334
+20150 up 400 334
+24000 down 400 248
+24150 up 400 248
+27000 type 127.0.0.1
+29000 down 468 322
+29150 up 468 322
+37000 down 116 498
+37150 up 116 498
+41000 move CLASSX CLASSY
+42000 down CLASSX CLASSY
+42150 up CLASSX CLASSY
+46000 type NAME
+47000 shot /shots/create.bmp
+48000 down 698 554
+48150 up 698 554
+# In the game: a click on Warriv's greeting ends it, if it came up. Look, walk this player's turn
+# (two clicks on the ground, at netplay.sh's times), look after each player's turn, then open the
+# party screen.
+73000 down 400 60
+73150 up 400 60
+84000 shot /shots/both.bmp
+WALK1 down WALKTO
+WALK1 up WALKTO
+WALK2 down WALKTO
+WALK2 up WALKTO
+98000 shot /shots/walk1.bmp
+112000 shot /shots/walk2.bmp
+113000 key P
+116000 shot /shots/party.bmp

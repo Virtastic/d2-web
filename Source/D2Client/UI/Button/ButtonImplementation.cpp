@@ -1,0 +1,157 @@
+#include "Source/D2Client/UI/Button/ButtonImplementation.h"
+#include "Source/D2CMP/D2CMP.h"
+#include "Source/D2Client/ButtonWrapper.h"
+#include "Source/D2Client/Engine/Cursor.h"
+#include "Source/D2Client/D2GfxDataStrc.h"
+#include "Source/D2Client/Sound/Sound.h"
+#include "Source/D2Client/UI/EscMenu.h"
+#include "Source/D2Client/UI/ui.h"
+#include "Source/D2Lang/D2Lang.h"
+#include "Source/D2Win/D2Win.h"
+#include "Source/D2gfx/D2gfx.public.h"
+#include "Source/Storm/Storm.h"
+#include "Source/D2Client/D2Client.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Client/UI/UIWidgetClasses.h"
+#include "Source/D2Client/UI/Button/ButtonImplementation.data.h"
+#include "Source/D2Client/UI/UIWidget.h"
+
+uint16_t gaButtonDescriptors[4] = { 0x10, 0xd49, 0xa, 0x102e };
+
+ButtonImplementationClass::~ButtonImplementationClass() {
+    pVtable = (UIWidgetVtable*)(void*)D2Client::UI::Button::ButtonImplementation::vftable;
+}
+
+namespace D2Client::UI::Button::ButtonImplementation {
+
+int __thiscall GetValue(::ButtonImplementation * pThis) {
+    return 0;
+}
+
+void __thiscall SetAccelerator(::ButtonImplementation * pThis, BOOL bEnable) {
+    pThis->bAcceptEnterKey = bEnable;
+}
+
+int __thiscall OnMouseDown(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    int32_t nMouseX = (int32_t)pMsg->uLParam.sMousePos.nMouseX;
+    int32_t nMouseY = (int32_t)pMsg->uLParam.sMousePos.nMouseY;
+    if (nMouseX >= pThis->nPosX && nMouseX <= pThis->nWidth + pThis->nPosX && nMouseY >= pThis->nPosY - pThis->nHeight && nMouseY <= pThis->nPosY) {
+      pThis->bPressed = 1;
+      Sound::SoundPlaySound(SOUND_CURSOR_BUTTON_CLICK, nullptr, 0, 0, 0);
+      return 1;
+    }
+
+    return 0;
+}
+
+int __thiscall OnMouseUp(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    if (!pThis->bPressed) {
+      return 0;
+    }
+
+    int32_t nMouseX = (int32_t)pMsg->uLParam.sMousePos.nMouseX;
+    int32_t nMouseY = (int32_t)pMsg->uLParam.sMousePos.nMouseY;
+    if (nMouseX >= pThis->nPosX && nMouseX <= pThis->nWidth + pThis->nPosX && nMouseY >= pThis->nPosY - pThis->nHeight && nMouseY <= pThis->nPosY) {
+      int dwCallbackResult;
+      pThis->bPressed = 0;
+      dwCallbackResult = pThis->pfnOnActivate();
+      return dwCallbackResult;
+    }
+
+    pThis->nActivationState = 0;
+    pThis->bPressed = 0;
+    return 0;
+}
+
+int __thiscall OnChar(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    if (pThis->bAcceptEnterKey && !(pMsg->uLParam.nLParam & 0x40000000U) && pMsg->nWParam == 0xd) {
+      int dwCallbackResult;
+      dwCallbackResult = pThis->pfnOnActivate();
+      return dwCallbackResult;
+    }
+
+    return 0;
+}
+
+int __thiscall OnMouseMove(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    return 0;
+}
+
+int __thiscall OnUpArrow(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    return 0;
+}
+
+int __thiscall OnDownArrow(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    return 0;
+}
+
+int __thiscall OnRightArrow(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    return 0;
+}
+
+int __thiscall OnLeftArrow(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    return 0;
+}
+
+int __thiscall OnMouseWheel(::ButtonImplementation * pThis, D2UIMouseMsgStrc * pMsg) {
+    return 0;
+}
+
+} // namespace D2Client::UI::Button::ButtonImplementation
+
+ButtonImplementationClass::ButtonImplementationClass(int nPosX, int nPosY, int nButtonKind, int (*pfnOnActivate)()) {
+    D2GfxDataStrc aGfxParams;
+    pVtable = (UIWidgetVtable*)(void*)D2Client::UI::Button::ButtonImplementation::vftable;
+    nFrameBase = ::gaButtonDescriptors[nButtonKind * 2];
+    this->pfnOnActivate = pfnOnActivate;
+    bPressed = 0;
+    this->nButtonKind = nButtonKind;
+    nActivationState = 0;
+    memset(&aGfxParams, 0, sizeof(aGfxParams));
+    aGfxParams.pDC6 = D2Client::UI::ui::GetBuySellBtnDC6();
+    aGfxParams.nDirection = 0;
+    aGfxParams.nFrameNumber = (int)nFrameBase;
+    DC6Block* pDC6Block = D2CMP::SRC::CelCmp::GetDC6BlockFromGfxData(&aGfxParams);
+    this->nPosX = nPosX;
+    this->nPosY = nPosY;
+    bAcceptEnterKey = 0;
+    nHeight = D2CMP::SRC::CelCmp::GetDC6Height(pDC6Block);
+    nWidth = D2CMP::SRC::CelCmp::GetDC6Width(pDC6Block);
+}
+
+namespace D2Client::UI::Button::ButtonImplementation {
+
+::ButtonImplementation * __thiscall ScalarDeletingDestructor(::ButtonImplementation * pThis, uint32_t nFlags) {
+    pThis->pVtable = (ButtonImplementationVtable*)(void*)ButtonImplementation::vftable;
+    ((UIWidgetBase*)pThis)->~UIWidgetBase();
+    if (nFlags & 1) {
+      Storm::Source::SMem::SMemFree(pThis, "delete", -1, 0);
+    }
+
+    return pThis;
+}
+
+void __thiscall Draw(::ButtonImplementation * pThis) {
+    D2GfxDataStrc sGfxData;
+    memset(&sGfxData, 0, sizeof(sGfxData));
+    sGfxData.pDC6 = ui::GetBuySellBtnDC6();
+    sGfxData.nFrameNumber = (uint32_t)pThis->nFrameBase + pThis->bPressed;
+    sGfxData.nDirection = 0;
+    D2gfx::D2GFX::DrawImage(&sGfxData, pThis->nPosX, pThis->nPosY, -1, DRAW_SOLID, nullptr);
+    int nMouseX = Cursor::GetMouseX();
+    int nMouseY = Cursor::GetMouseY();
+    DWORD dwMousePos = MAKELONG(nMouseX, nMouseY);
+    int nPointX = LOWORD(dwMousePos);
+    int nPointY = HIWORD(dwMousePos); // windef.h HIWORD
+    if (nPointX < pThis->nPosX || nPointX > pThis->nWidth + pThis->nPosX || nPointY < pThis->nPosY - pThis->nHeight || nPointY > pThis->nPosY) {
+      return;
+    }
+
+    int32_t nPrevFont = D2Win::Src::D2WinFont::SetAndReturnLastFont(1);
+    uint16_t* pszLabel = D2Lang::StrTable::strtable::GetLocaleString(gaButtonDescriptors[pThis->nButtonKind * 2 + 1]);
+    int32_t nLabelPixelWidth = D2Win::Src::D2WinFont::DrawText0(pszLabel);
+    D2Win::Src::D2WinFont::D2WinFontDrawText(pszLabel, (pThis->nWidth - nLabelPixelWidth) / 2 + pThis->nPosX, pThis->nPosY - pThis->nHeight - 5, 0, 0);
+    D2Win::Src::D2WinFont::SetAndReturnLastFont(nPrevFont);
+}
+
+} // namespace D2Client::UI::Button::ButtonImplementation

@@ -1,0 +1,401 @@
+#include "Source/Bnclient/BnSend.h"
+#include "Source/Bnclient/BNGatewayAccess.h"
+#include "Source/Bnclient/BnDownload.h"
+#include "Source/Bnclient/BnMessQueue.h"
+#include "Source/Bnclient/Bnet.h"
+#include "Source/Bnclient/Cache.h"
+#include "Source/Bnclient/Debug.h"
+#include "Source/D2Client/D2BNetGatewayAccessStr.h"
+#include "Source/D2Common/D2Common.h"
+#include "Source/Fog/Fog.h"
+#include "Source/globals/globals.h"
+#include "Source/Bnclient/Bnclient.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/Bnclient/BnSend.data.h"
+#include "Source/Bnclient/net_sid.data.h"
+
+static char * szBnNewsChannelName = (char*)"BNNews-D2DV";
+
+#ifndef D2_FREE_AT
+#define D2_FREE_AT(p, szFile, nLine) Fog::Memory::FreeClientMemory((p), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_ALLOC_AT
+#define D2_ALLOC_AT(size, szFile, nLine) Fog::Memory::AllocClientMemory((size), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_DEFINED_FN_pfnNewsEntryCallback
+#define D2_DEFINED_FN_pfnNewsEntryCallback
+typedef void (__fastcall *pfnNewsEntryCallback)(uint32_t dwEntryId, char * szMessage);
+#endif
+#ifndef D2_DEFINED_FN_pfnVoidNoArgCallback
+#define D2_DEFINED_FN_pfnVoidNoArgCallback
+typedef void (__stdcall *pfnVoidNoArgCallback)();
+#endif
+
+namespace Bnclient::BnSend {
+
+void __fastcall NewsSetNewsChannel(int bIsClassic) {
+    if (g_pfnNewsChannelCallback) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x2f);
+      exit(-1);
+    }
+
+    szBnNewsChannelName = "BNNews-D2DV";
+    if (bIsClassic) {
+      return;
+    }
+
+    szBnNewsChannelName = "BNNews-D2XP";
+}
+
+uint32_t __thiscall NewsRoundToPowerOfTwo(D2BnNewsTableStrc * pNewsTable, uint32_t dwSize) {
+    if (dwSize < 8) {
+      while (dwSize & dwSize - 1) {
+        dwSize &= dwSize - 1;
+      }
+
+      if (dwSize < 1) {
+        return 1;
+      }
+    } else {
+      pNewsTable->nGrowStep = 8;
+      dwSize = 8;
+    }
+
+    return dwSize;
+}
+
+// Adds one news entry's cache record to *pnSize: its timestamp and its text with the terminator. Fails for
+// text of the whole buffer or longer.
+static inline BOOL BNNEWS_AddEntrySize(const D2BnNewsEntryStrc * pEntry, int * pnSize) {
+    *pnSize += sizeof(uint32_t);
+    int nTextLen = strlen(pEntry->szText);
+    if (nTextLen >= 0x400) {
+      return FALSE;
+    }
+
+    *pnSize += nTextLen + 1;
+    return TRUE;
+}
+
+BOOL __stdcall NewsSaveToCache() {
+    uint32_t nEnd = g_nNewsMaxCacheSize.nCount;
+    uint32_t nFirst = g_nFirstUnreadNewsIndex;
+    uint32_t nCount = g_nNewsMaxCacheSize.nCount;
+    uint32_t nSaved = nCount - nFirst;
+    if (nSaved >= 0x100) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x13b);
+      exit(-1);
+    }
+
+    int nBufferSize = 2 * sizeof(uint32_t);
+    for (uint32_t nEntry = nFirst; nEntry < nCount; ++nEntry) {
+      if (!BNNEWS_AddEntrySize(&g_nNewsMaxCacheSize.pEntries[nEntry], &nBufferSize)) {
+        return FALSE;
+      }
+    }
+
+    char* pBuffer = (char*)D2_ALLOC_AT(nBufferSize, ".\\BNNews.cpp", 0x154);
+    if (pBuffer) {
+      *(uint32_t*)pBuffer = g_dwNewsTimestamp;
+      char* pWrite = pBuffer + sizeof(uint32_t);
+      *(uint32_t*)pWrite = nSaved;
+      pWrite += sizeof(uint32_t);
+      // The copy loop walks with nFirst itself, starting again from the global.
+      for (nFirst = g_nFirstUnreadNewsIndex; nFirst < nEnd; ++nFirst) {
+        D2BnNewsEntryStrc* pEntry = &g_nNewsMaxCacheSize.pEntries[nFirst];
+        *(uint32_t*)pWrite = pEntry->dwTimestamp;
+        pWrite += sizeof(uint32_t);
+        int nTextLen = strlen(pEntry->szText);
+        strcpy(pWrite, pEntry->szText);
+        pWrite += nTextLen + 1;
+      }
+
+      SYSTEMTIME tSystemTime;
+      FILETIME tFileTime;
+      GetSystemTime(&tSystemTime);
+      SystemTimeToFileTime(&tSystemTime, &tFileTime);
+      BOOL bWritten = Cache::WriteData(szBnNewsChannelName, pBuffer, nBufferSize, &tFileTime, -1, -1);
+      D2_FREE_AT(pBuffer, ".\\BNNews.cpp", 0x17b);
+      return bWritten;
+    }
+
+    return FALSE;
+}
+
+void __stdcall NewsInvokeCallbacks() {
+    if (g_pfnNewsCallback) {
+      (*g_pfnNewsCallback)();
+    }
+    if (!g_pfnMotdCallback) {
+      return;
+    }
+
+    uint32_t nIndex = g_nNewsMaxCacheSize.nCount;
+    if ((int)(nIndex - g_nFirstUnreadNewsIndex) <= 0) {
+      return;
+    }
+
+    int nUnreadCount = nIndex - g_nFirstUnreadNewsIndex;
+    do {
+      D2BnNewsEntryStrc* pEntry = &g_nNewsMaxCacheSize.pEntries[nIndex - 1];
+      (*g_pfnMotdCallback)(pEntry->dwTimestamp, pEntry->szText);
+      nIndex--;
+    } while (--nUnreadCount);
+}
+
+void __fastcall TSFixedArrayUiDestructor(D2BnNewsTableStrc * pArray) {
+    if (!pArray->pEntries) {
+      return;
+    }
+
+    Storm::Source::SMem::SMemFree(pArray->pEntries, gszTypeNameNewsTableItem, -2, 0);
+}
+
+void __thiscall NewsReallocateNewsTable(D2BnNewsTableStrc * pNewsTable, uint32_t dwNewCapacity) {
+    D2BnNewsEntryStrc* pBlock = pNewsTable->pEntries;
+    pNewsTable->nCapacity = dwNewCapacity;
+    D2BnNewsEntryStrc* pFallbackAlloc = (D2BnNewsEntryStrc*)Storm::Source::SMem::SMemReAlloc(&pBlock->dwFlags, dwNewCapacity * sizeof(D2BnNewsEntryStrc), gszTypeNameNewsTableItem, -2, 0x10);
+    pNewsTable->pEntries = pFallbackAlloc;
+    if (pFallbackAlloc) {
+      return;
+    }
+
+    pFallbackAlloc = (D2BnNewsEntryStrc*)Storm::Source::SMem::SMemAlloc(dwNewCapacity * sizeof(D2BnNewsEntryStrc), gszTypeNameNewsTableItem, -2, 0);
+    pNewsTable->pEntries = pFallbackAlloc;
+    if (!pBlock) {
+      return;
+    }
+
+    uint32_t nCopyCount = pNewsTable->nCount;
+    if (dwNewCapacity < pNewsTable->nCount) {
+      nCopyCount = dwNewCapacity;
+    }
+
+    for (uint32_t i = 0; i < nCopyCount; i++) {
+      D2BnNewsEntryStrc* pSlot = &pNewsTable->pEntries[i];
+      if (pSlot) {
+        *pSlot = pBlock[i];
+      }
+    }
+
+    Storm::Source::SMem::SMemFree(pBlock, gszTypeNameNewsTableItem, -2, 0);
+}
+
+void __fastcall TSFixedArrayUiDestructor2(D2BnNewsTableStrc * pArray) {
+    if (!pArray->pEntries) {
+      return;
+    }
+
+    Storm::Source::SMem::SMemFree(pArray->pEntries, gszTypeNameNewsTableItem, -2, 0);
+}
+
+static inline uint32_t D2_RoundUp(uint32_t n, uint32_t g) {
+    if (n % g) {
+        n = g - n % g + n;
+    }
+    return n;
+}
+
+BOOL __stdcall NewsShutdown() {
+    g_pfnMotdCallback = 0;
+    g_pfnNewsCallback = 0;
+    if (g_nNewsMaxCacheSize.pEntries) {
+      Storm::Source::SMem::SMemFree(g_nNewsMaxCacheSize.pEntries, gszTypeNameNewsTableItem, -2, 0);
+    }
+
+    g_nNewsMaxCacheSize.nCapacity = 0;
+    g_nNewsMaxCacheSize.nCount = 0;
+    g_nNewsMaxCacheSize.pEntries = 0;
+    g_pfnNewsChannelCallback = 0;
+    return 1;
+}
+
+void __thiscall NewsSetNewsEntryCount(D2BnNewsTableStrc * pNewsTable, uint32_t dwNewCount) {
+    uint32_t nAlignedCount;
+    if (dwNewCount > pNewsTable->nCount && dwNewCount > pNewsTable->nCapacity) {
+      uint32_t nPageSize;
+      nPageSize = pNewsTable->nGrowStep;
+      if (!nPageSize) {
+        nPageSize = NewsRoundToPowerOfTwo(pNewsTable, dwNewCount);
+      }
+
+      nAlignedCount = dwNewCount;
+      if (dwNewCount % nPageSize) {
+        nAlignedCount = nPageSize - dwNewCount % nPageSize + dwNewCount;
+      }
+
+      NewsReallocateNewsTable(pNewsTable, nAlignedCount);
+    }
+
+    pNewsTable->nCount = dwNewCount;
+}
+
+// BATTLE.NET NEWS PARSER (SID_NEWS_INFO 0x46) Parses news entries from Battle.net packet containing:
+// count(1), unknown(4), motd_timestamp(4), timestamp(4), then array of entries. Each entry: entry_id(4),
+// message(null-terminated). Maintains sorted cache (up to 256 entries) in gpBNetNewsCache, each 0x408 bytes
+// with entry_id at +4 and message at +8. Special case: entry_id=0 triggers callback g_pfnMotdCallback for
+// MOTD. Sorts by entry_id descending, calculates first unread index (g_nFirstUnreadNewsIndex) based on
+// motd_timestamp, saves to disk cache, and invokes UI callbacks.
+BOOL __fastcall ReceiveNewsInfo(char * pBytes, uint32_t nSize) {
+    if (nSize < 13) {
+      return 1;
+    }
+    const uint32_t nEntryCount = (uint8_t)*pBytes;
+    const char* pEnd = pBytes + nSize;
+    const char* pCursor = pBytes + 5;
+    const uint32_t dwMotdTimestamp = *(const uint32_t*)pCursor;
+    pCursor += 4;
+    const uint32_t dwNewestNewsTimestamp = *(const uint32_t*)pCursor;
+    pCursor += 4;
+    if (nEntryCount > 0x100) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x77);
+      exit(-1);
+    }
+
+    for (uint32_t nEntry = 0; nEntry < nEntryCount; ++nEntry) {
+      if (pEnd - pCursor < 5 || !memchr(pCursor + 4, 0, pEnd - (pCursor + 4))) {
+        break;
+      }
+      const uint32_t dwEntryId = *(const uint32_t*)pCursor;
+      pCursor += 4;
+      const char* szMessage = pCursor;
+      while (*pCursor++) {
+      }
+
+      if (dwEntryId) {
+        uint32_t nIndex = g_nNewsMaxCacheSize.nCount;
+        uint32_t* pTimestamp = 0;
+        if (g_nNewsMaxCacheSize.nCount) {
+          pTimestamp = &g_nNewsMaxCacheSize.pEntries[g_nNewsMaxCacheSize.nCount].dwTimestamp;
+          do {
+            pTimestamp = (uint32_t*)((char*)pTimestamp - sizeof(D2BnNewsEntryStrc));
+            --nIndex;
+            if (dwEntryId > *pTimestamp) {
+              goto insert_news_entry;
+            }
+            if (dwEntryId == *pTimestamp) {
+              goto update_news_entry;
+            }
+          } while (nIndex);
+        }
+
+        --nIndex;
+        goto insert_news_entry;
+
+      update_news_entry:
+        pTimestamp[-1] = 0;
+        // Departs from the original game, here and below: a text of the whole field or more is cut, so that it ends.
+        strncpy((char*)(pTimestamp + 1), szMessage, 0x400);
+        ((char*)(pTimestamp + 1))[0x3ff] = 0;
+        goto next_news_entry;
+
+      insert_news_entry:
+        // The original game halts when it saves 256 unread entries: a server's are not kept
+        // past 255.
+        if (g_nNewsMaxCacheSize.nCount >= 0xff) {
+          goto next_news_entry;
+        }
+        ++nIndex;
+        NewsSetNewsEntryCount(&g_nNewsMaxCacheSize, g_nNewsMaxCacheSize.nCount + 1);
+        for (uint32_t nMove = g_nNewsMaxCacheSize.nCount - 1; nMove > nIndex; --nMove) {
+          g_nNewsMaxCacheSize.pEntries[nMove] = g_nNewsMaxCacheSize.pEntries[nMove - 1];
+        }
+
+        g_nNewsMaxCacheSize.pEntries[nIndex].dwFlags = 0;
+        g_nNewsMaxCacheSize.pEntries[nIndex].dwTimestamp = dwEntryId;
+        strncpy(g_nNewsMaxCacheSize.pEntries[nIndex].szText, szMessage, sizeof(g_nNewsMaxCacheSize.pEntries[nIndex].szText));
+        g_nNewsMaxCacheSize.pEntries[nIndex].szText[sizeof(g_nNewsMaxCacheSize.pEntries[nIndex].szText) - 1] = 0;
+      } else if (g_pfnMotdCallback) {
+        (*g_pfnMotdCallback)(0, (char*)szMessage);
+      }
+
+    next_news_entry:
+      ;
+    }
+
+    g_dwNewsTimestamp = dwNewestNewsTimestamp;
+    uint32_t nFirstUnread = 0;
+    while (nFirstUnread < g_nNewsMaxCacheSize.nCount && g_nNewsMaxCacheSize.pEntries[nFirstUnread].dwTimestamp < dwMotdTimestamp) {
+      ++nFirstUnread;
+    }
+
+    g_nFirstUnreadNewsIndex = nFirstUnread;
+    NewsSaveToCache();
+    NewsInvokeCallbacks();
+    return 1;
+}
+
+BOOL __stdcall NewsLoadCachedNews() {
+    BOOL bLoadSuccess = FALSE;
+    uint32_t* pCacheData = NULL;
+    DWORD dwCacheDataSize;
+    FILETIME ftCacheTime;
+    if (Cache::ReadData(szBnNewsChannelName, &ftCacheTime, &pCacheData, &dwCacheDataSize)) {
+      char* pCursor = (char*)pCacheData;
+      g_dwNewsTimestamp = *(uint32_t*)pCursor;
+      pCursor += sizeof(uint32_t);
+      uint32_t nEntryCount = *(uint32_t*)pCursor;
+      pCursor += sizeof(uint32_t);
+      if (nEntryCount <= 0x100) {
+        NewsSetNewsEntryCount(&g_nNewsMaxCacheSize, 0);
+        if (g_nNewsMaxCacheSize.nCount + nEntryCount > g_nNewsMaxCacheSize.nCapacity) {
+          NewsReallocateNewsTable(&g_nNewsMaxCacheSize, g_nNewsMaxCacheSize.nCount + nEntryCount);
+        }
+
+        g_nFirstUnreadNewsIndex = 0;
+        uint32_t dwLastTimestamp = 0;
+        uint32_t i;
+        for (i = 0; i < nEntryCount; i++) {
+          uint32_t nNewCount = g_nNewsMaxCacheSize.nCount + 1;
+          if (nNewCount > g_nNewsMaxCacheSize.nCapacity) {
+            uint32_t nPageSize = g_nNewsMaxCacheSize.nGrowStep;
+            if (!nPageSize) {
+              nPageSize = NewsRoundToPowerOfTwo(&g_nNewsMaxCacheSize, nNewCount);
+            }
+            nNewCount = D2_RoundUp(nNewCount, nPageSize);
+            NewsReallocateNewsTable(&g_nNewsMaxCacheSize, nNewCount);
+          }
+
+          D2BnNewsEntryStrc* pNewEntry = &g_nNewsMaxCacheSize.pEntries[g_nNewsMaxCacheSize.nCount++];
+          pNewEntry->dwFlags = 0;
+          pNewEntry->dwTimestamp = *(uint32_t*)pCursor;
+          pCursor += sizeof(uint32_t);
+          int nStrLen = (int)strlen(pCursor);
+          if (nStrLen >= 0x400) {
+            goto reset_news_table;
+          }
+
+          strcpy(pNewEntry->szText, pCursor);
+          pCursor += nStrLen + 1;
+          if (dwLastTimestamp > pNewEntry->dwTimestamp) {
+            break;
+          }
+          dwLastTimestamp = pNewEntry->dwTimestamp;
+        }
+
+        bLoadSuccess = (i == nEntryCount);
+        if (bLoadSuccess) {
+          goto free_cache_buffer;
+        }
+      }
+    }
+
+    reset_news_table:
+    if (g_nNewsMaxCacheSize.pEntries) {
+      Storm::Source::SMem::SMemFree(g_nNewsMaxCacheSize.pEntries, gszTypeNameNewsTableItem, -2, 0);
+    }
+    g_nNewsMaxCacheSize.nCapacity = 0;
+    g_nNewsMaxCacheSize.nCount = 0;
+    g_nNewsMaxCacheSize.pEntries = 0;
+    g_nFirstUnreadNewsIndex = 0;
+    g_dwNewsTimestamp = 0;
+    free_cache_buffer:
+    if (pCacheData) {
+      Storm::Source::SMem::SMemFree(pCacheData, ".\\BNNews.cpp", 299, 0);
+    }
+    return bLoadSuccess;
+}
+
+} // namespace Bnclient::BnSend

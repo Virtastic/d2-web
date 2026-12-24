@@ -1,0 +1,21 @@
+#include "Source/D2Game/Unit/Monster.h"
+#include "Source/D2Game/Unit/Monster.inline.h"
+#include "Source/D2Common/D2UnitStrc.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Headers/D2UnitAccess.h"
+
+namespace D2Game::UNIT::Monster {
+
+D2AiGeneralStrc * __fastcall GetAiGeneral(D2UnitStrc * pUnit) {
+    if (pUnit && UnitGetType(pUnit) == UNIT_MONSTER && pUnit->pUnitData.pUnitDataMonster) {
+      return pUnit->pUnitData.pUnitDataMonster->pAiGeneralOrClientFlags.pAiGeneral;
+    }
+
+    return nullptr;
+}
+
+void __fastcall Unknown1(uint8_t * pObject, uint32_t dwValue) {
+    *(uint32_t*)(*(uint8_t**)(pObject + 0x14) + 0x24) = dwValue;
+}
+
+} // namespace D2Game::UNIT::Monster

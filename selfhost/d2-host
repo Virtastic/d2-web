@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+# The one command of a self-hosted server, from the source tree or from an installed package:
+#
+#   d2-host <folder with your .mpq files>     check the folder and start (from source: build first)
+#   d2-host stop | status | logs
+#   d2-host start                             installed: start again, with the remembered folder
+#   d2-host invite <name> | invites | uninvite <name>
+#   d2-host reset-password <account>          a one-time code for a player who forgot theirs
+#   d2-host update                            installed: fetch the newest package and start it
+#   d2-host uninstall [--delete-accounts]     remove the server; accounts stay without the flag
+#
+# Settings are environment variables: see selfhost/README.md.
+set -euo pipefail
+self="$(readlink -f "$0")"
+root="$(cd "$(dirname "$self")/.." && pwd)"
+die() {
+  echo "d2-host: $*" >&2
+  exit 2
+}
+
+# A package (selfhost/pack) holds VERSION and lies in <home>/versions/<version>. It builds nothing,
+# names its images after its version and remembers the settings in <home>/settings.
+remembered=(D2_DATA D2_NAME D2_PORT D2_BIND D2_ASSETS D2_ACCESS D2_URL D2_REALM D2_UID D2_GID D2_NET
+  D2_MAX_PER_IP D2_TRUSTED_PROXY D2_BACKGROUNDS D2_GAME_SERVER D2_PACKAGE_URL)
+if [ -f "$root/VERSION" ]; then
+  version="$(cat "$root/VERSION")"
+  home="$(cd "$root/../.." && pwd)"
+  me="$home/d2-host"
+  export D2_TAG="$version"
+  if [ -f "$home/settings" ]; then
+    # What the environment says, even if empty, goes before what was remembered. The file is
+    # read and never run.
+    while IFS='=' read -r key value; do
+      case " ${remembered[*]} " in
+        *" $key "*) [ -n "${!key+set}" ] || export "$key=$value" ;;
+      esac
+    done <"$home/settings"
+  fi
+else
+  version=
+  me=selfhost/d2-host
+  unset D2_TAG
+fi
+# What save writes, taken before any default is filled in.
+given=()
+for key in "${remembered[@]}"; do
+  [ -n "${!key:-}" ] || continue
+  [[ ${!key} != *$'\n'* ]] || die "$key holds a line break"
+  given+=("$key")
+done
+save() {
+  [ -n "$version" ] || return 0
+  local key
+  (
+    umask 077
+    for key in "${given[@]}" D2_DATA; do printf '%s=%s\n' "$key" "${!key}"; done |
+      awk -F= '!seen[$1]++' >"$home/settings.new"
+  )
+  mv "$home/settings.new" "$home/settings"
+}
+
+name="${D2_NAME:-d2-selfhost}"
+compose=(docker compose -f "$root/selfhost/compose.yaml")
+services=(web)
+realm="${D2_REALM:-on}"  # on (the realm in this package), off, or another d2realm's host
+case "$realm" in
+  on) compose+=(--profile realm); services+=(realm); export D2_REALM_HOST=realm ;;
+  off) export D2_REALM_HOST= ;;
+  *) export D2_REALM_HOST="$realm" ;;
+esac
+
+usage() {
+  sed -n '2,12s/^# \{0,1\}//p' "$self"
+  exit 2
+}
+
+update() {
+  [ -n "$version" ] || die "this is the source tree: update the tree, then run $me <folder> again"
+  local url="${D2_PACKAGE_URL:-}" scheme=https script status=0
+  url="${url%/}"
+  [ -n "$url" ] || die "D2_PACKAGE_URL is not set: the address the package is downloaded from"
+  if [[ $url =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
+    scheme=http
+  elif [[ ! $url =~ ^https:// ]]; then
+    die "D2_PACKAGE_URL must begin with https:// (plain http only for localhost and 127.0.0.1): $url"
+  fi
+  script="$(mktemp)"
+  if curl -fsSL --proto "=$scheme" --proto-redir =https --noproxy localhost,127.0.0.1 -o "$script" "$url/install.sh"; then
+    D2_HOME="$home" D2_PACKAGE_URL="$url" bash "$script" </dev/null || status=$?
+  else
+    echo "d2-host: could not download $url/install.sh. Nothing was changed." >&2
+    status=1
+  fi
+  rm -f "$script"
+  exit "$status"
+}
+
+uninstall() {
+  local delete='' image volume kept=()
+  case "${1:-}" in
+    '') ;;
+    --delete-accounts) delete=1 ;;
+    *) die "usage: $me uninstall [--delete-accounts]" ;;
+  esac
+  D2_DATA="${D2_DATA:-/}" "${compose[@]}" --profile realm --profile admin down --remove-orphans </dev/null
+  # The images of this server: a package's carry versions, the source tree's "local".
+  while read -r image; do
+    case "$image" in
+      "$name":* | "$name"-realm:*) ;;
+      *) continue ;;
+    esac
+    if [ -n "$version" ]; then
+      [[ ${image##*:} =~ ^[0-9]{8}-[0-9a-f]{8}$ ]] || continue
+    else
+      [ "${image##*:}" = local ] || continue
+    fi
+    docker image rm "$image" >/dev/null
+  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}')
+  for volume in "${name}_accounts" "${name}_access"; do
+    docker volume inspect "$volume" >/dev/null 2>&1 || continue
+    if [ -n "$delete" ]; then
+      docker volume rm "$volume" >/dev/null
+      echo "d2-host: deleted the volume $volume"
+    else
+      kept+=("$volume")
+    fi
+  done
+  if [ -n "$version" ]; then
+    rm -rf "$home/versions" "$home/current" "$home/d2-host" "$home/settings.new" "$home/.lock"
+    if [ -n "$delete" ]; then
+      rm -f "$home/settings"
+      rmdir "$home" 2>/dev/null || true
+    fi
+  fi
+  echo "d2-host: the server $name is removed. Your .mpq folder was not touched."
+  if [ ${#kept[@]} -gt 0 ]; then
+    echo "d2-host: kept, in Docker: ${kept[*]} (realm accounts and characters; invitations)."
+    for volume in "${kept[@]}"; do
+      echo "d2-host:   $volume is in $(docker volume inspect -f '{{.Mountpoint}}' "$volume")"
+    done
+    [ -z "$version" ] || echo "d2-host: the settings stay in $home/settings, so installing again finds all of it."
+    echo "d2-host: to delete them as well: docker volume rm ${kept[*]}"
+  fi
+}
+
+case "${1:-}" in
+  update) update ;;
+esac
+
+export D2_UID="${D2_UID:-$(id -u)}" D2_GID="${D2_GID:-$(id -g)}"
+
+case "${1:-}" in
+  stop) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm down ;;
+  status) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm ps ;;
+  logs) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm logs -f ;;
+  invite|invites|uninvite)
+    D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile admin run --rm --no-deps -T --quiet-pull admin "$@" ;;
+  reset-password)
+    [ "$#" -eq 2 ] || die "usage: $me reset-password <account>"
+    D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile admin run --rm --no-deps -T --quiet-pull account \
+      --data /accounts --reset-password "$2" ;;
+  uninstall) shift; uninstall "$@"; exit ;;
+  start)
+    [ -n "${D2_DATA:-}" ] || die "no folder is remembered: $me <folder with your .mpq files>"
+    set -- "$D2_DATA" ;;
+  ''|-h|--help) usage ;;
+esac
+
+[ -d "$1" ] || die "$1 is not a folder"
+D2_DATA="$(cd "$1" && pwd)"
+export D2_DATA
+if [ -n "${D2_BACKGROUNDS:-}" ]; then
+  [ -f "$D2_BACKGROUNDS/manifest.json" ] || die "$D2_BACKGROUNDS has no manifest.json (D2_BACKGROUNDS)"
+  D2_BACKGROUNDS="$(cd "$D2_BACKGROUNDS" && pwd)"
+  export D2_BACKGROUNDS
+fi
+[ "$D2_UID" != 0 ] || die "do not run the server as root: set D2_UID and D2_GID"
+
+# From the source tree: everything is built in Emscripten's own image, which Docker fetches by
+# itself, so this machine needs no compiler. It has make and no ninja. A folder already configured
+# keeps its generator. 6.0.5: with 6.0.1 the page cannot list its files (FS.readdir, a BigInt error).
+export D2_WASM_IMAGE="${D2_WASM_IMAGE:-emscripten/emsdk:6.0.5}"
+generator() { [ -f "$root/$1/CMakeCache.txt" ] || echo "-GUnix Makefiles"; }
+
+# The browser build, unless D2_SKIP_BUILD says the one there is current.
+if [ -z "$version" ] && { [ -z "${D2_SKIP_BUILD:-}" ] || [ ! -f "$root/build-wasm/opend2.wasm" ]; }; then
+  echo "d2-host: building the game for the browser (the first time takes a while)"
+  [ -n "${D2_FFMPEG_SRC:-}" ] || [ -f "$root/build-wasm/ffmpeg/lib/libavcodec.a" ] ||
+    echo "d2-host: no D2_FFMPEG_SRC, so this build plays no videos (selfhost/README.md)"
+  g="$(generator build-wasm)"
+  "$root/cmake/wasm-docker.sh" cmake -S . -B build-wasm ${g:+"$g"} \
+    -DCMAKE_TOOLCHAIN_FILE=cmake/wasm-emscripten.cmake
+  "$root/cmake/wasm-docker.sh" cmake --build build-wasm -j "${D2_JOBS:-6}" --target d2_modern
+fi
+
+# The realm with its game server: a native program, linked statically. Only its own target is
+# built; no game client for this machine is.
+if [ -z "$version" ] && [ "$realm" = on ] && { [ -z "${D2_SKIP_BUILD:-}" ] || [ ! -x "$root/build-realm/d2realm" ]; }; then
+  echo "d2-host: building the realm server"
+  g="$(generator build-realm)"
+  "$root/cmake/wasm-docker.sh" env PATH=/emsdk/upstream/bin:/usr/bin:/bin cmake -S . -B build-realm ${g:+"$g"} \
+    -DCMAKE_TOOLCHAIN_FILE=cmake/linux-clang.cmake -DOPEND2_SERVER=ON \
+    -DCMAKE_EXE_LINKER_FLAGS=-static
+  "$root/cmake/wasm-docker.sh" cmake --build build-realm -j "${D2_JOBS:-6}" --target d2realm
+fi
+
+"${compose[@]}" build "${services[@]}"
+"${compose[@]}" run --rm check </dev/null
+# A realm left running from a start that had it on is taken down; its accounts volume stays.
+[ "$realm" = on ] || "${compose[@]}" --profile realm rm --stop --force realm
+"${compose[@]}" up -d --wait "${services[@]}"
+save
+# The server names the command as the source tree has it.
+log="$("${compose[@]}" logs --no-log-prefix web)"
+printf '%s\n' "$log" | tail -n 6 | sed "s|selfhost/d2-host|$me|g"
+if grep -q '^d2-host: access: invited only' <<<"$log"; then
+  echo "d2-host: only the invited get in. $me invite <name> prints a person's link."
+else
+  echo "d2-host: play at http://localhost:${D2_PORT:-8080}/"
+fi

@@ -1,8 +1,15 @@
 # Security
 
-Please report vulnerabilities privately through GitHub's "Report a vulnerability" button on the
-Security tab of this repository, not in a public issue. Include the steps to reproduce and the
-commit you tested. We aim to reply within a week.
+Please report a vulnerability privately, with the "Report a vulnerability" button on the Security tab of this
+repository, and not in a public issue. Say how to reproduce it and which commit you tested. We aim to reply within a
+week.
 
-d2-web runs entirely in your browser and loads only the game files you point it at. The dev server
-(`play/serve.mjs`) is for local use; do not expose it to the internet.
+What matters most to us:
+
+- the realm and the game server (`OpenD2/Server/`): anything a client can send that reads or writes out of bounds, takes
+  over an account or a character, or stops other people's games;
+- the page server (`web/host.mjs`) and the installer (`selfhost/`);
+- the page (`web/`): your game files stay in your browser. Anything that would send them elsewhere is a vulnerability.
+
+`web/serve.mjs` is for local use. To put a server on the internet use `selfhost/`, and read what
+[selfhost/README.md](selfhost/README.md) says about HTTPS first.

@@ -1,1 +1,0 @@
-#define EMSCRIPTEN_KEEPALIVE

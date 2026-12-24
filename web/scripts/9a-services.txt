@@ -1,0 +1,111 @@
+# A hireling from Kashya, a fight, identification, Akara's healing and Charsi's repairs, then Save
+# and Exit. 9b-services-reload.txt loads it. The made character of web/scripts/check-camp.sh.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 900
+# Cain is not in the camp before he has been rescued.
+20100 expect units:265 == 0
+# Kashya: hire the first of her list, for the cost its row shows.
+20200 npc kashya
+20300 menu 1
+21000 shot /shots/hire.bmp
+21050 price merc 0
+21100 mark
+21200 down 375 145 panel
+21350 up 375 145 panel
+22000 expect gold == mark-price
+22100 expect merc == 1
+22200 state hired
+22300 shot /shots/hired.bmp
+# Into the Blood Moor: she comes along and fights.
+23000 travel 2
+23100 expect merc == 1
+23200 kill 15
+23300 expect merc == 1
+23400 expect mercattacks > 0
+23500 expect unid == 1
+23600 kill damaged
+23700 expect dur:sst:body < maxdur:sst:body
+# A level 1 monster hits this character one time in twenty, and the fights leave few of the Blood
+# Moor's standing: stand among the Cold Plains' untouched ones.
+23720 travel 3
+23750 hurt
+23800 expect life < maxlife
+24000 state fought
+24100 items
+24200 shot /shots/fought.bmp
+24300 state afield
+# Back by town portal, not on foot: a warp brings the pets to the player, walking does not, and a
+# hireling left behind in a room no player is in stops thinking.
+24302 key I
+24304 waitfor ui 1
+24306 use tsc inv right
+24308 expect noitem tsc
+24310 key Escape
+24312 object portal
+24314 expect area == 1
+# She has come back with the player.
+24320 expect mercdist < 40
+# Identify the find with the scroll.
+24350 key I
+24380 waitfor ui 1
+24400 use isc inv right
+24500 use @unid inv
+24600 expect unid == 0
+24700 expect n:isc:inv == 0
+24800 shot /shots/identified.bmp
+24900 key I
+# Akara heals on talking.
+25000 expect life < maxlife
+25100 npc akara
+25200 expect life == maxlife
+25300 key Escape
+# Charsi repairs the staff alone: the repair button, then the item.
+26000 npc charsi
+26100 menu 1
+26200 expect ui 12
+26300 down 323 453 panel
+26450 up 323 453 panel
+27000 price sst body
+27100 mark
+27200 shot /shots/repair-one.bmp
+27300 use sst body
+# The game asks first: "Yes".
+27350 menu 0
+27400 expect gold == mark-price
+27500 expect dur:sst:body == maxdur:sst:body
+27600 key Escape
+# Wear it down again, then repair all. Wear falls on a random share of hits and Blood Moor can run
+# out first, so this time in the Cold Plains.
+28000 travel 2
+28050 travel 3
+28100 kill damaged
+28200 expect dur:sst:body < maxdur:sst:body
+28250 travel 2
+28300 travel 1
+28400 npc charsi
+28500 menu 1
+28600 expect ui 12
+28700 price all
+28800 mark
+28900 down 375 453 panel
+29050 up 375 453 panel
+30000 shot /shots/repair-all.bmp
+30050 items
+30100 expect gold == mark-price
+# "Repair all equipment" is what she wears: a worn find carried in the pack stays worn (1.14d
+# prices the thirteen body places).
+30200 expect n:@damaged:body == 0
+30250 expect dur:sst:body == maxdur:sst:body
+30300 key Escape
+31000 state saved
+31100 items
+31200 key Escape
+32000 down 400 260 panel
+32150 up 400 260 panel
+38000 shot /shots/menu.bmp
+38500 end

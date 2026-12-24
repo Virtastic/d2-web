@@ -1,0 +1,16 @@
+# After 9a-services.txt, with the same --profile and no --d2s: the hireling is still there.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+21000 expect merc == 1
+# Beside her owner: the load brings the pets to the player.
+21050 expect mercdist < 40
+21100 state loaded
+21200 items
+21300 shot /shots/loaded.bmp
+22000 travel 2
+22100 expect merc == 1
+22200 end

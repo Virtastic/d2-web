@@ -1,0 +1,10 @@
+# A new expansion barbarian, Webbarb, into the camp (single player, 800x600).
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webbarb
+25000 down 698 554
+25150 up 698 554

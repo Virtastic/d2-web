@@ -1,0 +1,19 @@
+#include "Source/D2Client/UNIT.h"
+#include "Source/D2Common/D2UnitStrc.h"
+#include "Source/D2Headers/d2_platform.h"
+
+namespace D2Client::UNIT {
+
+void __fastcall SetMonsterFlags(D2UnitStrc * pUnit, eD2UnitFlags neD2UnitFlags, BOOL bSet) {
+    if (!pUnit) {
+      return;
+    }
+    if (bSet) {
+      pUnit->eUnitFlags |= neD2UnitFlags;
+      return;
+    }
+
+    pUnit->eUnitFlags &= ~neD2UnitFlags;
+}
+
+} // namespace D2Client::UNIT

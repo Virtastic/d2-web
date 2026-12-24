@@ -1,0 +1,18 @@
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <cstdio>
+#include <cstdarg>
+#include "Source/D2Headers/d2_platform.h"
+
+// Forward declarations
+struct D2SeedStrc;
+
+namespace D2Game::Seed {
+
+__attribute__((noinline)) inline int32_t __fastcall RollBetweenMinAndMax(struct D2SeedStrc * pSeed, int32_t nMin, uint32_t nMax);
+inline int32_t __fastcall RollRange(struct D2SeedStrc * pSeed, int32_t nMin, int32_t nMax);
+__attribute__((noinline)) inline int32_t __fastcall RollRangeInclusive(struct D2SeedStrc * pSeed, int32_t nMinValue, int32_t nMaxValue);
+
+} // namespace D2Game::Seed

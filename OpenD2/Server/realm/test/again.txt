@@ -1,0 +1,22 @@
+# expect: alice: wrong password
+# expect: alice logged on
+# expect: alice plays Conan
+6000 click 400 300
+8000 click 400 350
+13000 click 403 335
+13500 type alice
+14000 click 403 388
+14500 type wrong1
+15500 click 400 468
+19000 shot /shots/refused.bmp
+20000 click 404 400
+21000 click 403 335
+21500 type alice
+22000 click 403 388
+23500 type secret1
+24500 click 400 468
+32000 shot /shots/list.bmp
+33000 click 170 120
+34000 click 690 555
+42000 shot /shots/lobby.bmp
+43000 quit

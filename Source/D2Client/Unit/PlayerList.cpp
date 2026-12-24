@@ -1,0 +1,135 @@
+#include "Source/D2Client/Unit/PlayerList.h"
+#include "Source/D2Client/D2RosterStrc.h"
+#include "Source/D2Client/Game/Roster.h"
+#include "Source/Fog/Fog.h"
+#include "Source/D2Headers/d2_platform.h"
+
+#ifndef D2_ALLOC_AT
+#define D2_ALLOC_AT(size, szFile, nLine) Fog::Memory::AllocClientMemory((size), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_NEW_AT
+#define D2_NEW_AT(T, szFile, nLine) ((T*)D2_ALLOC_AT(sizeof(T), (szFile), (nLine)))
+#endif
+
+#ifndef D2_FREE_AT
+#define D2_FREE_AT(p, szFile, nLine) Fog::Memory::FreeClientMemory((p), (szFile), (nLine), 0)
+#endif
+
+namespace D2Client::UNIT::PlayerList {
+
+// Allocates and zero-initialises a D2PlayerListStrc from client memory (PlayerList.cpp heap). Sets pEntry to
+// NULL. Halts with an unrecoverable error if allocation fails. Returns the new list head.
+D2PlayerListStrc * __stdcall AllocPlayerList() {
+    D2PlayerListStrc* pPlayerList = D2_NEW_AT(D2PlayerListStrc, ".\\UNIT\\PlayerList.cpp", 0x25);
+    if (!pPlayerList) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x27);
+      exit(-1);
+    }
+
+    pPlayerList->pEntry = 0;
+    return pPlayerList;
+}
+
+void __fastcall FreePlayerList(D2PlayerListStrc * pPlayerList) {
+    if (!pPlayerList) {
+      return;
+    }
+
+    D2PlayerListSubStrc* pMemoryToFree = pPlayerList->pEntry;
+    while (pMemoryToFree) {
+      D2PlayerListSubStrc* pNextNode;
+      pNextNode = pMemoryToFree->pNext;
+      D2_FREE_AT(pMemoryToFree, ".\\UNIT\\PlayerList.cpp", 0x3c);
+      pMemoryToFree = pNextNode;
+    }
+
+    D2_FREE_AT(pPlayerList, ".\\UNIT\\PlayerList.cpp", 0x40);
+}
+
+// The unit's entry for another player, or null.
+static inline D2PlayerListSubStrc * FindEntry(int32_t nUnitGUID, int32_t nRosterGUID) {
+    D2PlayerListStrc* pPlayerList = GAME::Roster::GetPlayerList(nUnitGUID);
+    if (!(pPlayerList && nUnitGUID != nRosterGUID)) {
+      return nullptr;
+    }
+
+    for (D2PlayerListSubStrc* pEntry = pPlayerList->pEntry; pEntry; pEntry = pEntry->pNext) {
+      if (pEntry->nRosterGUID == nRosterGUID) {
+        return pEntry;
+      }
+    }
+
+    return nullptr;
+}
+
+void __fastcall AllocPlayerListSub(int32_t nUnitGUID, int32_t nRosterGUID) {
+    D2PlayerListSubStrc* pNewEntry;
+    D2PlayerListStrc* pPlayerList = GAME::Roster::GetPlayerList(nUnitGUID);
+    if (!(pPlayerList && nUnitGUID != nRosterGUID)) {
+      return;
+    }
+
+    D2PlayerListStrc* pOwnerList = GAME::Roster::GetPlayerList(nUnitGUID);
+    if (pOwnerList) {
+      for (pNewEntry = pOwnerList->pEntry; pNewEntry; pNewEntry = pNewEntry->pNext) {
+        if (pNewEntry->nRosterGUID == nRosterGUID) {
+          return;
+        }
+      }
+    }
+
+    pNewEntry = D2_NEW_AT(D2PlayerListSubStrc, ".\\UNIT\\PlayerList.cpp", 0x74);
+    memset(pNewEntry, 0, sizeof(*pNewEntry));
+    pNewEntry->nRosterGUID = nRosterGUID;
+    pNewEntry->pNext = pPlayerList->pEntry;
+    pPlayerList->pEntry = pNewEntry;
+}
+
+void __fastcall SetUnsetFlags(int32_t nUnitGUID, int32_t nRosterGUID, uint32_t nFlag, BOOL bSetUnset) {
+    D2PlayerListSubStrc* pEntry = FindEntry(nUnitGUID, nRosterGUID);
+    if (!pEntry) {
+      return;
+    }
+    if (bSetUnset) {
+      pEntry->nFlags |= nFlag;
+      return;
+    }
+
+    pEntry->nFlags &= ~nFlag;
+}
+
+uint32_t __fastcall GetFlag(int32_t nUnitGUID, int32_t nRosterGUID, uint32_t nFlag) {
+    D2PlayerListSubStrc* pEntry = FindEntry(nUnitGUID, nRosterGUID);
+    if (!pEntry) {
+      return 0;
+    }
+
+    return pEntry->nFlags & nFlag;
+}
+
+void __fastcall SetFlag(int32_t nUnitGUID, int32_t nRosterGUID, uint32_t nFlag) {
+    D2PlayerListStrc* pPlayerList = GAME::Roster::GetPlayerList(nUnitGUID);
+    if (!(pPlayerList && nUnitGUID != nRosterGUID)) {
+      return;
+    }
+
+    D2PlayerListSubStrc* pEntry = pPlayerList->pEntry;
+    if (!pEntry) {
+      return;
+    }
+
+    while (pEntry->nRosterGUID != nRosterGUID) {
+      pEntry = pEntry->pNext;
+      if (pEntry) {
+        continue;
+      }
+
+      return;
+    }
+
+    *(uint16_t*)&pEntry->nFlags = 0;
+    pEntry->nFlags |= nFlag;
+}
+
+} // namespace D2Client::UNIT::PlayerList

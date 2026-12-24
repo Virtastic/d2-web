@@ -1,0 +1,33 @@
+# expect: account bob: made
+# expect: bob on the realm
+# expect: character Sonia .*made
+# expect: Sonia entered
+6000 click 400 300
+8000 click 400 350
+13000 click 400 554
+17000 click 592 496
+19000 click 403 335
+19500 type bob
+20000 click 403 388
+20500 type secret1
+21000 click 403 442
+21500 type secret1
+22500 click 690 555
+25000 click 590 496
+34500 click 117 498
+37000 click 640 350
+39000 type Sonia
+40000 click 690 555
+49000 click 85 470
+55000 type hi alice
+55500 key Return
+61000 shot /shots/chat.bmp
+75000 click 710 459
+79000 shot /shots/join.bmp
+80000 click 510 142
+80500 type party
+82000 click 680 423
+95000 click 600 180
+108000 shot /shots/game.bmp
+120000 shot /shots/game2.bmp
+121000 quit

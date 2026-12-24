@@ -1,0 +1,335 @@
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <cstdio>
+#include <cstdarg>
+#include "Source/D2Headers/d2_platform.h"
+
+// Forward declarations
+typedef uint32_t eD2GSConnectionType;
+
+struct D2GameClients_Line0x347 {
+    uint8_t field_0x0;
+    uint8_t field_0x1;
+    uint8_t field_0x2;
+    uint8_t field_0x3;
+    uint8_t field_0x4;
+    uint8_t field_0x5;
+    uint8_t field_0x6;
+    uint8_t field_0x7;
+    uint8_t field_0x8;
+    uint8_t field_0x9;
+    uint8_t field_0xa;
+    uint8_t field_0xb;
+    uint8_t field_0xc;
+    uint8_t field_0xd;
+    uint8_t field_0xe;
+    uint8_t field_0xf;
+    uint8_t field_0x10;
+    uint8_t field_0x11;
+    uint8_t field_0x12;
+    uint8_t field_0x13;
+    uint8_t field_0x14;
+    uint8_t field_0x15;
+    uint8_t field_0x16;
+    uint8_t field_0x17;
+    uint8_t field_0x18;
+    uint8_t field_0x19;
+    uint8_t field_0x1a;
+    uint8_t field_0x1b;
+    uint8_t field_0x1c;
+    uint8_t field_0x1d;
+    uint8_t field_0x1e;
+    uint8_t field_0x1f;
+    uint8_t field_0x20;
+    uint8_t field_0x21;
+    uint8_t field_0x22;
+    uint8_t field_0x23;
+    uint8_t field_0x24;
+    uint8_t field_0x25;
+    uint8_t field_0x26;
+    uint8_t field_0x27;
+    uint8_t field_0x28;
+    uint8_t field_0x29;
+    uint8_t field_0x2a;
+    uint8_t field_0x2b;
+    uint8_t field_0x2c;
+    uint8_t field_0x2d;
+    uint8_t field_0x2e;
+    uint8_t field_0x2f;
+    uint8_t field_0x30;
+    uint8_t field_0x31;
+    uint8_t field_0x32;
+    uint8_t field_0x33;
+    uint8_t field_0x34;
+    uint8_t field_0x35;
+    uint8_t field_0x36;
+    uint8_t field_0x37;
+    uint8_t field_0x38;
+    uint8_t field_0x39;
+    uint8_t field_0x3a;
+    uint8_t field_0x3b;
+    uint8_t field_0x3c;
+    uint8_t field_0x3d;
+    uint8_t field_0x3e;
+    uint8_t field_0x3f;
+    uint8_t field_0x40;
+    uint8_t field_0x41;
+    uint8_t field_0x42;
+    uint8_t field_0x43;
+    uint8_t field_0x44;
+    uint8_t field_0x45;
+    uint8_t field_0x46;
+    uint8_t field_0x47;
+    uint8_t field_0x48;
+    uint8_t field_0x49;
+    uint8_t field_0x4a;
+    uint8_t field_0x4b;
+    uint8_t field_0x4c;
+    uint8_t field_0x4d;
+    uint8_t field_0x4e;
+    uint8_t field_0x4f;
+    uint8_t field_0x50;
+    uint8_t field_0x51;
+    uint8_t field_0x52;
+    uint8_t field_0x53;
+    uint8_t field_0x54;
+    uint8_t field_0x55;
+    uint8_t field_0x56;
+    uint8_t field_0x57;
+    uint8_t field_0x58;
+    uint8_t field_0x59;
+    uint8_t field_0x5a;
+    uint8_t field_0x5b;
+    uint8_t field_0x5c;
+    uint8_t field_0x5d;
+    uint8_t field_0x5e;
+    uint8_t field_0x5f;
+    uint8_t field_0x60;
+    uint8_t field_0x61;
+    uint8_t field_0x62;
+    uint8_t field_0x63;
+    uint8_t field_0x64;
+    uint8_t field_0x65;
+    uint8_t field_0x66;
+    uint8_t field_0x67;
+    uint8_t field_0x68;
+    uint8_t field_0x69;
+    uint8_t field_0x6a;
+    uint8_t field_0x6b;
+    uint8_t field_0x6c;
+    uint8_t field_0x6d;
+    uint8_t field_0x6e;
+    uint8_t field_0x6f;
+    uint8_t field_0x70;
+    uint8_t field_0x71;
+    uint8_t field_0x72;
+    uint8_t field_0x73;
+    uint8_t field_0x74;
+    uint8_t field_0x75;
+    uint8_t field_0x76;
+    uint8_t field_0x77;
+    uint8_t field_0x78;
+    uint8_t field_0x79;
+    uint8_t field_0x7a;
+    uint8_t field_0x7b;
+    uint8_t field_0x7c;
+    uint8_t field_0x7d;
+    uint8_t field_0x7e;
+    uint8_t field_0x7f;
+    uint8_t field_0x80;
+    uint8_t field_0x81;
+    uint8_t field_0x82;
+    uint8_t field_0x83;
+    uint8_t field_0x84;
+    uint8_t field_0x85;
+    uint8_t field_0x86;
+    uint8_t field_0x87;
+    uint8_t field_0x88;
+    uint8_t field_0x89;
+    uint8_t field_0x8a;
+    uint8_t field_0x8b;
+    uint8_t field_0x8c;
+    uint8_t field_0x8d;
+    uint8_t field_0x8e;
+    uint8_t field_0x8f;
+    uint8_t field_0x90;
+    uint8_t field_0x91;
+    uint8_t field_0x92;
+    uint8_t field_0x93;
+    uint8_t field_0x94;
+    uint8_t field_0x95;
+    uint8_t field_0x96;
+    uint8_t field_0x97;
+    uint8_t field_0x98;
+    uint8_t _pad0x99[0x41];
+    uint8_t field_0xda;
+    uint8_t field_0xdb;
+    uint8_t field_0xdc;
+    uint8_t field_0xdd;
+    uint8_t field_0xde;
+    uint8_t field_0xdf;
+    uint8_t field_0xe0;
+    uint8_t field_0xe1;
+    uint8_t field_0xe2;
+    uint8_t field_0xe3;
+    uint8_t field_0xe4;
+    uint8_t field_0xe5;
+    uint8_t field_0xe6;
+    uint8_t field_0xe7;
+    uint8_t field_0xe8;
+    uint8_t field_0xe9;
+    uint8_t field_0xea;
+    uint8_t field_0xeb;
+    uint8_t field_0xec;
+    uint8_t field_0xed;
+    uint8_t field_0xee;
+    uint8_t field_0xef;
+    uint8_t field_0xf0;
+    uint8_t field_0xf1;
+    uint8_t field_0xf2;
+    uint8_t field_0xf3;
+    uint8_t field_0xf4;
+    uint8_t field_0xf5;
+    uint8_t field_0xf6;
+    uint8_t field_0xf7;
+    uint8_t field_0xf8;
+    uint8_t field_0xf9;
+    uint8_t field_0xfa;
+    uint8_t field_0xfb;
+    uint8_t field_0xfc;
+    uint8_t field_0xfd;
+    uint8_t field_0xfe;
+    uint8_t field_0xff;
+    uint8_t field_0x100;
+    uint8_t field_0x101;
+    uint8_t field_0x102;
+    uint8_t field_0x103;
+    uint8_t field_0x104;
+    uint8_t field_0x105;
+    uint8_t field_0x106;
+    uint8_t field_0x107;
+    uint8_t field_0x108;
+    uint8_t field_0x109;
+    uint8_t field_0x10a;
+    uint8_t field_0x10b;
+    uint8_t field_0x10c;
+    uint8_t field_0x10d;
+    uint8_t field_0x10e;
+    uint8_t field_0x10f;
+    uint8_t field_0x110;
+    uint8_t field_0x111;
+    uint8_t field_0x112;
+    uint8_t field_0x113;
+    uint8_t field_0x114;
+    uint8_t field_0x115;
+    uint8_t field_0x116;
+    uint8_t field_0x117;
+    uint8_t field_0x118;
+    uint8_t field_0x119;
+    uint8_t field_0x11a;
+    uint8_t field_0x11b;
+    uint8_t field_0x11c;
+    uint8_t _pad0x11D[0x341];
+    uint8_t field_0x45e;
+    uint8_t field_0x45f;
+    uint8_t field_0x460;
+    uint8_t field_0x461;
+    uint8_t field_0x462;
+    uint8_t field_0x463;
+    uint8_t field_0x464;
+    uint8_t field_0x465;
+    uint8_t field_0x466;
+    uint8_t field_0x467;
+    uint8_t field_0x468;
+    uint8_t _pad0x469[0x81];
+    uint8_t field_0x4ea;
+    uint8_t field_0x4eb;
+    uint8_t field_0x4ec;
+    uint8_t field_0x4ed;
+    uint8_t field_0x4ee;
+    uint8_t field_0x4ef;
+    uint8_t field_0x4f0;
+    uint8_t field_0x4f1;
+    uint8_t field_0x4f2;
+    uint8_t field_0x4f3;
+    uint8_t field_0x4f4;
+    uint8_t field_0x4f5;
+    uint8_t field_0x4f6;
+    uint8_t field_0x4f7;
+    uint8_t field_0x4f8;
+    uint8_t field_0x4f9;
+    uint8_t field_0x4fa;
+    uint8_t field_0x4fb;
+    uint8_t field_0x4fc;
+    uint8_t field_0x4fd;
+    uint8_t field_0x4fe;
+    uint8_t field_0x4ff;
+    uint8_t field_0x500;
+    uint8_t field_0x501;
+    uint8_t field_0x502;
+    uint8_t field_0x503;
+    uint8_t field_0x504;
+    uint8_t field_0x505;
+    uint8_t field_0x506;
+    uint8_t field_0x507;
+    uint8_t field_0x508;
+    uint8_t field_0x509;
+    uint8_t field_0x50a;
+    uint8_t field_0x50b;
+    uint8_t field_0x50c;
+    uint8_t field_0x50d;
+    uint8_t field_0x50e;
+    uint8_t field_0x50f;
+    uint8_t field_0x510;
+    uint8_t field_0x511;
+    uint8_t field_0x512;
+    uint8_t field_0x513;
+    uint8_t field_0x514;
+    uint8_t field_0x515;
+    uint8_t field_0x516;
+    uint8_t field_0x517;
+};
+static_assert(sizeof(D2GameClients_Line0x347) == 0x518, "D2GameClients_Line0x347 is 0x518 bytes");
+
+#ifndef D2_DEFINED_D2OnePacketClientStrc
+#define D2_DEFINED_D2OnePacketClientStrc
+D2_PACKED_BEGIN struct __attribute__((packed)) D2OnePacketClientStrc {
+    char pBytes[516];
+    uint32_t nSize;
+    DWORD nTickCount;
+    struct D2OnePacketClientStrc * pD2PacketClientNext;
+}; D2_PACKED_END
+
+#endif // D2_DEFINED_D2OnePacketClientStrc
+#ifndef D2_DEFINED_D2PacketsClientStrc
+#define D2_DEFINED_D2PacketsClientStrc
+struct D2PacketsClientStrc {
+    char pBytes[1976];
+    int nCount;
+};
+
+#endif // D2_DEFINED_D2PacketsClientStrc
+namespace D2Net::SRC::Client {
+
+// Gets client connection timeout value from gnNetConnectionTimeoutMs. Thread-safe read via critical section. Returns 1 for singleplayer, 0 if no packet buffer.
+int32_t __stdcall IsConnected();
+void __stdcall ConnectToServer(eD2GSConnectionType neD2GSConnectionType, char * szIpAddress);
+void __stdcall ShutdownConnection();
+uint32_t __stdcall ExtractPacketSizeTo0xAE(char * pBytes, uint32_t nSize);
+uint32_t __stdcall ExtractPacketSizeFrom0xAE(char * pBytes, uint32_t nSize);
+uint32_t __stdcall SendPacketAfterChecks(uint32_t nSize, int32_t Unused, char * pBytes);
+// Sets client connection timeout value in gnNetConnectionTimeoutMs. Thread-safe update via critical section. Only applies to non-singleplayer modes.
+void __fastcall SetConnected(int32_t bConnected);
+// lpStartAddress parameter of CreateThread
+DWORD __stdcall ServerConnectionThreadLpStartAddress(void * lpThreadParam);
+int __stdcall ParseReceiveBufferIntoPacketQueues();
+void ClearClientConnectedOnSocketError();
+void ClearClientConnected();
+// lpStartAddress parameter of CreateThread
+DWORD __stdcall ThreadClientToServer(void * lpThreadParam);
+void __fastcall HandleIncomingBufferAndCreatePacket(char * pBytes, size_t pBytesSize);
+// 2 internal functions (defined in .cpp)
+
+} // namespace D2Net::SRC::Client

@@ -1,0 +1,49 @@
+#pragma once
+
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Common/D2UnitStrc.h"
+#include "Source/D2Common/DataTbls/ItemStats.h"
+#include "Source/D2Client/Unit/CUnit.h"
+#include "Source/D2Client/Engine/Gfx.h"
+
+namespace D2Client::Engine::Gfx {
+
+static D2_FORCEINLINE uint32_t GFX_UnitFlagsEx3Bit(D2UnitStrc * p) {
+    if (!p) {
+        return 0;
+    }
+    return p->eUnitFlagsEx >> 3 & 1;
+}
+
+__attribute__((noinline)) inline D2InventoryStrc * __fastcall GetEffectiveInventory(D2UnitStrc * pUnit, int * pUnit2) {
+    D2UnitStrc* pOwnerUnit;
+    if (!(pUnit && GFX_UnitFlagsEx3Bit(pUnit))) {
+      if (pUnit2) {
+        *pUnit2 = 0;
+      }
+
+      return pUnit->pInventory;
+    }
+
+    {
+      BOOL bHasStateFlag;
+      bHasStateFlag = D2Common::DATATBLS::ItemStats::CheckUnitHasStateFlagIndex(pUnit, 0x25);
+      if (bHasStateFlag) {
+        pOwnerUnit = UNIT::CUnit::MissileGetOwnerUnit(pUnit);
+        if (pOwnerUnit) {
+          if (pUnit2) {
+            *pUnit2 = 1;
+          }
+
+          return pOwnerUnit->pInventory;
+        }
+      }
+    }
+    if (pUnit2) {
+      *pUnit2 = 0;
+    }
+
+    return pUnit->pInventory;
+}
+
+} // namespace D2Client::Engine::Gfx

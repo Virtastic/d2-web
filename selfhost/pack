@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# The package a host installs from, out of a finished build:
+#
+#   selfhost/pack <output folder> [<tree with build-wasm/ and build-realm/>]
+#
+# It writes d2-host-<version>.tar.gz, its .sha256 and install.sh. Nothing is built and nothing is
+# sent anywhere. The package is as private as the tree it comes from.
+set -euo pipefail
+export LC_ALL=C
+root="$(cd "$(dirname "$0")/.." && pwd)"
+die() { echo "pack: $*" >&2; exit 1; }
+[ $# -ge 1 ] && [ $# -le 2 ] || die "usage: selfhost/pack <output folder> [<tree with the builds>]"
+built="$(cd "${2:-$root}" && pwd)"
+mkdir -p "$1"
+out="$(cd "$1" && pwd)"
+for f in build-wasm/opend2.js build-wasm/opend2.wasm build-realm/d2realm; do
+  [ -s "$built/$f" ] || die "$built/$f is missing: build first (selfhost/d2-host)"
+done
+
+stage="$(mktemp -d "$out/.pack.XXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+tree="$stage/tree"
+
+# add <folder to take from> <path>: the same path in the package. A link stays a link, and is
+# refused below.
+add() {
+  mkdir -p "$tree/$(dirname "$2")"
+  cp -P "$1/$2" "$tree/$2"
+}
+# What the two images take (the .dockerignore files beside the Dockerfiles) and what d2-host reads.
+cd "$root"
+shopt -s nullglob
+for f in web/*.mjs; do
+  case "$f" in web/drive.mjs | web/drive-browser.mjs | web/serve.mjs | web/*.test.mjs) continue ;; esac
+  add "$root" "$f"
+done
+for f in web/door/*.mjs web/door/vendor/libarchive/*; do
+  case "$f" in *.test.mjs) continue ;; esac
+  add "$root" "$f"
+done
+for f in web/audio-worklet.js web/freeres/*.dc6 web/freeres/*.md web/*.html web/*.css \
+  selfhost/{d2-host,compose.yaml,README.md,Dockerfile,Dockerfile.dockerignore,Dockerfile.realm,Dockerfile.realm.dockerignore} \
+  LICENSE LICENSE.MIT NOTICE; do
+  add "$root" "$f"
+done
+add "$built" build-wasm/opend2.js
+add "$built" build-wasm/opend2.wasm
+add "$built" build-realm/d2realm
+
+# No game data and no painting leaves this machine in a package, whatever its name says.
+bad=
+while IFS= read -r -d '' f; do
+  name="${f#"$tree/"}"
+  if [ -L "$f" ]; then
+    bad+="  $name: a link"$'\n'
+    continue
+  fi
+  case "${name,,}" in
+    *.mpq | *.exe | *.dll | *.png | *.jpg | *.jpeg | *.webp | *.avif | *.gif | *.bmp | *manifest.json | *backgrounds/*)
+      bad+="  $name: game data, a Windows program or a picture by its name"$'\n' ;;
+  esac
+  case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in
+    4d5051*) bad+="  $name: an MPQ archive by its first bytes"$'\n' ;;
+    4d5a*) bad+="  $name: a Windows program or DLL by its first bytes"$'\n' ;;
+    89504e47 | ffd8ff* | 47494638 | 52494646) bad+="  $name: a picture by its first bytes"$'\n' ;;
+  esac
+done < <(find "$tree" ! -type d -print0)
+[ -z "$bad" ] || die "refusing to pack:"$'\n'"$bad"
+
+command -v strip >/dev/null || die "no strip on this machine (binutils)"
+strip "$tree/build-realm/d2realm"
+
+# The modes are part of the package: the images' users are not the files' owner.
+find "$tree" -type d -exec chmod 755 {} +
+find "$tree" -type f -exec chmod 644 {} +
+chmod 755 "$tree/selfhost/d2-host" "$tree/build-realm/d2realm"
+
+sum="$(cd "$tree" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
+version="$(date -u +%Y%m%d)-${sum:0:8}"
+echo "$version" >"$tree/VERSION"
+chmod 644 "$tree/VERSION"
+
+top="d2-host-$version"
+mv "$tree" "$stage/$top"
+tar -C "$stage" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf - "$top" | gzip -n9 >"$stage/$top.tar.gz"
+(cd "$stage" && sha256sum "$top.tar.gz" >"$top.tar.gz.sha256")
+template="$(cat "$root/selfhost/install.sh")"
+printf '%s\n' "${template//@VERSION@/$version}" >"$stage/install.sh"
+chmod 644 "$stage/$top.tar.gz" "$stage/$top.tar.gz.sha256" "$stage/install.sh"
+# install.sh last: it names the archive, which must be there first.
+mv "$stage/$top.tar.gz" "$stage/$top.tar.gz.sha256" "$out/"
+mv "$stage/install.sh" "$out/"
+
+echo "pack: packed:"
+tar -tvzf "$out/$top.tar.gz" | awk '$1 !~ /^d/ { printf "  %10d  %s\n", $3, $6 }'
+echo "pack: $out/$top.tar.gz ($(stat -c %s "$out/$top.tar.gz") bytes), $top.tar.gz.sha256 and install.sh"

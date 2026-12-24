@@ -1,0 +1,53 @@
+# The Den of Evil: ask Akara, clear the cave, take her reward (a skill point).
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webbarb
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+28000 timeout 1800
+# Not through Akara first: travel does not find its way out of the camp from beside her.
+29000 travel 2
+29100 kill level 3
+29200 expect level >= 3
+# Ten stat points to vitality.
+29300 key C
+30000 down 220 300 panel
+30150 up 220 300 panel
+30500 down 220 300 panel
+30650 up 220 300 panel
+31000 down 220 300 panel
+31150 up 220 300 panel
+31500 down 220 300 panel
+31650 up 220 300 panel
+32000 down 220 300 panel
+32150 up 220 300 panel
+32500 down 220 300 panel
+32650 up 220 300 panel
+33000 down 220 300 panel
+33150 up 220 300 panel
+33500 down 220 300 panel
+33650 up 220 300 panel
+34000 down 220 300 panel
+34150 up 220 300 panel
+34500 down 220 300 panel
+34650 up 220 300 panel
+35000 key Escape
+35500 travel 8
+35600 expect area == 8
+35700 shot /shots/den.bmp
+35800 clear
+35900 state cleared
+36000 shot /shots/cleared.bmp
+36100 travel 2
+36200 travel 1
+36300 mark
+36400 npc akara
+36500 expect skillpts > mark
+36600 state reward
+36700 shot /shots/reward.bmp
+37500 end

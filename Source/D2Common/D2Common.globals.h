@@ -1,0 +1,204 @@
+// Data of module D2Common that no single translation unit holds. Declarations another
+// module references come first; the rest compile only inside D2Common.
+
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Common/D2Common.h"
+
+// Forward declarations
+struct D2AllStatesDataTbl;
+struct D2AnimDataStrc;
+struct D2BeltsTxt;
+struct D2BodyLocsTxt;
+struct D2CharStatsTxt;
+struct D2ColorsTxt;
+struct D2CompCodeTxt;
+struct D2DataTableTxtStrc;
+struct D2DifficultyLevelsTxt;
+struct D2DrlgFileCacheNodeStrc;
+struct D2ElemTypesTxt;
+struct D2EventsTxt;
+struct D2ExperienceTxt;
+struct D2GemsTxt;
+struct D2HireDescTxt;
+struct D2HirelingTxt;
+struct D2HitClassTxt;
+struct D2ItemStatCostTxt;
+struct D2ItemTypesTxt;
+struct D2LevelDefsTxt;
+struct D2LevelsTxt;
+struct D2LvlMazeTxt;
+struct D2LvlPrestTxt;
+struct D2LvlSubTxt;
+struct D2LvlWarpTxt;
+struct D2MagicAffixTableStrc;
+struct D2MagicAffixTxt;
+struct D2MissCalcTxt;
+struct D2MissilesTxt;
+struct D2MonAiTxt;
+struct D2MonEquipTxt;
+struct D2MonLvlTxt;
+struct D2MonModeTxtSmall;
+struct D2MonPlaceTxt;
+struct D2MonPresetTxt;
+struct D2MonPresetTxtPlace;
+struct D2MonPropTxt;
+struct D2MonSeqMonsterTbls;
+struct D2MonSeqTxt;
+struct D2MonSoundsTxt;
+struct D2MonStats2Txt;
+struct D2MonStatsTxt;
+struct D2MonTypeTxt;
+struct D2MonUModTxt;
+struct D2NpcTxt;
+struct D2ObjectsTxt;
+struct D2OverlayTxt;
+struct D2ParsedTreasureClassStrc;
+struct D2PassiveSkillsPerClassStrc;
+struct D2PetTypeTxt;
+struct D2PlayerClassTxt;
+struct D2PlrModeTxt;
+struct D2PropertiesTxt;
+struct D2RunesTxt;
+struct D2RunesTxtTableStrc;
+struct D2SetItemsTxt;
+struct D2SetsTxt;
+struct D2SkillCalcTxt;
+struct D2SkillDescTxt;
+struct D2SkillsHeaderTxt;
+struct D2SkillsPerClassCounter;
+struct D2SkillsTxt;
+struct D2SoundsTxtSmall;
+struct D2StatesDataTbls;
+struct D2StatesTxt;
+struct D2StorePageTxt;
+struct D2SuperUniquesTxt;
+struct D2TxtLinkStrc;
+struct D2UniqueItemsTxt;
+typedef void (__fastcall *fpFlagOperations)(int * pFlag, int nFlag);
+
+// Full type definitions (used by value in globals)
+#ifndef D2_DEFINED_D2GemsTableStrc
+#define D2_DEFINED_D2GemsTableStrc
+struct D2GemsTableStrc {
+    int nSize;
+    D2GemsTxt * pTable;
+};
+#endif // D2_DEFINED_D2GemsTableStrc
+
+namespace D2Common::DATATBLS::ItemTbls {
+extern D2RunesTxtTableStrc nTxtRunesSize;
+} // namespace D2Common::DATATBLS::ItemTbls
+namespace D2Common::ITEMS::Items {
+extern D2DataTableTxtStrc * sgptDataTable;
+} // namespace D2Common::ITEMS::Items
+
+namespace D2Common {
+extern char gszTypeNameExplicitListStringEntryNode[56];
+extern int gpsPresetObjectTable[750];
+} // namespace D2Common
+namespace D2Common::Chat::Ignorelist {
+extern char gszTypeNameExplicitListMappingEntryNode[56];
+} // namespace D2Common::Chat::Ignorelist
+namespace D2Common::Chat::Ignorelist::ChatIgnoreList {
+extern void * vftable[12];
+} // namespace D2Common::Chat::Ignorelist::ChatIgnoreList
+namespace D2Common::Chat::Ignorelist::IgnoreList {
+extern void * vftable[12];
+} // namespace D2Common::Chat::Ignorelist::IgnoreList
+namespace D2Common::Chat::Ignorelist::MappingEntryNode {
+extern char gszTypeNameMappingEntryNode[24];
+} // namespace D2Common::Chat::Ignorelist::MappingEntryNode
+namespace D2Common::Chat::Ignorelist::StringEntryNode {
+extern char gszTypeNameStringEntryNode[24];
+} // namespace D2Common::Chat::Ignorelist::StringEntryNode
+namespace D2Common::DATATBLS::BeltsTbls {
+extern D2BeltsTxt * pTxtBelts;
+} // namespace D2Common::DATATBLS::BeltsTbls
+namespace D2Common::DATATBLS::ItemTbls {
+extern D2MagicAffixTableStrc gsMagicAffixTable;
+extern D2GemsTableStrc nTxtGemsSize;
+} // namespace D2Common::DATATBLS::ItemTbls
+namespace D2Common::DATATBLS::LvlTbls {
+extern int nTxtLvlTypesSize;
+extern D2LvlWarpTxt * pTxtLvlWarp;
+extern int nTxtLvlWarpSize;
+extern D2LvlMazeTxt * sgpTxtLvlMaze;
+extern int nTxtLvlMazeSize;
+extern D2LvlSubTxt * sgpTxtLvlSub;
+extern int nTxtLvlSubSize;
+} // namespace D2Common::DATATBLS::LvlTbls
+namespace D2Common::DATATBLS::MonsterTbls {
+extern D2DataTableTxtStrc sgtDataTable;
+extern unsigned int gnMonItemPercentTxtRecordCount;
+} // namespace D2Common::DATATBLS::MonsterTbls
+namespace D2Common::DATATBLS::ObjectTbls {
+extern D2ObjectsTxt * sgpTxtObjects;
+extern int nTxtObjectsSize;
+} // namespace D2Common::DATATBLS::ObjectTbls
+namespace D2Common::DATATBLS::OverlayTbls {
+extern uint32_t gaOverlayVariantCodes[43];
+} // namespace D2Common::DATATBLS::OverlayTbls
+namespace D2Common::DATATBLS::TokTbls {
+extern unsigned int nTxtMonModeSize;
+} // namespace D2Common::DATATBLS::TokTbls
+namespace D2Common::Drlg {
+extern uint8_t gaWallNeighborOrientTable[256];
+} // namespace D2Common::Drlg
+namespace D2Common::Drlg::DrlgGrid {
+extern fpFlagOperations apFlagOperations[6];
+} // namespace D2Common::Drlg::DrlgGrid
+namespace D2Common::Drlg::Outdoors {
+extern int aAct4OutdoorSceneryBaseByLevel[3];
+extern int aAct4OutdoorPresetBaseByLevel[3];
+} // namespace D2Common::Drlg::Outdoors
+namespace D2Common::Drlg::OutJung {
+extern int gaOutJungPresetOffsetByLevel[3];
+} // namespace D2Common::Drlg::OutJung
+namespace D2Common::Drlg::OutSiege {
+extern int gnAct5OuterWallGridOffsetByType[24];
+extern int gaAct5SceneryPresetTable_0[15][7];
+} // namespace D2Common::Drlg::OutSiege
+namespace D2Common::Environment {
+extern uint32_t gnTimeRates[3];
+} // namespace D2Common::Environment
+namespace D2Common::Logging {
+// lpCriticalSection parameter of LeaveCriticalSection
+// lpCriticalSection parameter of EnterCriticalSection
+// lpCriticalSection parameter of DeleteCriticalSection
+// lpCriticalSection parameter of InitializeCriticalSection
+extern _RTL_CRITICAL_SECTION gLoggingCritSect;
+extern FILE * pLOGFILE;
+extern BOOL bLOGFILE_ENABLED;
+} // namespace D2Common::Logging
+namespace D2Common::Merc {
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsJab[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsSacrifice[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsChastise[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsCharge[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsDefiance[14];
+extern D2MonSeqMonsterTbls gaMonSeqMonsterTblData[14];
+extern D2MonSeqMonsterTbls gaMonSeqMonsterTblsExtra[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsImpale[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsFend[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsWhirlwind[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsDoubleSwing[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsLightning[14];
+extern D2MonSeqMonsterTbls gaMonSeqMonsterTbls[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsLeapAttack[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsDoubleThrow[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsDragonClaw[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsProjection[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsDragonTalon[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsArcticBlast[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsDragonBreath[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsDragonFlight[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsShapeshift[14];
+extern D2MonSeqMonsterTbls gaPlayerSeqTblsBladeFury[14];
+} // namespace D2Common::Merc
+namespace D2Common::Txt::Cube {
+extern int nTxtCubeMainSize;
+} // namespace D2Common::Txt::Cube

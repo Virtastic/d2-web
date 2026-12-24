@@ -1,0 +1,570 @@
+// Storm's stpl.h templates as Diablo II instantiates them for SGAMEDATA: the members
+// a game table reaches from the moment it is built until it is destroyed - built
+// (TSHashTableReuse::Constructor), torn down (Destructor, the vtables' slots) and
+// grown (TSHashTable::GrowListArray's SetCount and TSHashObject::Destructor).
+//
+// with them, so each module that reaches them carries its own copy and no module needs another's object for
+// them.
+//
+// Moved verbatim from Source/D2Client/Game/stpl_SGAMEDATA.cpp, Source/D2Client/Game/Game/stpl_SGAMEDATA.cpp
+// and Source/globals/D2Client.cpp.
+#pragma once
+
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/Storm/Storm.h"
+#include "Source/Storm/H/stpl.h"
+#include "Source/D2Client/Game/Game/SGAMEDATA.h"
+
+// Data every unit that names it defines, the linker keeping one copy.
+#ifndef D2_SELECTANY
+#if defined(__GNUC__) && !defined(__clang__)
+// GCC on ELF has no selectany; a weak definition is coalesced the same way.
+#define D2_SELECTANY __attribute__((weak))
+#else
+#define D2_SELECTANY __attribute__((selectany))
+#endif
+#endif
+
+struct EHExceptionRecord;
+struct EHRegistrationNode;
+
+namespace D2Client::GAME::Game {
+
+D2_SELECTANY char gszTypeNameSGameData[16] = {
+    '.',
+    '?',
+    'A',
+    'U',
+    'S',
+    'G',
+    'A',
+    'M',
+    'E',
+    'D',
+    'A',
+    'T',
+    'A',
+    '@',
+    '@',
+    '\x00'
+};
+
+} // namespace D2Client::GAME::Game
+
+namespace D2Client {
+
+D2_SELECTANY char gszTypeNameSGameDataList[48] = {
+    '.',
+    '?',
+    'A',
+    'V',
+    '?',
+    '$',
+    'T',
+    'S',
+    'E',
+    'x',
+    'p',
+    'l',
+    'i',
+    'c',
+    'i',
+    't',
+    'L',
+    'i',
+    's',
+    't',
+    '@',
+    'U',
+    'S',
+    'G',
+    'A',
+    'M',
+    'E',
+    'D',
+    'A',
+    'T',
+    'A',
+    '@',
+    '@',
+    '$',
+    '0',
+    '?',
+    'C',
+    'C',
+    'C',
+    'C',
+    'C',
+    'C',
+    'C',
+    'D',
+    '@',
+    '@',
+    '@',
+    '\x00'
+};
+
+} // namespace D2Client
+
+namespace D2Client::GAME::Record {
+
+D2_SELECTANY char gszTypeNameSGameDataHashChunk[56] = {
+    '.',
+    '?',
+    'A',
+    'V',
+    '?',
+    '$',
+    'T',
+    'S',
+    'H',
+    'a',
+    's',
+    'h',
+    'O',
+    'b',
+    'j',
+    'e',
+    'c',
+    't',
+    'C',
+    'h',
+    'u',
+    'n',
+    'k',
+    '@',
+    'U',
+    'S',
+    'G',
+    'A',
+    'M',
+    'E',
+    'D',
+    'A',
+    'T',
+    'A',
+    '@',
+    '@',
+    'V',
+    'H',
+    'A',
+    'S',
+    'H',
+    'K',
+    'E',
+    'Y',
+    '_',
+    'N',
+    'O',
+    'N',
+    'E',
+    '@',
+    '@',
+    '@',
+    '@',
+    '\x00',
+    '\x00',
+    '\x00'
+};
+
+} // namespace D2Client::GAME::Record
+
+template<> inline uint32_t TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::CalcChunkSize(uint32_t nCount) {
+    if (nCount < 0x15) {
+      while (nCount & nCount - 1) {
+        nCount &= nCount - 1;
+      }
+
+      if (nCount < 1) {
+        return 1;
+      }
+    } else {
+      this->m_chunk = 0x15;
+      nCount = 0x15;
+    }
+
+    return nCount;
+}
+
+template<> inline void TSHashObject<SGAMEDATA, HASHKEY_NONE>::Destructor() {
+    TSLink<::SGAMEDATA>** pBackLink2;
+    TSLink<::SGAMEDATA>* pFullLink = &this->m_linktofull;
+    TSLink<::SGAMEDATA>* pPreviousLink = pFullLink->m_prevlink;
+    if (pPreviousLink) {
+      TSLink<::SGAMEDATA>** pBackLink;
+      pBackLink = (TSLink<::SGAMEDATA>**)D2_StormNextLink(pFullLink, -1);
+      *pBackLink = pPreviousLink;
+      pFullLink->m_prevlink->m_next = pFullLink->m_next;
+      pFullLink->m_prevlink = 0;
+      pFullLink->m_next = 0;
+    }
+
+    TSLink<::SGAMEDATA>* pSlotLink = &this->m_linktoslot;
+    pPreviousLink = pSlotLink->m_prevlink;
+    if (!pPreviousLink) {
+      return;
+    }
+
+    pBackLink2 = (TSLink<::SGAMEDATA>**)D2_StormNextLink(pSlotLink, -1);
+    *pBackLink2 = pPreviousLink;
+    pSlotLink->m_prevlink->m_next = pSlotLink->m_next;
+    pSlotLink->m_prevlink = 0;
+    pSlotLink->m_next = 0;
+}
+
+template<> inline void TSExplicitList<SGAMEDATA, -572662307>::UnlinkAll() {
+    while (true) {
+      intptr_t nNode = this->m_terminator.m_next > 0 ? this->m_terminator.m_next : 0;
+      if (!nNode) {
+        break;
+      }
+
+      TSLink<::SGAMEDATA>* pLink = (TSLink<::SGAMEDATA>*)(this->m_linkoffset + nNode);
+      TSLink<::SGAMEDATA>* pPrevLink = pLink->m_prevlink;
+      if (pPrevLink) {
+        TSLink<::SGAMEDATA>** ppNextBack = (TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1);
+        *ppNextBack = pPrevLink;
+        pLink->m_prevlink->m_next = pLink->m_next;
+        pLink->m_prevlink = 0;
+        pLink->m_next = 0;
+      }
+    }
+}
+
+template<> inline void TSExplicitList<TSHashObjectChunk<SGAMEDATA, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::UnlinkAll() {
+    while (true) {
+      intptr_t nNode = this->m_terminator.m_next > 0 ? this->m_terminator.m_next : 0;
+      if (!nNode) {
+        break;
+      }
+
+      TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* pLink = (TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>*)(this->m_linkoffset + nNode);
+      TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* pPrevLink = pLink->m_prevlink;
+      if (pPrevLink) {
+        TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>** ppNextBack = (TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>**)D2_StormNextLink(pLink, -1);
+        *ppNextBack = pPrevLink;
+        pLink->m_prevlink->m_next = pLink->m_next;
+        pLink->m_prevlink = 0;
+        pLink->m_next = 0;
+      }
+    }
+}
+
+template<> inline void TSHashTable<SGAMEDATA, HASHKEY_NONE>::InternalClear(int32_t bUnlinkOnly) {
+    this->nFullnessIndicator = 0;
+    this->tFullList.UnlinkAll();
+    for (uint32_t i = 0; i < this->tSlotListArray.m_count; i++) {
+      while (true) {
+        TSExplicitList<::SGAMEDATA, -572662307>* pList = &this->tSlotListArray.m_data[i];
+        ::SGAMEDATA* pNode = pList->m_terminator.m_next > 0 ? (::SGAMEDATA*)pList->m_terminator.m_next : nullptr;
+        if (!pNode) {
+          break;
+        }
+        if (bUnlinkOnly) {
+          TSLink<::SGAMEDATA>* pLink = (TSLink<::SGAMEDATA>*)((intptr_t)pNode + pList->m_linkoffset);
+          TSLink<::SGAMEDATA>* pPrevLink = pLink->m_prevlink;
+          if (pPrevLink) {
+            TSLink<::SGAMEDATA>** ppNextBack = (TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1);
+            *ppNextBack = pPrevLink;
+            pLink->m_prevlink->m_next = pLink->m_next;
+            pLink->m_prevlink = 0;
+            pLink->m_next = 0;
+          }
+        } else {
+          this->InternalDelete(pNode);
+        }
+      }
+    }
+}
+
+template<> inline void TSExplicitList<SGAMEDATA, -572662307>::Clear() {
+    while (true) {
+      ::SGAMEDATA* pObject = (intptr_t)this->m_terminator.m_next > 0 ? (::SGAMEDATA*)this->m_terminator.m_next : nullptr;
+      if (!pObject) {
+        break;
+      }
+
+      TSLink<::SGAMEDATA>* pLink = &pObject->m_linktofull;
+      TSLink<::SGAMEDATA>* pPrev = pLink->m_prevlink;
+      if (pPrev) {
+        *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1) = pPrev;
+        pLink->m_prevlink->m_next = pLink->m_next;
+        pLink->m_prevlink = 0;
+        pLink->m_next = 0;
+      }
+
+      pLink = &pObject->m_linktoslot;
+      pPrev = pLink->m_prevlink;
+      if (pPrev) {
+        *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1) = pPrev;
+        pLink->m_prevlink->m_next = pLink->m_next;
+        pLink->m_prevlink = 0;
+        pLink->m_next = 0;
+      }
+
+      Storm::Source::SMem::SMemFree(pObject, D2Client::GAME::Game::gszTypeNameSGameData, -2, 0);
+    }
+}
+
+template<> inline void TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::ReallocData(uint32_t nAlloc) {
+    TSExplicitList<::SGAMEDATA, -572662307>* pOldData = this->m_data;
+    for (uint32_t i = nAlloc; i < this->m_count; i++) {
+      pOldData[i].Destructor();
+    }
+
+    this->m_alloc = nAlloc;
+    this->m_data = (TSExplicitList<::SGAMEDATA, -572662307>*)Storm::Source::SMem::SMemReAlloc((uint32_t*)pOldData, nAlloc * sizeof(TSExplicitList<::SGAMEDATA, -572662307>), D2Client::gszTypeNameSGameDataList, -2, 0x10);
+    if (!this->m_data) {
+      this->m_data = (TSExplicitList<::SGAMEDATA, -572662307>*)Storm::Source::SMem::SMemAlloc(nAlloc * sizeof(TSExplicitList<::SGAMEDATA, -572662307>), D2Client::gszTypeNameSGameDataList, -2, 0);
+      if (pOldData) {
+        uint32_t nCount = nAlloc >= this->m_count ? this->m_count : nAlloc;
+        for (uint32_t i = 0; i < nCount; i++) {
+          this->CopyConstructElement(&this->m_data[i], &pOldData[i]);
+          pOldData[i].Destructor();
+        }
+
+        Storm::Source::SMem::SMemFree(pOldData, D2Client::gszTypeNameSGameDataList, -2, 0);
+      }
+    }
+}
+
+template<> inline void TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::Destructor() {
+    TSExplicitList<::SGAMEDATA, -572662307>* pSlot;
+    TSLink<::SGAMEDATA>* pNext;
+    uint32_t nIndex = 0;
+    if (this->m_count > 0) {
+      TSLink<::SGAMEDATA>* pLink;
+      do {
+        pSlot = &this->m_data[nIndex];
+        pSlot->UnlinkAll();
+        pLink = &pSlot->m_terminator;
+        pNext = pLink->m_prevlink;
+        if (pNext) {
+          *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1) = pNext;
+          pLink->m_prevlink->m_next = pLink->m_next;
+          pLink->m_prevlink = 0;
+          pLink->m_next = 0;
+        }
+
+        nIndex++;
+      } while (nIndex < this->m_count);
+    }
+    if (!this->m_data) {
+      return;
+    }
+
+    Storm::Source::SMem::SMemFree(this->m_data, D2Client::gszTypeNameSGameDataList, -2, 0);
+}
+
+template<> inline void TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::SetCount(uint32_t nCount) {
+    if (nCount > this->m_count) {
+      uint32_t nGranularity;
+      if (nCount > this->m_alloc) {
+        nGranularity = this->m_chunk;
+        if (!nGranularity) {
+          nGranularity = this->CalcChunkSize(nCount);
+        }
+
+        uint32_t nAligned = nCount;
+        if (nCount % nGranularity) {
+          nAligned = nGranularity - nCount % nGranularity + nCount;
+        }
+
+        this->ReallocData(nAligned);
+      }
+
+      const uint32_t nOldCount = this->m_count;
+      if (nOldCount < nCount) {
+        int nByteOffset = nOldCount * sizeof(*this->m_data);
+        int nRemaining = nCount - nOldCount;
+        do {
+          TSExplicitList<::SGAMEDATA, -572662307>* pInitSlot = reinterpret_cast<TSExplicitList<::SGAMEDATA, -572662307>*>(reinterpret_cast<char*>(this->m_data) + nByteOffset);
+          this->ConstructElement(pInitSlot);
+
+          nByteOffset += sizeof(*this->m_data);
+          nRemaining--;
+        } while (nRemaining);
+      }
+    } else if (nCount < this->m_count) {
+      uint32_t nIndex = nCount;
+      int nByteOffset = nCount * sizeof(*this->m_data);
+      do {
+        TSExplicitList<::SGAMEDATA, -572662307>* pSlotI = reinterpret_cast<TSExplicitList<::SGAMEDATA, -572662307>*>(reinterpret_cast<char*>(this->m_data) + nByteOffset);
+        pSlotI->UnlinkAll();
+        TSLink<::SGAMEDATA>* pTerminator = &pSlotI->m_terminator;
+        TSLink<::SGAMEDATA>* pPrevious = pTerminator->m_prevlink;
+        if (pPrevious) {
+          TSLink<::SGAMEDATA>** pBackLink = reinterpret_cast<TSLink<::SGAMEDATA>**>(D2_StormNextLink(pTerminator, -1));
+          *pBackLink = pPrevious;
+          pTerminator->m_prevlink->m_next = pTerminator->m_next;
+          pTerminator->m_prevlink = 0;
+          pTerminator->m_next = 0;
+        }
+
+        nIndex++;
+        nByteOffset += sizeof(*this->m_data);
+      } while (nIndex < this->m_count);
+
+      this->m_count = nCount;
+      return;
+    }
+
+    this->m_count = nCount;
+}
+
+template<> inline TSHashTable<SGAMEDATA, HASHKEY_NONE>::~TSHashTable() {
+    this->InternalClear(1);
+}
+
+template<> inline void TSHashTable<SGAMEDATA, HASHKEY_NONE>::InternalDelete(::SGAMEDATA * pNode) {
+    pNode->Destructor();
+    Storm::Source::SMem::SMemFree(pNode, D2Client::GAME::Game::gszTypeNameSGameData, -2, 0);
+}
+
+template<> inline ::SGAMEDATA * TSHashTable<SGAMEDATA, HASHKEY_NONE>::InternalNew(TSExplicitList<::SGAMEDATA, -572662307>* pList, uint32_t nExtraBytes, uint32_t dwFlags) {
+    ::SGAMEDATA* pAlloc = (::SGAMEDATA*)Storm::Source::SMem::SMemAlloc(nExtraBytes + sizeof(::SGAMEDATA), D2Client::GAME::Game::gszTypeNameSGameData, -2, dwFlags | 8);
+    ::SGAMEDATA* pNewEntry;
+    if (pAlloc) {
+      pAlloc->m_linktoslot.m_prevlink = 0;
+      pAlloc->m_linktoslot.m_next = 0;
+      pAlloc->m_linktofull.m_prevlink = 0;
+      pAlloc->m_linktofull.m_next = 0;
+      pNewEntry = pAlloc;
+    } else {
+      pNewEntry = 0;
+    }
+
+    TSLink<::SGAMEDATA>* pLink = pNewEntry ? (TSLink<::SGAMEDATA>*)((intptr_t)pNewEntry + pList->m_linkoffset) : &pList->m_terminator;
+
+    if (pLink->m_prevlink) {
+      *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1) = pLink->m_prevlink;
+      pLink->m_prevlink->m_next = pLink->m_next;
+      pLink->m_prevlink = 0;
+      pLink->m_next = 0;
+    }
+
+    TSLink<::SGAMEDATA>* pTerminator = &pList->m_terminator;
+    pLink->m_prevlink = pTerminator;
+    pLink->m_next = pTerminator->m_next;
+    *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pTerminator, pList->m_linkoffset) = pLink;
+    pTerminator->m_next = (intptr_t)pNewEntry;
+    return pNewEntry;
+}
+
+template<> inline void TSHashTable<SGAMEDATA, HASHKEY_NONE>::Destroy() {
+    this->InternalClear(1);
+    this->nFullnessIndicator = 0;
+    this->nSlotMask = 0;
+    TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>* pArray = &this->tSlotListArray;
+    pArray->Destructor();
+    pArray->m_alloc = 0;
+    pArray->m_count = 0;
+    pArray->m_data = 0;
+}
+
+template<> inline void TSExplicitList<TSHashObjectChunk<SGAMEDATA, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::Clear() {
+    TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>* pChunk;
+    while ((pChunk = (intptr_t)this->m_terminator.m_next > 0 ? (TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>*)this->m_terminator.m_next : 0) != 0) {
+
+      TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* pLink = &pChunk->m_link;
+      if (pLink->m_prevlink) {
+        *(TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>**)D2_StormNextLink(pLink, -1) = pLink->m_prevlink;
+        pLink->m_prevlink->m_next = pLink->m_next;
+        pLink->m_prevlink = 0;
+        pLink->m_next = 0;
+      }
+
+      for (uint32_t nIndex = 0; nIndex < pChunk->nArrayCount; nIndex++) {
+        ::SGAMEDATA* pEntry = &pChunk->pArray[nIndex];
+        TSLink<::SGAMEDATA>* pEntryLink = &pEntry->m_linktofull;
+        if (pEntryLink->m_prevlink) {
+          *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pEntryLink, -1) = pEntryLink->m_prevlink;
+          pEntryLink->m_prevlink->m_next = pEntryLink->m_next;
+          pEntryLink->m_prevlink = 0;
+          pEntryLink->m_next = 0;
+        }
+
+        pEntryLink = &pEntry->m_linktoslot;
+        if (pEntryLink->m_prevlink) {
+          *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pEntryLink, -1) = pEntryLink->m_prevlink;
+          pEntryLink->m_prevlink->m_next = pEntryLink->m_next;
+          pEntryLink->m_prevlink = 0;
+          pEntryLink->m_next = 0;
+        }
+      }
+
+      if (pChunk->pArray) {
+        Storm::Source::SMem::SMemFree(pChunk->pArray, D2Client::GAME::Game::gszTypeNameSGameData, -2, 0);
+      }
+
+      Storm::Source::SMem::SMemFree(pChunk, D2Client::GAME::Record::gszTypeNameSGameDataHashChunk, -2, 0);
+    }
+}
+
+template<> inline TSHashTable<SGAMEDATA, HASHKEY_NONE>::TSHashTable() {
+    this->tFullList.Constructor();
+    this->tSlotListArray.Constructor();
+    this->nFullnessIndicator = 0;
+    this->tFullList.ChangeLinkOffset(offsetof(::SGAMEDATA, m_linktofull));
+    this->nSlotMask = 3;
+    this->tSlotListArray.SetCount(4);
+    for (uint32_t nSlot = 0; nSlot <= this->nSlotMask; nSlot++) {
+      this->tSlotListArray.m_data[nSlot].ChangeLinkOffset(offsetof(::SGAMEDATA, m_linktoslot));
+    }
+}
+
+template<> inline TSHashTableReuse<SGAMEDATA, HASHKEY_NONE, 0>::~TSHashTableReuse() {
+    this->tChunkList.Clear();
+    this->tReuseList.Clear();
+}
+
+template<> inline void TSHashTableReuse<SGAMEDATA, HASHKEY_NONE, 0>::InternalDelete(::SGAMEDATA * pNode) {
+    pNode->Destructor();
+    Storm::Source::SMem::SMemFree(pNode, D2Client::GAME::Game::gszTypeNameSGameData, -2, 0);
+}
+
+template<> inline ::SGAMEDATA * TSHashTableReuse<SGAMEDATA, HASHKEY_NONE, 0>::InternalNew(TSExplicitList<::SGAMEDATA, -572662307>* pList, uint32_t nExtraBytes, uint32_t dwFlags) {
+    ::SGAMEDATA* pAlloc = (::SGAMEDATA*)Storm::Source::SMem::SMemAlloc(nExtraBytes + sizeof(::SGAMEDATA), D2Client::GAME::Game::gszTypeNameSGameData, -2, dwFlags | 8);
+    ::SGAMEDATA* pGame;
+    if (pAlloc) {
+      pAlloc->m_linktoslot.m_prevlink = 0;
+      pAlloc->m_linktoslot.m_next = 0;
+      pAlloc->m_linktofull.m_prevlink = 0;
+      pAlloc->m_linktofull.m_next = 0;
+      pGame = pAlloc;
+    } else {
+      pGame = 0;
+    }
+
+    TSLink<::SGAMEDATA>* ppSlot = pGame ? (TSLink<::SGAMEDATA>*)((intptr_t)pGame + pList->m_linkoffset) : &pList->m_terminator;
+
+    if (ppSlot->m_prevlink) {
+      *(TSLink<::SGAMEDATA>**)D2_StormNextLink(ppSlot, -1) = ppSlot->m_prevlink;
+      ppSlot->m_prevlink->m_next = ppSlot->m_next;
+      ppSlot->m_prevlink = 0;
+      ppSlot->m_next = 0;
+    }
+
+    TSLink<::SGAMEDATA>* pTerminator = &pList->m_terminator;
+    ppSlot->m_prevlink = pTerminator;
+    ppSlot->m_next = pTerminator->m_next;
+    *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pTerminator, pList->m_linkoffset) = ppSlot;
+    pTerminator->m_next = (intptr_t)pGame;
+    return pGame;
+}
+
+template<> inline void TSHashTableReuse<SGAMEDATA, HASHKEY_NONE, 0>::Destroy() {
+    this->InternalClear(0);
+    this->tChunkList.Clear();
+    this->tReuseList.Clear();
+}
+
+template<> inline TSHashTableReuse<SGAMEDATA, HASHKEY_NONE, 0>::TSHashTableReuse() {
+    this->tReuseList.Constructor();
+    this->tChunkList.Constructor();
+    this->nChunkSize = 0x10;
+    this->tReuseList.ChangeLinkOffset(offsetof(::SGAMEDATA, m_linktoslot));
+}
+
+// Static data members
+

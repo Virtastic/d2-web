@@ -1,0 +1,58 @@
+# Walk to the Cold Plains, take its waypoint to the camp, and the camp's back.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webbarb
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+28000 timeout 900
+28100 travel 2
+# A level 1 character dies on the way, and at level 2 one in ten does: two levels first, as in 6-den.txt.
+28120 loot gold
+28130 loot gear
+28150 kill level 3
+# Ten stat points to vitality.
+28200 key C
+28900 down 220 300 panel
+29050 up 220 300 panel
+29400 down 220 300 panel
+29550 up 220 300 panel
+29900 down 220 300 panel
+30050 up 220 300 panel
+30400 down 220 300 panel
+30550 up 220 300 panel
+30900 down 220 300 panel
+31050 up 220 300 panel
+31400 down 220 300 panel
+31550 up 220 300 panel
+31900 down 220 300 panel
+32050 up 220 300 panel
+32400 down 220 300 panel
+32550 up 220 300 panel
+32900 down 220 300 panel
+33050 up 220 300 panel
+33400 down 220 300 panel
+33550 up 220 300 panel
+33900 key Escape
+34400 travel 3
+34500 expect area == 3
+34600 object waypoint
+34700 shot /shots/wp-plains.bmp
+# "Rogue Encampment" in the waypoint panel.
+35200 down 250 138 panel
+35350 up 250 138 panel
+38200 expect area == 1
+38300 shot /shots/camp.bmp
+38400 object waypoint
+38500 shot /shots/wp-camp.bmp
+# "Cold Plains".
+38700 down 250 173 panel
+38850 up 250 173 panel
+41700 expect area == 3
+41800 state back
+41900 shot /shots/plains.bmp
+42700 end

@@ -1,0 +1,25 @@
+# A new Barbarian earns some gold and experience, then Save and Exit. 5b-reload.txt loads it.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webbarb
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+28000 timeout 600
+28100 travel 2
+28200 loot gold
+28300 kill level 2
+28400 expect level >= 2
+28500 travel 1
+28600 state saved
+28700 items
+28800 shot /shots/saved.bmp
+29000 key Escape
+30500 down 400 260 panel
+30650 up 400 260 panel
+36000 shot /shots/menu.bmp
+36500 end

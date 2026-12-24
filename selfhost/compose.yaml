@@ -1,0 +1,134 @@
+# Run through selfhost/d2-host, which fills the settings in. D2_TAG is a package's version; an
+# image built from the source tree is "local".
+name: ${D2_NAME:-d2-selfhost}
+# What the two that players reach may write: 30 MB each, the oldest thrown away.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+services:
+  web:
+    logging: *logging
+    build:
+      context: ..
+      dockerfile: selfhost/Dockerfile
+    image: ${D2_NAME:-d2-selfhost}:${D2_TAG:-local}  # built here, and never pushed anywhere; named after D2_NAME, so two hosts on one machine keep their own
+    pull_policy: never
+    user: "${D2_UID:-1000}:${D2_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    ports:
+      - "${D2_BIND:-127.0.0.1}:${D2_PORT:-8080}:8080"
+    volumes:
+      - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:ro"
+      - "${D2_BACKGROUNDS:-.}:/backgrounds:ro"  # this folder has no manifest.json: none
+      - access:/access  # the invitations and the cookies' key
+    environment:
+      D2_ASSETS: "${D2_ASSETS:-hosted}"
+      D2_ACCESS: "${D2_ACCESS:-}"
+      D2_BIND: "${D2_BIND:-127.0.0.1}"  # the published address: decides D2_ACCESS when unset
+      D2_URL: "${D2_URL:-http://localhost:${D2_PORT:-8080}/}"
+      D2_BACKGROUNDS: /backgrounds
+      D2_GAME_SERVER: "${D2_GAME_SERVER:-}"
+      D2_REALM: "${D2_REALM_HOST:-}"  # d2-host sets it to "realm" for D2_REALM=on
+      D2_MAX_PER_IP: "${D2_MAX_PER_IP:-8}"
+      D2_TRUSTED_PROXY: "${D2_TRUSTED_PROXY:-}"
+    networks:
+      default:
+      inner:
+        ipv4_address: ${D2_NET:-172.31.62}.2
+
+  # The look at the game folder before the start. A service of its own because the running
+  # web server holds web's address on the inner network, so a second "web" cannot start.
+  check:
+    profiles: [check]
+    image: ${D2_NAME:-d2-selfhost}:${D2_TAG:-local}
+    pull_policy: never
+    user: "${D2_UID:-1000}:${D2_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    command: ["--check"]
+    environment:
+      D2_ASSETS: "${D2_ASSETS:-hosted}"  # which archives it asks for
+    volumes:
+      - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:ro"
+
+  # "d2-host invite, invites, uninvite": the server's own image at the invitations, whether or not
+  # the server runs. Its output holds a link, so Docker keeps none of it.
+  admin:
+    profiles: [admin]
+    image: ${D2_NAME:-d2-selfhost}:${D2_TAG:-local}
+    pull_policy: never
+    user: "${D2_UID:-1000}:${D2_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    logging:
+      driver: none
+    entrypoint: ["node", "web/access.mjs"]
+    volumes:
+      - access:/access
+    environment:
+      D2_ACCESS: "${D2_ACCESS:-}"
+      D2_BIND: "${D2_BIND:-127.0.0.1}"
+      D2_TRUSTED_PROXY: "${D2_TRUSTED_PROXY:-}"
+      D2_URL: "${D2_URL:-}"  # unset: the one the server was started for
+
+  # "d2-host reset-password": the realm's program at the accounts, beside the running realm. Its
+  # output holds a one-time code, so Docker keeps none of it.
+  account:
+    profiles: [admin]
+    image: ${D2_NAME:-d2-selfhost}-realm:${D2_TAG:-local}
+    pull_policy: never
+    user: "${D2_UID:-1000}:${D2_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    logging:
+      driver: none
+    volumes:
+      - accounts:/accounts
+
+  # The Battle.net realm, with D2_REALM=on. No port is published: players reach it through the
+  # web server's bridge, on a network with no way out that only these two are on.
+  realm:
+    logging: *logging
+    profiles: [realm]
+    build:
+      context: ..
+      dockerfile: selfhost/Dockerfile.realm
+    image: ${D2_NAME:-d2-selfhost}-realm:${D2_TAG:-local}  # built here, and never pushed anywhere
+    pull_policy: never
+    user: "${D2_UID:-1000}:${D2_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    # --public-ip: what the realm tells a client to dial. A browser dials the page's own server
+    # whatever it is told, taking only the port (SocketsWeb.inl), so it is never used.
+    command: ["--mpq", "/data", "--data", "/accounts", "--listen", "0.0.0.0", "--public-ip", "127.0.0.1",
+      "--trusted-proxy", "${D2_NET:-172.31.62}.2"]
+    tmpfs: [/tmp]
+    volumes:
+      - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:ro"
+      - accounts:/accounts
+    networks:
+      inner:
+        ipv4_address: ${D2_NET:-172.31.62}.3
+
+networks:
+  default:
+  inner:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${D2_NET:-172.31.62}.0/24
+
+volumes:
+  accounts:
+  access:

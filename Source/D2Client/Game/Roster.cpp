@@ -1,0 +1,1328 @@
+#include "Source/D2Client/Game/Roster.h"
+#include "Source/D2Client/D2ClientRoot.h"
+#include "Source/D2Client/D2RosterPartyListStrc.h"
+#include "Source/D2Client/D2RosterStrc.h"
+#include "Source/D2Client/Game/Msg.h"
+#include "Source/D2Client/Game/RosterPets.h"
+#include "Source/D2Client/UI/Party.h"
+#include "Source/D2Client/Unit/CUnit.h"
+#include "Source/D2Client/Unit/Player.h"
+#include "Source/D2Client/Unit/PlayerList.h"
+#include "Source/D2Common/Chat/Ignorelist/IgnoreList.h"
+#include "Source/D2Common/D2UnitStrc.h"
+#include "Source/D2Common/Unit.h"
+#include "Source/D2Client/D2Client.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Headers/D2UnitAccess.h"
+
+#ifndef D2_FREE_AT
+#define D2_FREE_AT(p, szFile, nLine) Fog::Memory::FreeClientMemory((p), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_ALLOC_AT
+#define D2_ALLOC_AT(size, szFile, nLine) Fog::Memory::AllocClientMemory((size), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_NEW_AT
+#define D2_NEW_AT(T, szFile, nLine) ((T*)D2_ALLOC_AT(sizeof(T), (szFile), (nLine)))
+#endif
+
+namespace D2Client::GAME::Roster {
+static D2RosterStrc * gpRosterPlayers = 0;
+static D2RosterStrc * gpRosterOther = 0;
+static D2RosterPartyListStrc * pRosterPartyList = 0;
+
+// The roster carries a link to the GUID.
+static inline BOOL HasLinkedGUID(D2RosterStrc * pRoster, int32_t nRosterGUID) {
+    for (D2RosterLinkListStrc* pRosterLink = pRoster->pRosterLinkList; pRosterLink; pRosterLink = pRosterLink->pNext) {
+      if (pRosterLink->nRosterGUID == nRosterGUID) {
+        return TRUE;
+      }
+    }
+
+    return FALSE;
+}
+
+static D2RosterStrc * __stdcall sGetRosterPlayerByGUID(int32_t nRosterGUID) {
+    D2RosterStrc* pRosterIter = gpRosterPlayers;
+    if (nRosterGUID == -1) {
+      return nullptr;
+    }
+
+    for (; pRosterIter; pRosterIter = pRosterIter->pNext) {
+      if (pRosterIter->nRosterGUID == nRosterGUID) {
+        return pRosterIter;
+      }
+
+      if (HasLinkedGUID(pRosterIter, nRosterGUID)) {
+        return pRosterIter;
+      }
+    }
+
+    return nullptr;
+}
+
+D2RosterStrc * __stdcall GetPlayerRoster() {
+    int nGUID;
+    D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayer) {
+      nGUID = -1;
+    } else {
+      nGUID = UnitGetId(pPlayer);
+    }
+
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nGUID);
+    if (!pRoster) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x75);
+      exit(-1);
+    }
+
+    return pRoster;
+}
+
+// Searches the global gpRosterPlayers linked list for a roster entry matching either nRosterGUID or
+// szPlayerName. For each node, first checks the GUID (fast path); if it differs, performs a
+// two-bytes-at-a-time strcmp on szRosterName. Returns the matching D2RosterStrc* on success, or null if the
+// list is exhausted.
+static D2RosterStrc * sGetRosterByGuidOrName(char * szPlayerName, int32_t nRosterGUID) {
+    int nCmp;
+    uint8_t* pInputCursor;
+    D2RosterStrc* pRoster = gpRosterPlayers;
+    do {
+      D2RosterStrc* pNameCursor;
+      if (!pRoster) {
+        return nullptr;
+      }
+
+      pNameCursor = pRoster;
+      pInputCursor = (uint8_t*)szPlayerName;
+      if (pRoster->nRosterGUID == nRosterGUID) {
+        return pRoster;
+      }
+
+      nCmp = strcmp(pNameCursor->szRosterName, (char*)pInputCursor);
+      if (!nCmp) {
+        return pRoster;
+      }
+
+      pRoster = pRoster->pNext;
+    } while (true);
+}
+
+// Writes identity/party/guild fields into a D2RosterStrc.
+static void __stdcall InitFields(D2RosterStrc * pRoster, char * szPlayerName, char * szClanTag, int32_t nRosterGUID, int32_t nCharType, int16_t nUnitLevel, int16_t nPartyId, int32_t bInParty, int16_t nGuildFlags, char * szGuildTag) {
+    strcpy(pRoster->szRosterName, szPlayerName);
+    pRoster->nRosterGUID = nRosterGUID;
+    pRoster->nCharType = nCharType;
+    pRoster->nUnitLevel = nUnitLevel;
+    pRoster->nPartyId = nPartyId;
+    pRoster->nPartyState = bInParty;
+    pRoster->nGuildFlags = nGuildFlags;
+    strcpy(pRoster->szGuildTag, szClanTag);
+    strcpy(pRoster->szGuildName, szGuildTag);
+    if (*szClanTag != '\0') {
+      sprintf(pRoster->pRosterName, "%s {%s}", szPlayerName, szClanTag);
+      return;
+    }
+
+    strcpy(pRoster->pRosterName, szPlayerName);
+}
+
+// Frees and NULLs every node in both gpRosterPlayers and gpRosterOther linked lists, releasing each roster's
+// pPlayerList (via FreePlayerList) and pRosterLinkList chain (via FreeClientMemory) before freeing the
+// D2RosterStrc itself. Leaves both globals as NULL.
+void __stdcall ClearBothRosterLists() {
+    D2RosterStrc* pNextOther;
+    D2RosterLinkListStrc* pNextOtherLink;
+    D2RosterLinkListStrc* pOtherLink;
+    D2RosterStrc* pOther = gpRosterPlayers;
+    while (pOther) {
+      pNextOther = pOther->pNext;
+      UNIT::PlayerList::FreePlayerList(pOther->pPlayerList);
+      pOther->pPlayerList = 0;
+      pOtherLink = pOther->pRosterLinkList;
+      while (pOtherLink) {
+        pNextOtherLink = pOtherLink->pNext;
+        D2_FREE_AT(pOtherLink, ".\\GAME\\Roster.cpp", 0x110);
+        pOtherLink = pNextOtherLink;
+      }
+
+      pOther->pRosterLinkList = 0;
+      D2_FREE_AT(pOther, ".\\GAME\\Roster.cpp", 0x14d);
+      pOther = pNextOther;
+    }
+
+    gpRosterPlayers = 0;
+    pOther = gpRosterOther;
+    while (pOther) {
+      pNextOther = pOther->pNext;
+      UNIT::PlayerList::FreePlayerList(pOther->pPlayerList);
+      pOther->pPlayerList = 0;
+      pOtherLink = pOther->pRosterLinkList;
+      while (pOtherLink) {
+        pNextOtherLink = pOtherLink->pNext;
+        D2_FREE_AT(pOtherLink, ".\\GAME\\Roster.cpp", 0x110);
+        pOtherLink = pNextOtherLink;
+      }
+
+      pOther->pRosterLinkList = 0;
+      D2_FREE_AT(pOther, ".\\GAME\\Roster.cpp", 0x159);
+      pOther = pNextOther;
+    }
+
+    gpRosterOther = 0;
+}
+
+D2RosterStrc * __fastcall GetNextRosterPlayer(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      return pRoster->pNext;
+    }
+
+    return gpRosterPlayers;
+}
+
+char * __fastcall GetRosterName(D2RosterStrc * pRoster) {
+    if (!pRoster) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x174);
+      exit(-1);
+    }
+
+    return pRoster->pRosterName;
+}
+
+// Insertion-sorts a singly-linked D2RosterStrc list ascending by szRosterName (lexicographic). Builds a new
+// sorted list by walking the original and inserting each node at its comparison position. Returns the sorted
+// head, or NULL on NULL input.
+D2RosterStrc * __stdcall SortByName(D2RosterStrc * pRoster) {
+    D2RosterStrc* pCur;
+    D2RosterStrc* pPrev;
+    D2RosterStrc** ppLink;
+    D2RosterStrc* pSortedHead;
+    pSortedHead = 0;
+    for (pCur = pRoster; pCur; pCur = pRoster) {
+      ppLink = &pRoster->pNext;
+      pRoster = pRoster->pNext;
+      pPrev = 0;
+      D2RosterStrc* pIt;
+      for (pIt = pSortedHead; pIt; pIt = pIt->pNext) {
+        if (strcmp(pCur->szRosterName, pIt->szRosterName) < 0) {
+          break;
+        }
+        pPrev = pIt;
+      }
+      if (pPrev) {
+        *ppLink = pPrev->pNext;
+        pPrev->pNext = pCur;
+      } else {
+        *ppLink = pSortedHead;
+        pSortedHead = pCur;
+      }
+    }
+    return pSortedHead;
+}
+
+// Insertion-sorts a D2RosterStrc singly-linked list descending by nArenaScore (used as level proxy). Operates
+// in-place by relinking pNext pointers; does not allocate.
+static D2RosterStrc * sSortByLevel(D2RosterStrc * pRoster) {
+    D2RosterStrc* pSorted = 0;
+    D2RosterStrc* pCurrent = pRoster;
+    while (pCurrent) {
+      pRoster = pCurrent->pNext;
+      D2RosterStrc* pPrev = 0;
+      for (D2RosterStrc* pScan = pSorted; pScan; pScan = pScan->pNext) {
+        if (pCurrent->nArenaScore > pScan->nArenaScore) {
+          break;
+        }
+
+        pPrev = pScan;
+      }
+
+      if (pPrev) {
+        pCurrent->pNext = pPrev->pNext;
+        pPrev->pNext = pCurrent;
+      } else {
+        pCurrent->pNext = pSorted;
+        pSorted = pCurrent;
+      }
+
+      pCurrent = pRoster;
+    }
+
+    return pSorted;
+}
+
+void __stdcall FreeRosterPartyList() {
+    D2RosterPartyListStrc* pMemoryToFree = pRosterPartyList;
+    while (pMemoryToFree) {
+      D2RosterPartyListStrc* pSavedNext;
+      pSavedNext = pMemoryToFree->pNext;
+      D2_FREE_AT(pMemoryToFree, ".\\GAME\\Roster.cpp", 0x22f);
+      pMemoryToFree = pSavedNext;
+    }
+
+    pRosterPartyList = 0;
+}
+
+static void sCollectPartiesIntoPartyList(D2RosterPartyListStrc * pRosterPartyList) {
+    D2RosterStrc* pPrev = 0;
+    D2RosterStrc* pRoster = gpRosterPlayers;
+    while (pRoster) {
+      if (pRoster->nPartyId == pRosterPartyList->nPartyId) {
+        D2RosterStrc* pMove = pRoster;
+        pRoster = pRoster->pNext;
+        if (pPrev) {
+          pPrev->pNext = pRoster;
+        } else {
+          gpRosterPlayers = pRoster;
+        }
+
+        pMove->pNext = pRosterPartyList->pOwner;
+        pRosterPartyList->pOwner = pMove;
+      } else {
+        pPrev = pRoster;
+        pRoster = pRoster->pNext;
+      }
+    }
+}
+
+// Insertion-sorts the global pRosterPartyList singly-linked list ascending by nPartyId. Rebuilds the list
+// in-place by relinking pNext pointers and reassigns the global head when done. No allocation; operates on
+// the existing D2RosterPartyListStrc chain.
+void __stdcall SortPartyListsByPartyId() {
+    D2RosterPartyListStrc* pList = pRosterPartyList;
+    D2RosterPartyListStrc* pSorted = 0;
+    D2RosterPartyListStrc* pCurrent;
+    while ((pCurrent = pList) != 0) {
+      pList = pList->pNext;
+      D2RosterPartyListStrc* pInsertAfter = 0;
+      for (D2RosterPartyListStrc* pScan = pSorted; pScan; pScan = pScan->pNext) {
+        if (pCurrent->nPartyId < pScan->nPartyId) {
+          break;
+        }
+
+        pInsertAfter = pScan;
+      }
+
+      if (pInsertAfter) {
+        pCurrent->pNext = pInsertAfter->pNext;
+        pInsertAfter->pNext = pCurrent;
+      } else {
+        pCurrent->pNext = pSorted;
+        pSorted = pCurrent;
+      }
+    }
+
+    pRosterPartyList = pSorted;
+}
+
+// Promotes the party entry matching nPartyId to the front of pRosterPartyList, then within that party's
+// pOwner chain promotes the roster node matching nRosterGUID to the front. Used to prioritize a specific
+// player in the party display order. No-ops if nPartyId is -1 or the entries are not found.
+static void __stdcall MoveRosterPlayerToFrontOfParty(int32_t nRosterGUID, uint16_t nPartyId) {
+    D2RosterPartyListStrc* pHead = pRosterPartyList;
+    D2RosterPartyListStrc* pParty = pHead;
+    D2RosterPartyListStrc* pPrevParty = 0;
+    D2RosterStrc* pPrevious = 0;
+    if (nPartyId == 0xffff) {
+      return;
+    }
+
+    while (pParty ? pParty->nPartyId != nPartyId : false) {
+      pPrevParty = pParty;
+      pParty = pParty->pNext;
+    }
+
+    if (!pParty) {
+      return;
+    }
+
+    if (pPrevParty) {
+      pPrevParty->pNext = pParty->pNext;
+      pParty->pNext = pHead;
+      pRosterPartyList = pParty;
+    }
+
+    D2RosterStrc* pCurrent = pParty->pOwner;
+    while (pCurrent ? pCurrent->nRosterGUID != nRosterGUID : false) {
+      pPrevious = pCurrent;
+      pCurrent = pCurrent->pNext;
+    }
+
+    if (!pCurrent) {
+      return;
+    }
+
+    if (pPrevious) {
+      pPrevious->pNext = pCurrent->pNext;
+      pCurrent->pNext = pParty->pOwner;
+      pParty->pOwner = pCurrent;
+    }
+}
+
+void __stdcall GroupPlayersIntoParties() {
+    while (gpRosterPlayers) {
+      const uint16_t nPartyId = gpRosterPlayers->nPartyId;
+      D2RosterPartyListStrc* pRosterPartyList = Roster::pRosterPartyList;
+      while (pRosterPartyList) {
+        if (pRosterPartyList->nPartyId == nPartyId) {
+          break;
+        }
+
+        pRosterPartyList = pRosterPartyList->pNext;
+      }
+
+      if (!pRosterPartyList) {
+        pRosterPartyList = D2_NEW_AT(D2RosterPartyListStrc, ".\\GAME\\Roster.cpp", 0x1fc);
+        memset(pRosterPartyList, 0, offsetof(D2RosterPartyListStrc, pNext));
+        pRosterPartyList->nPartyId = nPartyId;
+        pRosterPartyList->pNext = Roster::pRosterPartyList;
+        Roster::pRosterPartyList = pRosterPartyList;
+      }
+
+      sCollectPartiesIntoPartyList(pRosterPartyList);
+    }
+}
+
+void __stdcall SortAllParties() {
+    D2RosterStrc* pSortedOwner;
+    D2RosterPartyListStrc* pPartyIter;
+    for (pPartyIter = pRosterPartyList; pPartyIter; pPartyIter = pPartyIter->pNext) {
+      int32_t bIsArena;
+      bIsArena = IsArenaLevel();
+      if (bIsArena) {
+        pSortedOwner = sSortByLevel(pPartyIter->pOwner);
+      } else {
+        pSortedOwner = SortByName(pPartyIter->pOwner);
+      }
+
+      pPartyIter->pOwner = pSortedOwner;
+    }
+
+    SortPartyListsByPartyId();
+}
+
+void __stdcall FlattenPartyListsIntoSingleRosterChain() {
+    D2RosterPartyListStrc* pPartyList;
+    D2RosterStrc* pChainTail = 0;
+    for (pPartyList = pRosterPartyList; pPartyList; pPartyList = pPartyList->pNext) {
+      if (pChainTail) {
+        pChainTail->pNext = pPartyList->pOwner;
+      } else {
+        pChainTail = pPartyList->pOwner;
+        gpRosterPlayers = pChainTail;
+      }
+
+      pPartyList->pOwner = 0;
+      if (pChainTail) {
+        while (pChainTail->pNext) {
+          pChainTail = pChainTail->pNext;
+        }
+      }
+    }
+}
+
+static void sMoveRosterPlayerToFront(int32_t nRosterGUID) {
+    D2RosterStrc* pPrev = 0;
+    for (D2RosterStrc* pCur = gpRosterPlayers; pCur; pCur = pCur->pNext) {
+      if (pCur->nRosterGUID == nRosterGUID && pPrev) {
+        pPrev->pNext = pCur->pNext;
+        pCur->pNext = gpRosterPlayers;
+        gpRosterPlayers = pCur;
+      }
+
+      pPrev = pCur;
+    }
+}
+
+void __stdcall RebuildPlayerParty() {
+    int nRosterGUID;
+    uint16_t nPartyId;
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayerUnit_lcl) {
+      nRosterGUID = -1;
+    } else {
+      nRosterGUID = UnitGetId(pPlayerUnit_lcl);
+    }
+
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (pRoster) {
+      nPartyId = pRoster->nPartyId;
+    } else {
+      nPartyId = 0xffff;
+    }
+
+    GroupPlayersIntoParties();
+    SortAllParties();
+    MoveRosterPlayerToFrontOfParty(nRosterGUID, nPartyId);
+    FlattenPartyListsIntoSingleRosterChain();
+    FreeRosterPartyList();
+    if (nPartyId != 0xffff) {
+      return;
+    }
+
+    sMoveRosterPlayerToFront(nRosterGUID);
+}
+
+// Sets arena score on roster entry by GUID. Score is uint16 from packet 0x65, sign-extended if bit 15 set (negative scores). Triggers party UI rebuild.
+void __fastcall SetArenaScore(int32_t nRosterGUID, uint16_t nArenaScore) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (!pRoster) {
+      return;
+    }
+    if (nArenaScore & 0x8000) {
+      pRoster->nArenaScore = nArenaScore - 0x10000;
+    } else {
+      pRoster->nArenaScore = (uint32_t)nArenaScore;
+    }
+
+    RebuildPlayerParty();
+    UI::Party::ResetPartyUi();
+}
+
+// Returns arena score from roster entry field 0x18. Returns 0 if roster is null.
+int32_t __fastcall GetArenaScore(D2RosterStrc * pRoster) {
+    if (!pRoster) {
+      return 0;
+    }
+
+    return pRoster->nArenaScore;
+}
+
+uint32_t __fastcall GetRosterLevel(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      return (uint32_t)pRoster->nUnitLevel;
+    }
+
+    return 0;
+}
+
+int32_t __fastcall GetRosterCharType(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      return pRoster->nCharType;
+    }
+
+    return 0;
+}
+
+D2RosterStrc * __fastcall GetRosterByGUID(int32_t nRosterGUID) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    return pRoster;
+}
+
+uint16_t __fastcall GetRosterPartyId(D2RosterStrc * pRoster) {
+    D2RosterStrc* pCurrent = gpRosterPlayers;
+    int nMemberCount = 0;
+    if (pRoster && pCurrent) {
+      const uint16_t nPartyId = pRoster->nPartyId;
+      for (; pCurrent; pCurrent = pCurrent->pNext) {
+        if (pCurrent->nPartyId == nPartyId) {
+          nMemberCount++;
+        }
+      }
+
+      if (nMemberCount > 1) {
+        return nPartyId;
+      }
+    }
+
+    return 0xffff;
+}
+
+int16_t __fastcall GetUnitPartyId(D2UnitStrc * pUnit) {
+    if (!pUnit) {
+      return -1;
+    }
+
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(UnitGetId(pUnit));
+    if (pRoster) {
+      return pRoster->nPartyId;
+    }
+
+    return -1;
+}
+
+uint32_t __fastcall GetLootFlag(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+      return UNIT::PlayerList::GetFlag(!pPlayer ? -1 : UnitGetId(pPlayer), pRoster->nRosterGUID, 1);
+    }
+
+    return 0;
+}
+
+uint32_t __fastcall GetListenFlag(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+      return UNIT::PlayerList::GetFlag(!pPlayer ? -1 : UnitGetId(pPlayer), pRoster->nRosterGUID, 2);
+    }
+
+    return 0;
+}
+
+uint32_t __fastcall GetMuteFlag(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+      return UNIT::PlayerList::GetFlag(!pPlayer ? -1 : UnitGetId(pPlayer), pRoster->nRosterGUID, 4);
+    }
+
+    return 0;
+}
+
+int __fastcall GetHostileFlag(D2RosterStrc * pRoster) {
+    int nUnitGUID;
+    uint32_t bFlag;
+    if (pRoster) {
+      D2UnitStrc* pPlayer;
+      pPlayer = UNIT::Player::GetPlayerUnitUI();
+      if (!pPlayer) {
+        nUnitGUID = -1;
+      } else {
+        nUnitGUID = UnitGetId(pPlayer);
+      }
+
+      bFlag = UNIT::PlayerList::GetFlag(nUnitGUID, pRoster->nRosterGUID, 8);
+      if (bFlag) {
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+BOOL __fastcall GetRosterInPartyBool(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      return pRoster->nPartyState;
+    }
+
+    return 1;
+}
+
+static void sTogglePlayerFlag(D2RosterStrc * pRoster, int16_t nFlags) {
+    int nPlayerGUID;
+    D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayer) {
+      nPlayerGUID = -1;
+    } else {
+      nPlayerGUID = UnitGetId(pPlayer);
+    }
+    if (!pRoster) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x463);
+      exit(-1);
+    }
+
+    UNIT::PlayerList::AllocPlayerListSub(nPlayerGUID, pRoster->nRosterGUID);
+    uint32_t bCurrentFlag = UNIT::PlayerList::GetFlag(nPlayerGUID, pRoster->nRosterGUID, (uint32_t)(uint16_t)nFlags);
+    BOOL bNotCurrentFlag = !bCurrentFlag;
+    UNIT::PlayerList::SetUnsetFlags(nPlayerGUID, pRoster->nRosterGUID, (uint32_t)(uint16_t)nFlags, bNotCurrentFlag);
+}
+
+void __fastcall ToggleLootAndSend(D2RosterStrc * pRoster) {
+    int nUnitGUID;
+    if (!pRoster) {
+      return;
+    }
+
+    sTogglePlayerFlag(pRoster, 1);
+    D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayer) {
+      nUnitGUID = -1;
+    } else {
+      nUnitGUID = UnitGetId(pPlayer);
+    }
+
+    uint32_t bToggle = UNIT::PlayerList::GetFlag(nUnitGUID, pRoster->nRosterGUID, 1);
+    Msg::SendPlayerRelation(1, pRoster->nRosterGUID, bToggle);
+}
+
+void __fastcall ToggleListenAndSend(D2RosterStrc * pRoster) {
+    int nUnitGUID;
+    if (!pRoster) {
+      return;
+    }
+
+    sTogglePlayerFlag(pRoster, 2);
+    D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayer) {
+      nUnitGUID = -1;
+    } else {
+      nUnitGUID = UnitGetId(pPlayer);
+    }
+
+    uint32_t bToggle = UNIT::PlayerList::GetFlag(nUnitGUID, pRoster->nRosterGUID, 2);
+    Msg::SendPlayerRelation(2, pRoster->nRosterGUID, bToggle);
+}
+
+void __fastcall ToggleMuteAndSend(D2RosterStrc * pRoster) {
+    int nPlayerGUID;
+    ::IgnoreList* pIgnoreList;
+    if (!pRoster) {
+      return;
+    }
+
+    sTogglePlayerFlag(pRoster, 4);
+    D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayer) {
+      nPlayerGUID = -1;
+    } else {
+      nPlayerGUID = UnitGetId(pPlayer);
+    }
+
+    uint32_t bMuteFlag = UNIT::PlayerList::GetFlag(nPlayerGUID, pRoster->nRosterGUID, 4);
+    Msg::SendPlayerRelation(3, pRoster->nRosterGUID, bMuteFlag);
+    pPlayer = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayer) {
+      nPlayerGUID = -1;
+    } else {
+      nPlayerGUID = UnitGetId(pPlayer);
+    }
+
+    bMuteFlag = UNIT::PlayerList::GetFlag(nPlayerGUID, pRoster->nRosterGUID, 4);
+    if (bMuteFlag) {
+      pIgnoreList = D2Common::Chat::Ignorelist::GetIgnorelist();
+      pIgnoreList->AddByPattern(pRoster->pRosterName);
+      return;
+    }
+
+    pIgnoreList = D2Common::Chat::Ignorelist::GetIgnorelist();
+    pIgnoreList->RemoveByPattern(pRoster->pRosterName);
+}
+
+// Handles a UI party-button click for a roster entry. Transitions bInParty state: 0→4 sends invite (NET
+// 0x5E action 6), 4→0 cancels invite (action 7), 2/3 send accept/decline actions (8/9). State 1 (pending)
+// is an internal error that halts. Always calls RebuildPlayerParty and ResetPartyUi after any state change.
+void __fastcall ClickPartyI(D2RosterStrc * pRoster) {
+    int nActionType;
+    nActionType = 0;
+    if (!pRoster) {
+      return;
+    }
+
+    switch (pRoster->nPartyState) {
+      case 0:
+        pRoster->nPartyState = 4;
+      Msg::SendPartyAction(6, pRoster->nRosterGUID);
+      RebuildPlayerParty();
+      UI::Party::ResetPartyUi();
+      return;
+      case 1:
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x4c7);
+      exit(-1);
+      case 2:
+        nActionType = 8;
+      break;
+      case 4:
+        pRoster->nPartyState = 0;
+      Msg::SendPartyAction(7, pRoster->nRosterGUID);
+      RebuildPlayerParty();
+      UI::Party::ResetPartyUi();
+      return;
+      default:
+        goto send_party_action;
+      case 3:
+        nActionType = 9;
+      break;
+    }
+
+    pRoster->nPartyState = 1;
+    send_party_action:
+    Msg::SendPartyAction(nActionType, pRoster->nRosterGUID);
+    RebuildPlayerParty();
+    UI::Party::ResetPartyUi();
+}
+
+D2RosterStrc * __stdcall LeaveParty2() {
+    int nGUID;
+    D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayer) {
+      nGUID = -1;
+    } else {
+      nGUID = UnitGetId(pPlayer);
+    }
+
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nGUID);
+    if (!pRoster) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x4ed);
+      exit(-1);
+    }
+
+    pRoster->nPartyId = 0xffff;
+    pRoster->nPartyState = 1;
+    RebuildPlayerParty();
+    UI::Party::ResetPartyUi();
+    return pRoster;
+}
+
+void __stdcall LeaveParty() {
+    D2RosterStrc* pRoster = LeaveParty2();
+    Msg::SendPartyAction(9, pRoster->nRosterGUID);
+}
+
+void __fastcall ToggleHostileAndSend(D2RosterStrc * pRoster) {
+    int nUnitGUID;
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayerUnit_lcl) {
+      nUnitGUID = -1;
+    } else {
+      nUnitGUID = UnitGetId(pPlayerUnit_lcl);
+    }
+    if (!pRoster) {
+      return;
+    }
+
+    uint32_t bIsHostile = UNIT::PlayerList::GetFlag(nUnitGUID, pRoster->nRosterGUID, 8);
+    if (!(bIsHostile || pRoster->nUnitLevel >= 9)) {
+      return;
+    }
+
+    sTogglePlayerFlag(pRoster, 8);
+    bIsHostile = UNIT::PlayerList::GetFlag(nUnitGUID, pRoster->nRosterGUID, 8);
+    Msg::SendPlayerRelation(4, pRoster->nRosterGUID, bIsHostile);
+    bIsHostile = UNIT::PlayerList::GetFlag(nUnitGUID, pRoster->nRosterGUID, 8);
+    if (!(bIsHostile && pRoster->nPartyId != 0xffff)) {
+      return;
+    }
+
+    D2RosterStrc* pPlayerRoster = GetPlayerRoster();
+    if (pPlayerRoster->nPartyId != pRoster->nPartyId) {
+      return;
+    }
+
+    LeaveParty2();
+}
+
+uint32_t __fastcall CheckRostersArePartied(int32_t nRoster1GUID, int32_t nRoster2GUID) {
+    D2RosterStrc* pRoster1 = sGetRosterPlayerByGUID(nRoster1GUID);
+    D2RosterStrc* pRoster2 = sGetRosterPlayerByGUID(nRoster2GUID);
+    if (!pRoster1 || !pRoster2) {
+      return 1;
+    }
+    if (pRoster1->nPartyId == pRoster2->nPartyId && pRoster1->nPartyId != 0xffff) {
+      return 0;
+    }
+
+    uint32_t bIsHostile = UNIT::PlayerList::GetFlag(pRoster1->nRosterGUID, pRoster2->nRosterGUID, 8);
+    return (uint32_t)(bIsHostile != 0);
+}
+
+int32_t __fastcall GetRosterGUID(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      return pRoster->nRosterGUID;
+    }
+
+    return -1;
+}
+
+void __fastcall SetRosterHpAndArea(int32_t nRosterGUID, int32_t nHpPercent, uint16_t eLevel) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (!pRoster) {
+      return;
+    }
+
+    pRoster->nHpPercent = nHpPercent;
+    pRoster->eLevelId = (uint32_t)eLevel;
+    RebuildPlayerParty();
+    UI::Party::ResetPartyUi();
+}
+
+void __fastcall SetRosterPosition(int32_t nRosterGUID, int32_t nX, int32_t nY) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (!pRoster) {
+      return;
+    }
+
+    pRoster->nX = nX;
+    pRoster->nY = nY;
+}
+
+int32_t __fastcall GetRosterHP(int32_t nRosterGUID) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (pRoster) {
+      return pRoster->nHpPercent;
+    }
+
+    return 0;
+}
+
+uint32_t __fastcall CheckPlayerNotHostile(int32_t nRosterGUID) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (pRoster) {
+      return !GetMuteFlag(pRoster);
+    }
+
+    return 1;
+}
+
+void __fastcall GetRosterPosition(D2RosterStrc * pRoster, int * pX, int * pY) {
+    if (pRoster) {
+      *pX = pRoster->nX;
+      *pY = pRoster->nY;
+      return;
+    }
+
+    *pX = 0;
+    *pY = 0;
+}
+
+eD2LevelId __fastcall GetRosterArea(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      return pRoster->eLevelId;
+    }
+
+    return LEVEL_None;
+}
+
+char * __fastcall GetRosterNameByGUID(int32_t nRosterGUID) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (pRoster) {
+      return pRoster->pRosterName;
+    }
+
+    return nullptr;
+}
+
+char * __fastcall GetPlayerRosterName(D2UnitStrc * pUnit) {
+    D2UnitDataPlayerStrc* pPlayerData;
+    if (!pUnit) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x5db);
+      exit(-1);
+    } else {
+      D2RosterStrc* pRoster;
+      if (UnitGetType(pUnit) != UNIT_PLAYER) {
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x5dc);
+        exit(-1);
+      }
+
+      pRoster = sGetRosterPlayerByGUID(UnitGetId(pUnit));
+      if (!pRoster) {
+        pPlayerData = D2Common::Units::GetPlayerData(pUnit);
+        if (!pPlayerData) {
+          Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x5e5);
+          exit(-1);
+        }
+      } else {
+        pPlayerData = (D2UnitDataPlayerStrc*)pRoster->pRosterName;
+      }
+
+      return pPlayerData->szCharName;
+    }
+}
+
+void __fastcall SetRosterPortalGuidAndDestArea(int32_t nRosterGUID, int32_t nPortalGUID1, int32_t nPortalGUID2) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (!pRoster) {
+      return;
+    }
+
+    pRoster->nPortalGUID1 = nPortalGUID1;
+    pRoster->nPortalGUID2 = nPortalGUID2;
+}
+
+char * __fastcall GetPortalOwnerName(int32_t nPortalGUID) {
+    D2RosterStrc* pRoster = gpRosterPlayers;
+    while (true) {
+      if (!pRoster) {
+        return nullptr;
+      }
+      if (pRoster->nPortalGUID1 == nPortalGUID || pRoster->nPortalGUID2 == nPortalGUID) {
+        break;
+      }
+
+      pRoster = pRoster->pNext;
+    }
+
+    return pRoster->pRosterName;
+}
+
+BOOL __fastcall CheckIfUnitHasPartiedRosters(D2UnitStrc * pUnit) {
+    int nGUID;
+    D2RosterStrc* pCurRoster = gpRosterPlayers;
+    if (!pUnit) {
+      nGUID = -1;
+    } else {
+      nGUID = UnitGetId(pUnit);
+    }
+
+    uint16_t nPartyId = UNIT::CUnit::GetPlayerUnitPartyId(pUnit);
+    if (nPartyId == 0xffff) {
+      return 0;
+    }
+
+    for (; pCurRoster; pCurRoster = pCurRoster->pNext) {
+      if (pCurRoster->nPartyId == nPartyId && pCurRoster->nRosterGUID != nGUID) {
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+D2PlayerListStrc * __fastcall GetPlayerList(int32_t nRosterGUID) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (pRoster) {
+      return pRoster->pPlayerList;
+    }
+
+    return nullptr;
+}
+
+void __fastcall SetRosterPartyId(int32_t nRosterGUID, uint16_t nPartyId) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (!pRoster) {
+      return;
+    }
+
+    pRoster->nPartyId = nPartyId;
+    RebuildPlayerParty();
+    UI::Party::ResetPartyUi();
+}
+
+void __fastcall SetRosterInParty(int32_t nRosterGUID, uint8_t bInParty) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (!pRoster) {
+      return;
+    }
+
+    pRoster->nPartyState = (uint32_t)bInParty;
+    UI::Party::ResetPartyUi();
+}
+
+void __fastcall SetPlayerHostileFlag(int32_t nUnitGUID, int32_t nRosterGUID, uint16_t nFlag) {
+    int nPlayerGUID;
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nUnitGUID);
+    if (!pRoster) {
+      return;
+    }
+
+    UNIT::PlayerList::AllocPlayerListSub(nUnitGUID, nRosterGUID);
+    UNIT::PlayerList::SetFlag(nUnitGUID, nRosterGUID, (uint32_t)nFlag);
+    UI::Party::ResetPartyUi();
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayerUnit_lcl) {
+      nPlayerGUID = -1;
+    } else {
+      nPlayerGUID = UnitGetId(pPlayerUnit_lcl);
+    }
+    if (nRosterGUID != nPlayerGUID) {
+      return;
+    }
+
+    RosterPets::UpdateMercHostileColors(nUnitGUID);
+}
+
+void __fastcall AllocRosterOther(int32_t nOwnerGUID, int32_t nRosterGUID) {
+    D2RosterLinkListStrc* pRosterLinkList;
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nOwnerGUID);
+    if (!pRoster) {
+      pRoster = D2_NEW_AT(D2RosterStrc, ".\\GAME\\Roster.cpp", 0x686);
+      if (!pRoster) {
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x687);
+        exit(-1);
+      }
+
+      memset(pRoster, 0, sizeof(*pRoster));
+      pRoster->nRosterGUID = nOwnerGUID;
+      pRoster->pNext = gpRosterOther;
+      gpRosterOther = pRoster;
+    }
+
+    for (pRosterLinkList = pRoster->pRosterLinkList; pRosterLinkList; pRosterLinkList = pRosterLinkList->pNext) {
+      if (pRosterLinkList->nRosterGUID == nRosterGUID) {
+        return;
+      }
+    }
+
+    pRosterLinkList = D2_NEW_AT(D2RosterLinkListStrc, ".\\GAME\\Roster.cpp", 0x697);
+    if (!pRosterLinkList) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x698);
+      exit(-1);
+    }
+
+    memset(pRosterLinkList, 0, sizeof(*pRosterLinkList));
+    pRosterLinkList->nRosterGUID = nRosterGUID;
+    pRosterLinkList->pNext = pRoster->pRosterLinkList;
+    pRoster->pRosterLinkList = pRosterLinkList;
+    return;
+}
+
+void __fastcall FreeAllRosterPlayer(int32_t nOwnerGUID, int32_t nRosterGUID) {
+    D2RosterLinkListStrc* pPrevLink = 0;
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nOwnerGUID);
+    if (!pRoster) {
+      return;
+    }
+
+    for (D2RosterLinkListStrc* pLink = pRoster->pRosterLinkList; pLink; pLink = pLink->pNext) {
+      if (pLink->nRosterGUID == nRosterGUID) {
+        if (pPrevLink) {
+          pPrevLink->pNext = pLink->pNext;
+        } else {
+          pRoster->pRosterLinkList = pLink->pNext;
+        }
+
+        D2_FREE_AT(pLink, ".\\GAME\\Roster.cpp", 0x6bd);
+        return;
+      }
+
+      pPrevLink = pLink;
+    }
+}
+
+BOOL __fastcall CheckPlayerCanLoot(int32_t nLooterGUID, int32_t nOwnerGUID) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nOwnerGUID);
+    if (pRoster) {
+      if (nLooterGUID == pRoster->nRosterGUID) {
+        return 1;
+      }
+
+      uint32_t bCanLoot = UNIT::PlayerList::GetFlag(pRoster->nRosterGUID, nLooterGUID, 1);
+      if (bCanLoot) {
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+BOOL __fastcall CheckPlayersInSameParty(int32_t nRoster1GUID, int32_t nRoster2GUID) {
+    D2RosterStrc* pRoster1 = sGetRosterPlayerByGUID(nRoster1GUID);
+    D2RosterStrc* pRoster2 = sGetRosterPlayerByGUID(nRoster2GUID);
+    if (pRoster1 && pRoster2 && pRoster1->nPartyId == pRoster2->nPartyId && pRoster1->nPartyId != 0xffff) {
+      return 1;
+    }
+
+    return 0;
+}
+
+BOOL __stdcall CheckAnyPlayerHostileToMe() {
+    uint32_t _bHostile;
+    int nRosterGUID;
+    D2RosterStrc* pRosterIter = gpRosterPlayers;
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayerUnit_lcl) {
+      nRosterGUID = -1;
+    } else {
+      nRosterGUID = UnitGetId(pPlayerUnit_lcl);
+    }
+
+    while (true) {
+      if (!pRosterIter) {
+        return 0;
+      }
+
+      _bHostile = UNIT::PlayerList::GetFlag(pRosterIter->nRosterGUID, nRosterGUID, 8);
+      if (_bHostile) {
+        break;
+      }
+
+      pRosterIter = pRosterIter->pNext;
+    }
+
+    return 1;
+}
+
+BOOL __fastcall HasIncomingHostile(D2RosterStrc * pRoster) {
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (pRoster && pPlayerUnit_lcl) {
+      uint32_t bHostile;
+      int t2_c0 = UnitGetId(pPlayerUnit_lcl);
+      bHostile = UNIT::PlayerList::GetFlag(pRoster->nRosterGUID, t2_c0, 8);
+      if (bHostile) {
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+BOOL __fastcall HasOutgoingHostile(D2RosterStrc * pRoster) {
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (pRoster && pPlayerUnit_lcl) {
+      uint32_t bHostile;
+      int t2_c0 = UnitGetId(pPlayerUnit_lcl);
+      bHostile = UNIT::PlayerList::GetFlag(t2_c0, pRoster->nRosterGUID, 8);
+      if (bHostile) {
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+BOOL __fastcall HasIncomingLoot(D2RosterStrc * pRoster) {
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (pRoster && pPlayerUnit_lcl) {
+      uint32_t bHasLoot;
+      int t2_c0 = UnitGetId(pPlayerUnit_lcl);
+      bHasLoot = UNIT::PlayerList::GetFlag(pRoster->nRosterGUID, t2_c0, 1);
+      if (bHasLoot) {
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+BOOL __fastcall HasOutgoingLoot(D2RosterStrc * pRoster) {
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (pRoster && pPlayerUnit_lcl) {
+      uint32_t bHasLoot;
+      int t2_c0 = UnitGetId(pPlayerUnit_lcl);
+      bHasLoot = UNIT::PlayerList::GetFlag(t2_c0, pRoster->nRosterGUID, 1);
+      if (bHasLoot) {
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+BOOL __fastcall RosterIsFemale(D2RosterStrc * pRoster) {
+    if (pRoster) {
+      int nCharType;
+      nCharType = pRoster->nCharType;
+      if (nCharType >= 0 && (nCharType <= 1 || nCharType == 6)) {
+        return 0;
+      }
+    }
+
+    return 1;
+}
+
+void __fastcall SetRosterPlayerHpPercent(int32_t nRosterGUID, uint8_t nHpPercent) {
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nRosterGUID);
+    if (!pRoster) {
+      return;
+    }
+
+    pRoster->nHpPercent = (uint32_t)nHpPercent;
+}
+
+int32_t __fastcall GetRosterPlayerHpPercent(int32_t nRosterGUID) {
+    int nMyGUID;
+    D2RosterStrc* pRosterEntry = sGetRosterPlayerByGUID(nRosterGUID);
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (!pPlayerUnit_lcl) {
+      nMyGUID = -1;
+    } else {
+      nMyGUID = UnitGetId(pPlayerUnit_lcl);
+    }
+    if (nRosterGUID != nMyGUID && pRosterEntry) {
+      return pRosterEntry->nHpPercent;
+    }
+
+    return 0;
+}
+
+// Adds or refreshes a player entry in gpRosterPlayers. Looks up the player by name/GUID; if absent, allocates
+// a new D2RosterStrc (recycling from gpRosterOther if available), attaches a fresh player list, populates
+// fields via InitFields, and prepends to gpRosterPlayers. If the player already exists, only refreshes
+// fields. Always rebuilds the party list and resets the party UI afterward.
+void __fastcall AllocOrUpdatePlayer(int nPlayerGUID, int nCharType, char * szPlayerName, short nUnitLevel, short nPartyId, short nUnused, int bInParty, short nGuildFlags, char * szGuildTag, char * szGuildName) {
+    D2RosterStrc* pPrev = 0;
+    D2RosterStrc* pIter = gpRosterOther;
+    if (nPlayerGUID == -1) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xb3);
+      exit(-1);
+    }
+
+    D2RosterStrc* pRoster = sGetRosterByGuidOrName(szPlayerName, nPlayerGUID);
+    if (pRoster) {
+      InitFields(pRoster, szPlayerName, szGuildTag, nPlayerGUID, nCharType, nUnitLevel, nPartyId, bInParty, nGuildFlags, szGuildName);
+      RebuildPlayerParty();
+      UI::Party::ResetPartyUi();
+      return;
+    }
+
+    while (pIter) {
+      if (pIter->nRosterGUID == nPlayerGUID) {
+        pRoster = pIter;
+        pIter = 0;
+      } else {
+        pPrev = pIter;
+        pIter = pIter->pNext;
+      }
+    }
+
+    if (pRoster) {
+      if (pPrev) {
+        pPrev->pNext = pRoster->pNext;
+      } else {
+        gpRosterOther = pRoster->pNext;
+      }
+      pRoster->pNext = 0;
+    } else {
+      pRoster = D2_NEW_AT(D2RosterStrc, ".\\GAME\\Roster.cpp", 0xd8);
+      memset(pRoster, 0, sizeof(*pRoster));
+    }
+
+    pRoster->pPlayerList = UNIT::PlayerList::AllocPlayerList();
+    InitFields(pRoster, szPlayerName, szGuildTag, nPlayerGUID, nCharType, nUnitLevel, nPartyId, bInParty, nGuildFlags, szGuildName);
+    pRoster->pNext = gpRosterPlayers;
+    gpRosterPlayers = pRoster;
+    RebuildPlayerParty();
+    UI::Party::ResetPartyUi();
+}
+
+void __fastcall UpdatePlayerPartyInfo(int32_t nUnitGuid, int16_t nPartyId, int16_t nUnitLevel, uint32_t nRelationship, BOOL bInParty) {
+    D2RosterLinkListStrc* pLink;
+    D2RosterStrc* pRoster = sGetRosterPlayerByGUID(nUnitGuid);
+    if (!pRoster) {
+      return;
+    }
+
+    for (pLink = pRoster->pRosterLinkList; pLink; pLink = pLink->pNext) {
+      if (pLink->nRosterGUID == nUnitGuid) {
+        return;
+      }
+    }
+
+    pRoster->nPartyId = nPartyId;
+    pRoster->nUnitLevel = nUnitLevel;
+    pRoster->nPartyState = bInParty;
+    RosterPets::UpdateHostileColors();
+    RebuildPlayerParty();
+    UI::Party::ResetPartyUi();
+}
+
+// Removes a departing player from gpRosterPlayers by nPlayerUid (GUID). Unlinks the matching D2RosterStrc,
+// frees its pPlayerList and pRosterLinkList chain, then frees the node itself. Always calls
+// RebuildPlayerParty and ResetPartyUi at the end, whether or not the player was found.
+void __fastcall PlayerLeft(int32_t nPlayerUid) {
+    D2RosterLinkListStrc* pCurrentRoster;
+    D2RosterLinkListStrc* pNextRoster;
+    D2RosterStrc* pPrevious = 0;
+    D2RosterStrc* pCurrent = gpRosterPlayers;
+    if (nPlayerUid == -1) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x121);
+      exit(-1);
+    }
+
+    for (; pCurrent; pCurrent = pCurrent->pNext) {
+      if (pCurrent->nRosterGUID == nPlayerUid) {
+        if (pPrevious) {
+          pPrevious->pNext = pCurrent->pNext;
+        } else {
+          gpRosterPlayers = pCurrent->pNext;
+        }
+
+        UNIT::PlayerList::FreePlayerList(pCurrent->pPlayerList);
+        pCurrent->pPlayerList = 0;
+        pCurrentRoster = pCurrent->pRosterLinkList;
+        while (pCurrentRoster) {
+          pNextRoster = pCurrentRoster->pNext;
+          D2_FREE_AT(pCurrentRoster, ".\\GAME\\Roster.cpp", 0x110);
+          pCurrentRoster = pNextRoster;
+        }
+
+        pCurrent->pRosterLinkList = 0;
+        D2_FREE_AT(pCurrent, ".\\GAME\\Roster.cpp", 0x131);
+        break;
+      }
+      pPrevious = pCurrent;
+    }
+
+    RebuildPlayerParty();
+    UI::Party::ResetPartyUi();
+}
+
+} // namespace D2Client::GAME::Roster

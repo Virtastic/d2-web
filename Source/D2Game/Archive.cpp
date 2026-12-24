@@ -1,0 +1,12 @@
+#include "Source/D2Game/Archive.h"
+#include "Source/D2Common/D2Common.h"
+#include "Source/D2Headers/d2_platform.h"
+
+namespace D2Game::Archive {
+
+int32_t __fastcall RollRandomSeed(D2SeedStrc * pSeed) {
+    uint32_t dwRoll = D2_SeedRoll(pSeed);
+    return dwRoll;
+}
+
+} // namespace D2Game::Archive

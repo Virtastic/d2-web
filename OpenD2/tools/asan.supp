@@ -1,0 +1,6 @@
+# AddressSanitizer runtime suppressions for OpenD2/tools/sanitize.sh (interceptor reports;
+# instrumented reads are left out at compile time by sanitize-ignore.txt).
+# ShrinesShrineOfEnirhsFunc: _strrev, then strncpy(dst, dst, 0x10).
+interceptor_via_fun:*ShrinesShrineOfEnirhsFunc*
+# PrepareClientMessage: a fixed 0x100-byte copy of the message.
+interceptor_via_fun:*PrepareClientMessage*

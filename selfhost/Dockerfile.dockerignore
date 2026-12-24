@@ -1,0 +1,19 @@
+# Only what the image holds: nothing else in the tree, and no game archive, can reach a layer.
+*
+!LICENSE
+!LICENSE.MIT
+!NOTICE
+!web/*.mjs
+web/drive.mjs
+web/drive-browser.mjs
+web/serve.mjs
+web/*.test.mjs
+!web/door
+web/door/*.test.mjs
+!web/audio-worklet.js
+!web/freeres/*.dc6
+!web/freeres/*.md
+!web/*.html
+!web/*.css
+!build-wasm/opend2.js
+!build-wasm/opend2.wasm

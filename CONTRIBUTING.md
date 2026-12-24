@@ -1,32 +1,27 @@
 # Contributing
 
-Thanks for helping. A few rules keep the project legal and reviewable:
+Thanks for helping. A few rules:
 
-- **Never commit Blizzard content**: no MPQs, DLLs, EXEs, extracted art, sound, tables or
-  screenshots of game assets. `.gitignore` blocks the common extensions; check your diff anyway.
-- **Never paste decompiler output.** Describe what retail does in your own words and write the code
-  yourself. Cite the retail function with a `// 1.13c <DLL>+0x<address>` comment.
-- **Retail 1.13c is the reference.** When behaviour is unclear, match what the original game does,
-  and say how you checked in the pull request.
-- Keep changes small and focused: one fix or feature per pull request.
-- Run the tests before opening a pull request: `node --test test/*.test.mjs`, and `bash ci/build.sh`
-  if you touched `src/`.
+- **Never commit Blizzard's content**: no MPQs, programs, extracted art, sound or tables. `.gitignore` and
+  `tools/leak-check.sh` stop the common ones; look at your diff anyway.
+- **Diablo II 1.14d is the reference.** Where behaviour is unclear, do what the original game does, and say in the pull
+  request how you checked. Where the code leaves it on purpose, a comment says so.
+- **Built for the browser.** The game is the WebAssembly build, drawn with WebGPU. The servers are the only native
+  programs.
+- One fix or feature per pull request, and comments that say what the code does and why.
 
-Bug reports: say what you did, what you expected, what happened, your browser, and the URL flags.
+## Before you open a pull request
 
-## New here? Quick start
+1. Build the game, and the servers if you touched them: [docs/building.md](docs/building.md).
+2. Run the tests that cover your change: [docs/testing.md](docs/testing.md). `node --test web/*.test.mjs
+   web/door/*.test.mjs` takes a few seconds and needs no game files.
+3. Play it. `web/drive.mjs` runs a script through the browser build without a window and reports errors.
 
-You never need write access. Every change comes in through a pull request and is reviewed before it is merged.
+Turn the checks on in your clone with `git config core.hooksPath tools/hooks`.
 
-1. **Fork** the repository on GitHub and clone your fork.
-2. Create a branch: `git checkout -b my-change`.
-3. Make one small, focused change and test it as described above.
-4. Push the branch to your fork and open a **pull request** against `main`.
-5. A maintainer reviews it. Requests for changes are normal; they are not a rejection.
+You need no write access: fork, branch, push to your fork, and open the pull request against `main`. For anything
+bigger than a small fix, open an issue first, so that we agree on the approach.
 
-**Finding something to work on:** look for issues labelled
-[`good first issue`](https://github.com/Virtastic/d2-web/labels/good%20first%20issue) or
-[`help wanted`](https://github.com/Virtastic/d2-web/labels/help%20wanted), and comment on the issue to claim it.
-For anything bigger than a small fix, open an issue first so we can agree on the approach.
+A bug report says what you did, what you expected, what happened, and which browser and graphics card you have.
 
-**Questions?** Ask in the [Discord](https://discord.gg/PzFfDkbSue). Security issues go through [SECURITY.md](SECURITY.md), not a public issue.
+Questions: [Discord](https://discord.gg/PzFfDkbSue). Security problems: [SECURITY.md](SECURITY.md).

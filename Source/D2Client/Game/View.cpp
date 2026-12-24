@@ -1,0 +1,850 @@
+#include "Source/D2Client/Game/View.h"
+#include "Source/D2Client/Core/Archive.h"
+#include "Source/D2Client/D2ClientRoot.h"
+#include "Source/D2Client/D2GameViewStrc.h"
+#include "Source/D2Client/D2GfxDataStrc.h"
+#include "Source/D2Client/D2LightMapStrc.h"
+#include "Source/D2Client/Draw/dLightMap.h"
+#include "Source/D2Client/Engine/Gfx.h"
+#include "Source/D2Client/Game/Env.h"
+#include "Source/D2Client/Game/Draw.h"
+#include "Source/D2Client/Game/Game.h"
+#include "Source/D2Client/Game/Rendering.h"
+#include "Source/D2Client/Sound/Sound.h"
+#include "Source/D2Sound/D2Sound.h"
+#include "Source/D2Client/UI/Path.h"
+#include "Source/D2Client/Unit/Player.h"
+#include "Source/D2Common/D2Common.h"
+#include "Source/D2Common/D2UnitStrc.h"
+#include "Source/D2Game/D2Game.h"
+#include "Source/D2Hell/D2Hell.h"
+#include "Source/D2Win/D2Win.h"
+#include "Source/D2gfx/D2gfx.public.h"
+#include "Source/D2Client/D2Client.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Client/Draw/dLightMap.data.h"
+#include "Source/D2Client/Game/Game.data.h"
+#include "Source/D2Client/Game/View.data.h"
+#include "Source/D2Client/Game/Draw.data.h"
+#include "Source/D2Client/Game/SmoothFrames.h"
+
+#ifndef D2_FREE_AT
+#define D2_FREE_AT(p, szFile, nLine) Fog::Memory::FreeClientMemory((p), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_ALLOC_AT
+#define D2_ALLOC_AT(size, szFile, nLine) Fog::Memory::AllocClientMemory((size), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_NEW_AT
+#define D2_NEW_AT(T, szFile, nLine) ((T*)D2_ALLOC_AT(sizeof(T), (szFile), (nLine)))
+#endif
+
+static D2SeedStrc * gpArcaneStarsSeed = (D2SeedStrc *)&gArcaneStarSeed;
+namespace D2Client::GAME::View {
+D2SeedStrc gAncientsCloudSeed = D2SeedStrc();
+} // namespace D2Client::GAME::View
+static uint8_t gaArcaneStarColors[256] = {};
+D2SeedStrc gArcaneStarSeed = D2SeedStrc();
+int gnScaleFactor = 0;
+static int32_t gaArcaneStarYPos[256] = {};
+static uint8_t gPaletteTransitionTable[12544] = {};
+static uint32_t SHAKE_StartTickcount = 0;
+static uint32_t SHAKE_FadeInMs = 0;
+static uint32_t SHAKE_HoldMs = 0;
+static uint32_t SHAKE_FadeOutMs = 0;
+static uint32_t SHAKE_OFFSET_Y = 0;
+static uint8_t gaArcaneStarColorTable[8] = {};
+namespace D2Client::GAME::View {
+int gnSoundShakeVolume = 0;
+} // namespace D2Client::GAME::View
+static int32_t gaArcaneStarXPos[256] = {};
+static int32_t gaArcaneStarXVelocity[256] = {};
+namespace D2Client::GAME::View {
+uint32_t gnLastLightmapUpdateFrame = 0;
+} // namespace D2Client::GAME::View
+static uint32_t SHAKE_Amplitude = 0;
+static uint32_t SHAKE_OFFSET_X = 0;
+namespace D2Client::GAME::View {
+uint8_t * * gpViewPalPointerTable32x8 = 0;
+uint8_t * gpViewPalByteTable32x16 = 0;
+uint8_t * gpViewPalByteTable16x32 = 0;
+uint8_t * * gpViewPalPointerTable32x32 = 0;
+uint8_t * gpViewPalByteTable32x40 = 0;
+} // namespace D2Client::GAME::View
+static DC6 * gpAncientsBgDC6 = 0;
+static DC6 * gpCloudBackgroundDC6 = 0;
+static uint32_t gnFrameDrawCounter = 0;
+
+namespace D2Client::GAME::View {
+
+void __fastcall DrawCoordIsInCoord(int32_t nWorldX, int32_t nWorldY, uint8_t * pOutIntensity, uint8_t * pOutRed, uint8_t * pOutGreen, uint8_t * pOutBlue) {
+    int nCellX = (nWorldX >> 3) - D2Client::Draw::LightMap::gnLightmapWorldRefreshFlag;
+    int nCellY = (nWorldY >> 3) - D2Client::Draw::LightMap::gnLightmapBufferState;
+    if (nCellX < 0) {
+      nCellX = 0;
+    } else if (nCellX > 0x2f) {
+      nCellX = 0x2f;
+    }
+    if (nCellY < 0) {
+      nCellY = 0;
+    } else if (nCellY > 0x2f) {
+      nCellY = 0x2f;
+    }
+
+    nCellX = nCellY * 0x30 + nCellX;
+    D2LightMapCellStrc* t2_r0 = &D2Client::Draw::LightMap::gaLightMapCells[nCellX];
+    *pOutIntensity = t2_r0->nCellIntensity;
+    if (!D2Client::Draw::LightMap::gbLightmapColorEnabled) {
+      return;
+    }
+
+    *pOutRed = t2_r0->nRed;
+    *pOutGreen = t2_r0->nGreen;
+    *pOutBlue = t2_r0->nBlue;
+}
+
+void __stdcall Init() {
+    D2Common::DUNGEON::Dungeon::SetActCallbackFunc(Game::sgpDrlgAct, (::ACTCALLBACKFN)D2Client::Draw::LightMap::ActCallbackFunc);
+    gnLightmapInterpolationState[1] = 0;
+    for (int nLoopIdx = 1; nLoopIdx < 0x100; nLoopIdx++) {
+      gnLightmapInterpolationState[nLoopIdx + 1] = 0x10000u / nLoopIdx;
+    }
+}
+
+uint8_t * __stdcall AllocByteTable(uint32_t nDim, int32_t nSteps) {
+    uint8_t* pTable = (uint8_t*)D2Hell::D2MemVirtualAlloc(nDim * nDim * nSteps + 3);
+    uint8_t* pWrite = pTable;
+    for (uint32_t nX = 0; nX < nDim; nX++) {
+      for (uint32_t nY = 0; nY < nDim; nY++) {
+        int nValue = nX << 0x10;
+        int nStep = (int)((nY - nX) << 0x10) / nSteps;
+        for (uint32_t i = 0; i < nSteps; i++) {
+          *pWrite = (uint8_t)(nValue / 65536);
+          pWrite++;
+          nValue += nStep;
+        }
+      }
+    }
+
+    return pTable;
+}
+
+// Allocates a (nDim × nDim × (nSteps+1)) pointer table via D2MemVirtualAlloc and fills it with pointers
+// into gPaletteTransitionTable for each interpolated palette entry. Used to build lighting/palette blend
+// lookup tables for the game view renderer. Returns the base pointer of the allocated table.
+uint8_t * * __stdcall AllocPalettePointerTable(uint32_t nDim, uint32_t nSteps) {
+    uint8_t** pTable = (uint8_t**)D2Hell::D2MemVirtualAlloc((nSteps + 1) * nDim * nDim * sizeof(uint8_t*));
+    uint8_t** pWrite = pTable;
+    uint8_t nPaletteIdx;
+    for (int nFrom = 0; nFrom < nDim; ++nFrom) {
+      for (int nTo = 0; nTo < nDim; ++nTo) {
+        const int nStep = ((nTo - nFrom) << 16) / (int)nSteps;
+        int nAccum = nFrom << 16;
+        for (uint32_t nStepIdx = 0; nStepIdx < nSteps; ++nStepIdx) {
+          nPaletteIdx = nAccum / 65536;
+          *pWrite++ = &gPaletteTransitionTable[nPaletteIdx << 8];
+          nAccum += nStep;
+        }
+
+        *pWrite++ = &gPaletteTransitionTable[nPaletteIdx << 8];
+      }
+    }
+
+    return pTable;
+}
+
+uint8_t * * __stdcall AllocPalettePointerTable2(uint32_t nDim, int32_t nSteps) {
+    uint8_t** pTable = (uint8_t**)D2Hell::D2MemVirtualAlloc(nDim * nDim * nSteps * sizeof(uint8_t*));
+    uint8_t** pWrite = pTable;
+    for (uint32_t nX = 0; nX < nDim; nX++) {
+      for (uint32_t nY = 0; nY < nDim; nY++) {
+        int nValue = nX << 0x10;
+        int nStep = (int)((nY - nX) << 0x10) / nSteps;
+        for (uint32_t i = 0; i < nSteps; i++) {
+          *pWrite = gPaletteTransitionTable + ((uint8_t)(nValue / 65536) << 8);
+          pWrite++;
+          nValue += nStep;
+        }
+      }
+    }
+
+    return pTable;
+}
+
+void __stdcall InitLookupTables() {
+    if (gpViewPalPointerTable32x8) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xca);
+      exit(-1);
+    }
+    if (gpViewPalByteTable32x16) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xcb);
+      exit(-1);
+    }
+    if (gpViewPalByteTable16x32) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xcc);
+      exit(-1);
+    }
+    if (gpViewPalPointerTable32x32) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xcd);
+      exit(-1);
+    }
+    if (gpViewPalByteTable32x40) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xce);
+      exit(-1);
+    }
+
+    D2Win::Src::D2WinPalette::CopyPalette(gPaletteTransitionTable);
+    gpViewPalPointerTable32x8 = AllocPalettePointerTable(0x20, 8);
+    gpViewPalByteTable32x16 = AllocByteTable(0x20, 0x10);
+    gpViewPalByteTable16x32 = AllocByteTable(0x20, 0x20);
+    gpViewPalPointerTable32x32 = AllocPalettePointerTable2(0x20, 0x20);
+    gpViewPalByteTable32x40 = AllocByteTable(0x20, 0x28);
+    return;
+}
+
+void __stdcall FreeDC6Images() {
+    if (gpAncientsBgDC6) {
+      Core::Archive::DC6FreeAndDelete(gpAncientsBgDC6);
+      gpAncientsBgDC6 = 0;
+    }
+    if (!gpCloudBackgroundDC6) {
+      return;
+    }
+
+    Core::Archive::DC6FreeAndDelete(gpCloudBackgroundDC6);
+    gpCloudBackgroundDC6 = 0;
+}
+
+// Frees all five global palette lookup tables (gpViewPalPointerTable32x8, gpViewPalByteTable32x16,
+// gpViewPalByteTable16x32, gpViewPalPointerTable32x32, gpViewPalByteTable32x40) via D2MemVirtualFree, NULLs
+// them, resets gnSoundShakeVolume to 0, and calls FreeDC6Images. Halts with an internal error if any table is
+// NULL while an earlier one is not.
+void __stdcall FreeLookupTables() {
+    if (!gpViewPalPointerTable32x8) {
+      return;
+    }
+    if (!gpViewPalByteTable32x16) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xfb);
+      exit(-1);
+    } else if (!gpViewPalByteTable16x32) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xfc);
+      exit(-1);
+    } else if (!gpViewPalPointerTable32x32) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xfd);
+      exit(-1);
+    } else {
+      if (!gpViewPalByteTable32x40) {
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xfe);
+        exit(-1);
+      }
+
+      D2Hell::D2MemVirtualFree(gpViewPalPointerTable32x8);
+      if (gpViewPalByteTable32x16) {
+        D2Hell::D2MemVirtualFree(gpViewPalByteTable32x16);
+      }
+      if (gpViewPalByteTable16x32) {
+        D2Hell::D2MemVirtualFree(gpViewPalByteTable16x32);
+      }
+      if (gpViewPalPointerTable32x32) {
+        D2Hell::D2MemVirtualFree(gpViewPalPointerTable32x32);
+      }
+      if (gpViewPalByteTable32x40) {
+        D2Hell::D2MemVirtualFree(gpViewPalByteTable32x40);
+      }
+
+      gpViewPalPointerTable32x8 = 0;
+      gpViewPalByteTable32x16 = 0;
+      gpViewPalByteTable16x32 = 0;
+      gpViewPalPointerTable32x32 = 0;
+      gpViewPalByteTable32x40 = 0;
+      gnSoundShakeVolume = 0;
+      FreeDC6Images();
+      return;
+    }
+}
+
+void __fastcall FreeGameView(D2GameViewStrc * pGameView) {
+    Wall2::FreeWall2(pGameView);
+    D2_FREE_AT(pGameView, ".\\GAME\\View.cpp", 0x141);
+}
+
+void __fastcall SetFlag0x1(D2GameViewStrc * pGameView) {
+    pGameView->nFlags |= 1;
+}
+
+void __fastcall SetViewRectangleSize(D2GameViewStrc * pGameView, int32_t xLeft, int32_t yTop, int32_t xRight, int32_t yBottom) {
+    uint32_t _bPerspective;
+    if (!pGameView) {
+      return;
+    }
+
+    SetRect(&pGameView->pView, xLeft, yTop, xRight, yBottom);
+    _bPerspective = D2gfx::D2GFX::IsPerspectiveActive();
+    tagRECT* lprc = &pGameView->rcExtendedView;
+    SetRect(lprc, -0x50, -0x50, UI::ui::ScreenSizeX + 0x50, UI::Inv::ScreenSizeY - 0x2f);
+    if (_bPerspective) {
+      pGameView->rcExtendedView.top += -0x1e;
+      lprc->left += -0x2d;
+      pGameView->rcExtendedView.right += 0x1e;
+    }
+
+    pGameView->nFlags |= 1;
+}
+
+void __fastcall GetViewRect(D2GameViewStrc * pGameView, int * pLeft, int * pTop, int * pRight, int * pBottom) {
+    *pLeft = pGameView->pView.left;
+    *pTop = pGameView->pView.top;
+    *pRight = pGameView->pView.right;
+    *pBottom = pGameView->pView.bottom;
+}
+
+void __fastcall SetCenterXY(D2GameViewStrc * pGameView, uint32_t x, uint32_t y) {
+    if (!(pGameView->nCenterX != x || pGameView->nCenterY != y)) {
+      return;
+    }
+
+    pGameView->nFlags |= 1;
+    pGameView->nCenterX = x;
+    pGameView->nCenterY = y;
+}
+
+void __fastcall GetCenterXY(D2GameViewStrc * pGameView, int * nCenterX, int * nCenterY) {
+    *nCenterX = pGameView->nCenterX;
+    *nCenterY = pGameView->nCenterY;
+}
+
+void __fastcall PrepareScene(D2GameViewStrc * pGameView, uint32_t nFlags) {
+    if (!pGameView) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x1dd);
+      exit(-1);
+    }
+    if (!(pGameView->pView.right || pGameView->pView.bottom)) {
+      return;
+    }
+
+    uint32_t nBorderType = UI::Path::DrawGetTypeOfBorder();
+    if (nBorderType != 3) {
+      Wall2::BuildSceneDrawList(pGameView, nFlags);
+    }
+
+    pGameView->nFlags &= -2;
+}
+
+// One seed step from the given words, stored back high word first.
+static D2_FORCEINLINE uint32_t VIEW_SeedStepFrom(D2SeedStrc * pSeed, uint32_t nLow, uint32_t nHigh) {
+    const uint64_t lNext = nHigh + 0x6ac690c5LL * nLow;
+    pSeed->nSeedHigh = (uint32_t)(lNext >> 32);
+    pSeed->nSeedLow = (uint32_t)lNext;
+    return (uint32_t)lNext;
+}
+
+// A seeded roll below nMax (0 for an empty range); modulo for other sizes, a mask for powers of
+// two.
+static D2_FORCEINLINE uint32_t VIEW_SeedRollBelow(D2SeedStrc * pSeed, int32_t nMax) {
+    if (nMax <= 0) {
+      return 0;
+    }
+    const uint32_t nLow = pSeed->nSeedLow;
+    const uint32_t nHigh = pSeed->nSeedHigh;
+    if ((nMax - 1) & nMax) {
+      return VIEW_SeedStepFrom(pSeed, nLow, nHigh) % (uint32_t)nMax;
+    }
+    return VIEW_SeedStepFrom(pSeed, nLow, nHigh) & (uint32_t)(nMax - 1);
+}
+
+void __stdcall GenerateRandomViewParams(int32_t nStarIndex, int32_t bRespawn) {
+    int32_t* const pStarX = &gaArcaneStarXPos[nStarIndex];
+    D2SeedStrc* pStarSeed = gpArcaneStarsSeed;
+    const int32_t nStarXPos = bRespawn ? (D2_SeedRoll(pStarSeed) & 7) + UI::SpellSel::WindowSizeX - 1 : D2Common::Seed::UnitGetModuloFromSeed(pStarSeed, UI::SpellSel::WindowSizeX);
+    const int nWindowHeight = UI::ui::WindowSizeY;
+    *pStarX = nStarXPos;
+    gaArcaneStarYPos[nStarIndex] = VIEW_SeedRollBelow(pStarSeed, nWindowHeight);
+    gaArcaneStarXVelocity[nStarIndex] = -(int)(D2_SeedRoll(pStarSeed) % 5) - 1;
+    gaArcaneStarColors[nStarIndex] = gaArcaneStarColorTable[D2_SeedRoll(pStarSeed) & 7];
+}
+
+// Renders the animated star-field overlay used in the Arcane Sanctuary. On first call, seeds a PRNG from
+// SHAKE_StartTickcount, generates 8 brightness-graduated palette entries into gaArcaneStarColorTable, then
+// calls GenerateRandomViewParams for each of the 256 stars. Each frame, draws all 256 stars as single-pixel
+// lines using DrawLine. Every 40 ms (tick delta > 0x28), advances each star's X position by its velocity;
+// stars that fall off-screen are re-randomised via GenerateRandomViewParams.
+void __stdcall DrawOverlayArcaneStars() {
+    static unsigned int gdwArcaneStarsLastUpdateTick;
+    static uint32_t gbArcaneStarsInitialized;
+
+    if (!gbArcaneStarsInitialized) {
+      D2Common::Seed::InitDefault(gpArcaneStarsSeed);
+      D2Common::Seed::InitSeedParam666(gpArcaneStarsSeed, D2Common::Seed::GenerateRandomSeed(SHAKE_StartTickcount));
+      for (int nShade = 0; nShade < (int)_countof(gaArcaneStarColorTable); ++nShade) {
+        int nBase = nShade * 0x80 / 7 + 0x80;
+        D2SeedStrc* pSeed = gpArcaneStarsSeed;
+        int nRed = (D2_SeedRoll(pSeed) & 0x3f) + nBase - 0x20;
+        if (nRed > 0xff) {
+          nRed = 0xff;
+        }
+        int nGreen = (D2_SeedRoll(pSeed) & 0x3f) + nBase - 0x20;
+        if (nGreen > 0xff) {
+          nGreen = 0xff;
+        }
+        int nBlue = (D2_SeedRoll(pSeed) & 0x3f) + nBase - 0x20;
+        if (nBlue > 0xff) {
+          nBlue = 0xff;
+        }
+        gaArcaneStarColorTable[nShade] = D2Win::Src::D2WinPalette::GetColorFromCurrentPallete(nRed, nGreen, nBlue);
+      }
+
+      for (int i = 0; i < 0x100; ++i) {
+        GenerateRandomViewParams(i, 0);
+      }
+
+      gbArcaneStarsInitialized = 1;
+    }
+
+    for (int i = 0; i < (int)_countof(gaArcaneStarXPos); ++i) {
+      D2gfx::D2GFX::DrawLine(gaArcaneStarXPos[i], gaArcaneStarYPos[i], gaArcaneStarXPos[i], gaArcaneStarYPos[i], gaArcaneStarColors[i], 0xff);
+    }
+
+    DWORD dwTickNow = GetTickCount();
+    if (dwTickNow - gdwArcaneStarsLastUpdateTick > 0x28) {
+      for (int i = 0; i < (int)_countof(gaArcaneStarXPos); ++i) {
+        gaArcaneStarXPos[i] += gaArcaneStarXVelocity[i];
+        if (gaArcaneStarXPos[i] < 0) {
+          GenerateRandomViewParams(i, 1);
+        }
+      }
+      gdwArcaneStarsLastUpdateTick = dwTickNow;
+    }
+}
+
+// Draws Ancients arena background with parallax scrolling summit (summit01.dc6, 4-tile wrap) and animated
+// clouds (cloud01.dc6, 10 instances with RNG positions/velocities). Cloud positions stored in
+// gAncientsBackgroundCellPtrs array. Scroll offset calculated from player X position delta divided by 8.
+// Supports 800x600 and higher resolutions.
+static void sDrawBackgroundAncients(D2UnitStrc * pPlayerUnit) {
+    static D2SeedStrc * gpAncientsCloudSeed = (D2SeedStrc *)&D2Client::GAME::View::gAncientsCloudSeed;
+    static int gaAncientsCloudYPos[10] = {};
+    static int gaAncientsCloudVelocities[10] = {};
+    static int gaAncientsCloudXPos[10] = {};
+    static uint8_t gbAncientsCloudInitialized;
+    static int gnAncientsScrollDelta;
+    static uint8_t gbAncientsScrollBaseXSet;
+    static int gnAncientsScrollBaseX;
+    static unsigned int gbAncientsScrollInitialized;
+
+    DWORD dwResMode;
+    int nCloudIdx;
+    uint32_t nFrameIdx;
+    uint32_t nTileFrame3;
+    char szFilePath[260];
+    D2GfxDataStrc sGfxData;
+    uint32_t ullSeedValue;
+    if (D2CLIENT_ExitVar3) {
+      return;
+    }
+    if (!(gbAncientsScrollInitialized & 1)) {
+      gbAncientsScrollInitialized |= 1;
+      gnAncientsScrollBaseX = D2Common::Units::GetScreenX(pPlayerUnit);
+    }
+    if (gbAncientsScrollBaseXSet == '\0') {
+      gbAncientsScrollBaseXSet = '\x01';
+      gnAncientsScrollBaseX = 0x274f;
+    }
+
+    int32_t nTargetX = D2Common::Units::GetScreenX(pPlayerUnit);
+    gnAncientsScrollDelta = nTargetX - gnAncientsScrollBaseX;
+    int nScrollOffset = gnAncientsScrollDelta / 8;
+    uint32_t nTileFrameX = nScrollOffset % 256;
+    int nCloudFrame = nScrollOffset / 256 % 4;
+    while (nCloudFrame < 0) {
+      nCloudFrame += 4;
+    }
+
+    nCloudFrame %= 4;
+    nScrollOffset = -nTileFrameX;
+    if (!gpAncientsBgDC6) {
+      strcpy(szFilePath, "data\\global\\ui\\summit01");
+      gpAncientsBgDC6 = Core::Archive::ImageLoadDC6Ex(szFilePath, 0);
+    }
+    if (!gpCloudBackgroundDC6) {
+      strcpy(szFilePath, "data\\global\\ui\\cloud01");
+      gpCloudBackgroundDC6 = Core::Archive::ImageLoadDC6Ex(szFilePath, 0);
+    }
+
+    DC6* pSummitDC6 = gpAncientsBgDC6;
+    memset(&sGfxData, 0, sizeof(sGfxData));
+    if (pSummitDC6) {
+      sGfxData.pDC6 = pSummitDC6;
+      sGfxData.nFrameNumber = nCloudFrame;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset, 0x100, -1, DRAW_SOLID, nullptr);
+      nTileFrameX = (int)(nCloudFrame + 1) % 4;
+      sGfxData.nFrameNumber = nTileFrameX;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x100, 0x100, -1, DRAW_SOLID, nullptr);
+      nFrameIdx = (int)(nCloudFrame + 2) % 4;
+      sGfxData.nFrameNumber = nFrameIdx;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x200, 0x100, -1, DRAW_SOLID, nullptr);
+      nTileFrame3 = (int)(nCloudFrame + 3) % 4;
+      sGfxData.nFrameNumber = nTileFrame3;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x300, 0x100, -1, DRAW_SOLID, nullptr);
+      if (nScrollOffset > 0) {
+        sGfxData.nFrameNumber = nTileFrame3;
+        D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset - 0x100, 0x100, -1, DRAW_SOLID, nullptr);
+      }
+
+      sGfxData.nFrameNumber = nCloudFrame + 4;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset, 0x200, -1, DRAW_SOLID, nullptr);
+      sGfxData.nFrameNumber = nTileFrameX + 4;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x100, 0x200, -1, DRAW_SOLID, nullptr);
+      sGfxData.nFrameNumber = nFrameIdx + 4;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x200, 0x200, -1, DRAW_SOLID, nullptr);
+      sGfxData.nFrameNumber = nTileFrame3 + 4;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x300, 0x200, -1, DRAW_SOLID, nullptr);
+      if (nScrollOffset > 0) {
+        sGfxData.nFrameNumber = nTileFrame3 + 4;
+        D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset - 0x100, 0x200, -1, DRAW_SOLID, nullptr);
+      }
+
+      dwResMode = D2gfx::D2GFX::GetResolutionMode();
+      if (dwResMode == 2) {
+        sGfxData.nFrameNumber = nCloudFrame + 8;
+        D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset, 0x300, -1, DRAW_SOLID, nullptr);
+        sGfxData.nFrameNumber = nTileFrameX + 8;
+        D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x100, 0x300, -1, DRAW_SOLID, nullptr);
+        sGfxData.nFrameNumber = nFrameIdx + 8;
+        D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x200, 0x300, -1, DRAW_SOLID, nullptr);
+        sGfxData.nFrameNumber = nTileFrame3 + 8;
+        D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset + 0x300, 0x300, -1, DRAW_SOLID, nullptr);
+        if (nScrollOffset > 0) {
+          sGfxData.nFrameNumber = nTileFrame3 + 8;
+          D2gfx::D2GFX::DrawImage(&sGfxData, nScrollOffset - 0x100, 0x300, -1, DRAW_SOLID, nullptr);
+        }
+      }
+    }
+    if (!gpCloudBackgroundDC6) {
+      return;
+    }
+
+    D2SeedStrc* pAncientsCloudSeed = gpAncientsCloudSeed;
+    if (gbAncientsCloudInitialized == '\0') {
+      uint32_t nCloudSeedVal;
+      D2Common::Seed::InitDefault(gpAncientsCloudSeed);
+      dwResMode = GetTickCount();
+      nCloudSeedVal = D2Common::Seed::GenerateRandomSeed(dwResMode);
+      D2Common::Seed::InitSeedParam666(gpAncientsCloudSeed, nCloudSeedVal);
+      pAncientsCloudSeed = gpAncientsCloudSeed;
+      nScrollOffset = 0;
+      do {
+        nCloudSeedVal = D2Common::Seed::UnitGetModuloFromSeed(pAncientsCloudSeed, UI::SpellSel::WindowSizeX << 4);
+        *(uint32_t*)((char*)gaAncientsCloudXPos + nScrollOffset) = nCloudSeedVal;
+        ullSeedValue = D2_SeedRoll(pAncientsCloudSeed);
+        *(uint32_t*)((char*)gaAncientsCloudYPos + nScrollOffset) = ullSeedValue % 0xfa;
+        ullSeedValue = D2_SeedRoll(pAncientsCloudSeed);
+        *(uint32_t*)((char*)gaAncientsCloudVelocities + nScrollOffset) = (ullSeedValue & 0xf) + 8;
+        nScrollOffset += 4;
+      } while (nScrollOffset < 0x28);
+
+      gbAncientsCloudInitialized = '\x01';
+    }
+
+    nScrollOffset = 0;
+    do {
+      nCloudIdx = UI::SpellSel::WindowSizeX;
+      *(int*)((char*)gaAncientsCloudXPos + nScrollOffset) += *(int*)((char*)gaAncientsCloudVelocities + nScrollOffset);
+      if (*(int*)((char*)gaAncientsCloudXPos + nScrollOffset) > (nCloudIdx + 0x170) * 0x10) {
+        *(uint32_t*)((char*)gaAncientsCloudXPos + nScrollOffset) = -5888;
+        ullSeedValue = D2_SeedRoll(pAncientsCloudSeed);
+        *(uint32_t*)((char*)gaAncientsCloudYPos + nScrollOffset) = ullSeedValue % 300;
+      }
+
+      nScrollOffset += 4;
+    } while (nScrollOffset < 0x28);
+
+    nScrollOffset = 0;
+    do {
+      nCloudIdx = *(int*)((char*)gaAncientsCloudXPos + nScrollOffset) / 16;
+      sGfxData.pDC6 = gpCloudBackgroundDC6;
+      sGfxData.nFrameNumber = 0;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nCloudIdx, *(int32_t*)((char*)gaAncientsCloudYPos + nScrollOffset), -0x22222223, DRAW_LIGHTTRANSPARENT, nullptr);
+      sGfxData.nFrameNumber = 1;
+      D2gfx::D2GFX::DrawImage(&sGfxData, nCloudIdx + 0x100, *(int32_t*)((char*)gaAncientsCloudYPos + nScrollOffset), -0x22222223, DRAW_LIGHTTRANSPARENT, nullptr);
+      nScrollOffset += 4;
+    } while (nScrollOffset < 0x28);
+}
+
+// Adjusts the looping screen-shake rumble sound (SOUND_BABOONDEMON_HIT_4) to match the current shake
+// intensity. Converts nShakeIntensity (0–20) to a 0–255 target volume, starts the channel if not already
+// playing, stops it if volume reaches 0, otherwise ramps the current volume toward the target by ±6 per call
+// via SetChannelPriority.
+static void sShakeUpdateShakeSoundVolume(int32_t nShakeIntensity) {
+    uint32_t nNewVolume;
+    uint32_t nTargetVolume;
+    nTargetVolume = nShakeIntensity * 0xff / 0x14;
+    nTargetVolume = (int)nTargetVolume <= 0 ? 0 : nTargetVolume;
+    if ((int)nTargetVolume >= 0xff) {
+      nTargetVolume = 0xff;
+    }
+    if (nTargetVolume) {
+      if (!gnSoundShakeVolume) {
+        gnSoundShakeVolume = D2Client::Sound::SoundPlaySound(SOUND_BABOONDEMON_HIT_4, nullptr, 0, 0, 0);
+        if (!gnSoundShakeVolume) {
+          return;
+        }
+
+        D2Client::Sound::SetChannelPriority(gnSoundShakeVolume, 0);
+        if (!gnSoundShakeVolume) {
+          return;
+        }
+      }
+    } else if (!gnSoundShakeVolume) {
+      return;
+    }
+
+    uint32_t nCurrentVolume;
+    nCurrentVolume = D2Client::Sound::SetMasterVolume(gnSoundShakeVolume);
+    if (nTargetVolume == nCurrentVolume) {
+      return;
+    }
+    if ((int)nTargetVolume > (int)nCurrentVolume) {
+      nNewVolume = nCurrentVolume + 6;
+      if ((int)nTargetVolume >= (int)(nCurrentVolume + 6)) {
+        goto apply_volume;
+      }
+    } else {
+      nNewVolume = nCurrentVolume - 6;
+      if ((int)nTargetVolume <= (int)nNewVolume) {
+        goto apply_volume;
+      }
+    }
+
+    nNewVolume = nTargetVolume;
+    apply_volume:
+    if (nNewVolume) {
+      D2Client::Sound::SetChannelPriority(gnSoundShakeVolume, nNewVolume);
+      return;
+    }
+
+    D2Client::Sound::StopById(gnSoundShakeVolume);
+    gnSoundShakeVolume = 0;
+}
+
+void __fastcall SetShake(int32_t nAmplitude, int32_t nFadeInMs, int32_t nHoldMs, int32_t nFadeOutMs) {
+    if (!nHoldMs) {
+      return;
+    }
+
+    SHAKE_StartTickcount = GetTickCount();
+    SHAKE_FadeInMs = nFadeInMs;
+    SHAKE_HoldMs = nHoldMs;
+    SHAKE_FadeOutMs = nFadeOutMs;
+    SHAKE_Amplitude = nAmplitude;
+}
+
+BOOL __fastcall ShakeGetShake(int * pShakeX, int * pShakeY) {
+    if (!SHAKE_Amplitude) {
+      return 0;
+    }
+
+    *pShakeX = SHAKE_OFFSET_X;
+    *pShakeY = SHAKE_OFFSET_Y;
+    return 1;
+}
+
+void __stdcall ShakeReset() {
+    SHAKE_Amplitude = 0;
+    SHAKE_OFFSET_X = 0;
+    SHAKE_OFFSET_Y = 0;
+}
+
+// Allocates and initializes a D2GameViewStrc for the game renderer. Validates that the three
+// required palette tables are non-NULL (halts otherwise), calls SetRect to zero the viewport, copies palette
+// table pointers into the struct, stubs and resets wall data, sets the active flag (nFlags|=1), and resets
+// gnLastLightmapUpdateFrame. Returns the new view struct.
+D2GameViewStrc * __stdcall AllocGameView() {
+    D2GameViewStrc* pGameView;
+    uint8_t* pPalByteTable16x32;
+    uint8_t* pPalByteTable32x16;
+    uint8_t** pPalPointerTable;
+    if (!gpViewPalPointerTable32x8) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x119);
+      exit(-1);
+    } else if (!gpViewPalByteTable32x16) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x11a);
+      exit(-1);
+    } else {
+      if (!gpViewPalByteTable16x32) {
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x11b);
+        exit(-1);
+      }
+
+      pGameView = D2_NEW_AT(D2GameViewStrc, ".\\GAME\\View.cpp", 0x11d);
+      SetRect(&pGameView->pView, 0, 0, 0, 0);
+      pPalPointerTable = gpViewPalPointerTable32x8;
+      pPalByteTable32x16 = gpViewPalByteTable32x16;
+      pPalByteTable16x32 = gpViewPalByteTable16x32;
+      pGameView->nFlags = 0;
+      pGameView->pPalPointerTable32x8 = pPalPointerTable;
+      pGameView->pPalByteTable32x16 = pPalByteTable32x16;
+      pGameView->pPalByteTable16x32 = pPalByteTable16x32;
+      Wall2::OnAllocGameView2(pPalPointerTable, pPalByteTable32x16);
+      Wall2::ResetWall2Data(pGameView);
+      pGameView->nFlags |= 1;
+      gnLastLightmapUpdateFrame = 0;
+      return pGameView;
+    }
+}
+
+// Pass order, with the guard bits on one view field: early-out on (view.right==0 && view.bottom==0);
+// perspective scale block; frame-gated lightmap update; dInitWallDraw; levelId 0x4a (ArcaneSanctuary)
+// overlay; levelId 0x78 (ArreatSummit) background else free; if (flags&1) underfloor; floor; rain; if
+// (flags&8) shadow pass; wall pass; if (flags&2) roof pass; weather; scene transition. The guard constants
+// 1/8/2 sit on the same struct field. TVIEWDATA == D2GameViewStrc. Already-documented — existing
+// description is detailed and accurate (6-layer world rendering pipeline: background FX, underfloor, floor
+// tiles, shadows, units, roofs/weather; handles perspective scale, lightmap updates, level-specific FX for
+// Arcane Sanctuary and Arreat Summit).
+void __fastcall ViewDraw2(D2GameViewStrc * pGameView) {
+    uint32_t _bPerspective;
+    D2UnitStrc* pPlayerUnit_lcl;
+    int32_t nYScale;
+    int32_t nShakeOffsetY;
+    int32_t nShakeOffsetX;
+    if (!(pGameView->pView.right || pGameView->pView.bottom)) {
+      return;
+    }
+
+    D2gfx::D2GFX::UpdateScaleFactor();
+    gnScaleFactor = D2gfx::D2GFX::GetScaleFactor();
+    _bPerspective = D2gfx::D2GFX::IsPerspectiveActive();
+    if (_bPerspective) {
+      int32_t nXScale;
+      pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+      nXScale = D2Common::Units::GetPrecisionX(pPlayerUnit_lcl);
+      nYScale = D2Common::Units::GetPrecisionY(pPlayerUnit_lcl);
+      nShakeOffsetX = 0;
+      nShakeOffsetY = 0;
+      if (SHAKE_Amplitude) {
+        nShakeOffsetX = SHAKE_OFFSET_X << 0x10;
+        nShakeOffsetY = SHAKE_OFFSET_Y << 0x10;
+        D2Common::Drlg::Transform::ScreenToWorldShift5(&nShakeOffsetX, &nShakeOffsetY);
+        nXScale += nShakeOffsetX;
+        nYScale += nShakeOffsetY;
+      }
+
+      D2gfx::D2GFX::SetPerspectiveScale(nXScale, nYScale);
+    }
+
+    uint32_t nRecordingFrame = Game::GnRecordingIndex();
+    if (nRecordingFrame > gnLastLightmapUpdateFrame) {
+      gnLastLightmapUpdateFrame = nRecordingFrame;
+      D2Client::Draw::LightMap::dLightMapUpdate();
+    }
+
+    Draw::DInitWallDraw();
+    pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    D2RoomStrc* pRoom = D2Common::Units::UnitGetRoom(pPlayerUnit_lcl);
+    eD2LevelId level = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pRoom);
+    if (level == LEVEL_ArcaneSanctuary) {
+      DrawOverlayArcaneStars();
+    }
+
+    level = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pRoom);
+    if (level == LEVEL_ArreatSummit) {
+      sDrawBackgroundAncients(pPlayerUnit_lcl);
+    } else {
+      if (gpAncientsBgDC6) {
+        Core::Archive::DC6FreeAndDelete(gpAncientsBgDC6);
+        gpAncientsBgDC6 = 0;
+      }
+      if (gpCloudBackgroundDC6) {
+        Core::Archive::DC6FreeAndDelete(gpCloudBackgroundDC6);
+        gpCloudBackgroundDC6 = 0;
+      }
+    }
+    const int nLayerBefore = SmoothFrames::SetLayer(SmoothFrames::kWorld);  // the sky above stays
+    if (pGameView->sWall2.dwWall2PassMask & Fog::BitBuffer::gadwBitMasks[0]) {
+      Draw::UnderFloor(pGameView);
+    }
+
+    Draw::DFloorDraw(pGameView);
+    D2Client::Draw::Weather::RainEffectOnFloor();
+    if (pGameView->sWall2.dwWall2PassMask & Fog::BitBuffer::gadwBitMasks[3]) {
+      Draw::DShadowPass(pGameView);
+    }
+
+    Draw::DWallPass(pGameView);
+    if (pGameView->sWall2.dwWall2PassMask & Fog::BitBuffer::gadwBitMasks[1]) {
+      Draw::DRoofDraw(pGameView);
+    }
+    if (gnFrameDrawCounter) {
+      View::DrawLight();
+    }
+    SmoothFrames::SetLayer(nLayerBefore);
+
+    D2gfx::D2GFX::SetDefaultScaleFactor();
+    D2Client::Draw::Weather::OverlayWeather();
+    DSceneTransitionDraw();
+}
+
+// Applies screen-shake offset to the camera center point. Computes shake magnitude from elapsed ticks using a
+// three-phase envelope (fade-in over nFadeInMs, sustain over nHoldMs, fade-out over nFadeOutMs). Rolls random
+// X/Y offsets from the player unit seed and adds them to *pCenterX/*pCenterY. Updates the global shake-sound
+// volume proportionally; zeros shake state when the envelope expires.
+void __fastcall ShakeAdjustCenterByShake(uint32_t * pCenterX, uint32_t * pCenterY) {
+    const uint32_t nNow = GetTickCount();
+    const uint32_t nTicks = nNow - SHAKE_StartTickcount;
+    const uint32_t nFadeIn = SHAKE_FadeInMs;
+    const uint32_t nHold = SHAKE_HoldMs;
+    const uint32_t nFadeOut = SHAKE_FadeOutMs;
+    uint32_t nShakeMagnitude = 0;
+    if (nTicks > nFadeOut + nHold + nFadeIn) {
+      sShakeUpdateShakeSoundVolume(nShakeMagnitude);
+      SHAKE_Amplitude = 0;
+      SHAKE_OFFSET_X = 0;
+      SHAKE_OFFSET_Y = 0;
+      return;
+    }
+
+    if (nTicks < nFadeIn) {
+      if (nFadeIn) {
+        nShakeMagnitude = SHAKE_Amplitude * nTicks / nFadeIn;
+      }
+    } else if (nTicks < nHold + nFadeIn) {
+      nShakeMagnitude = SHAKE_Amplitude;
+    } else if (nFadeOut) {
+      nShakeMagnitude = (nFadeOut - nTicks + nHold + nFadeIn) * SHAKE_Amplitude / nFadeOut;
+    }
+
+    if (nShakeMagnitude) {
+      D2SeedStrc* pSeed = &UNIT::Player::GetPlayerUnitUI()->sSeed;
+      SHAKE_OFFSET_X = D2Game::Seed::RollBetweenMinAndMax(pSeed, -nShakeMagnitude, nShakeMagnitude * 2);
+      const uint32_t nOffsetY = D2Game::Seed::RollBetweenMinAndMax(pSeed, -nShakeMagnitude, nShakeMagnitude * 2);
+      *pCenterX += SHAKE_OFFSET_X;
+      *pCenterY += nOffsetY;
+      SHAKE_OFFSET_Y = nOffsetY;
+    }
+
+    sShakeUpdateShakeSoundVolume(nShakeMagnitude);
+}
+
+} // namespace D2Client::GAME::View
+
+namespace D2Client::Sound {
+
+BOOL __stdcall IsDirectSoundAvailable() {
+    if (!GAME::Sound::pAudioMixerInterface) {
+      return 0;
+    }
+
+    DWORD dwPrimaryBufferMode = D2Sound::GetPrimaryBufferModeFlag();
+    return dwPrimaryBufferMode;
+}
+
+BOOL __stdcall IsEaxAvailable() {
+    if (!GAME::Sound::pAudioMixerInterface) {
+      return 0;
+    }
+
+    DWORD dwSound3DFlag = D2Sound::GetSound3DFlag();
+    return dwSound3DFlag;
+}
+
+} // namespace D2Client::Sound

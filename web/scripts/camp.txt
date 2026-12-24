@@ -1,0 +1,28 @@
+# A new character into the Act 1 camp, then a walk: web/drive.mjs --lockstep (times are 40 ms frames).
+7900 shot /shots/a_title.bmp
+8000 click 780 20
+12800 shot /shots/b_menu.bmp
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webbarb
+25000 down 698 554
+25150 up 698 554
+38000 shot /shots/c_camp.bmp
+# The pointer rests on open ground before the button goes down: what it is over decides the click.
+39000 move 150 430 panel
+40000 down 150 430 panel
+41600 up 150 430 panel
+42000 shot /shots/d_walk.bmp
+43000 move 700 200 panel
+43600 down 700 200 panel
+45000 up 700 200 panel
+45600 shot /shots/e_walk.bmp
+47000 key I
+48000 shot /shots/f_inventory.bmp
+49000 key I
+55000 shot /shots/g_camp.bmp
+60000 shot /shots/h_end.bmp
+60200 exit 0

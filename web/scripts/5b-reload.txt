@@ -1,0 +1,15 @@
+# After 5a-save.txt, with the same --profile: load the character and read it back.
+# check-reload.sh compares the two runs' state and items.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+17500 shot /shots/select.bmp
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+21000 expect level >= 2
+21100 expect gold > 0
+21200 state loaded
+21300 items
+21400 shot /shots/loaded.bmp
+22000 end

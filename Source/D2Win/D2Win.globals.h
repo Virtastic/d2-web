@@ -1,0 +1,59 @@
+// Data of module D2Win that no single translation unit holds. Declarations another
+// module references come first; the rest compile only inside D2Win.
+
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include "Source/D2Headers/d2_platform.h"
+
+// Forward declarations
+struct D2ControlStrc;
+struct D2FogArchiveStrc;
+struct D2ItemsTxt;
+struct D2WinEditBox;
+typedef LRESULT (__stdcall *WndProcB)(HWND hWnd, uint32_t uMsg, WPARAM nWParam, LPARAM lParam);
+
+namespace D2Win::Src::D2WinMain {
+extern POINT gptMouse;
+} // namespace D2Win::Src::D2WinMain
+
+namespace D2Win::D2GFX {
+extern uint32_t gnCursorDC6FrameNumber;
+extern ::WndProcB pWndProcB;
+extern uint32_t gbGfxWindowCreated;
+} // namespace D2Win::D2GFX
+namespace D2Win::Src::D2Comp {
+extern uint32_t gaCompWeaponClassTokens[15];
+extern int nD2CompItemsSize;
+extern D2ItemsTxt * pD2CompItems;
+} // namespace D2Win::Src::D2Comp
+namespace D2Win::Src::D2WinArchive {
+extern D2FogArchiveStrc * MPQ_d2Xmusic;
+extern D2FogArchiveStrc * MPQ_d2sfx;
+extern D2FogArchiveStrc * MPQ_d2delta;
+extern D2FogArchiveStrc * MPQ_d2char;
+extern D2FogArchiveStrc * MPQ_d2video;
+extern D2FogArchiveStrc * MPQ_d2Xtalk;
+extern D2FogArchiveStrc * MPQ_d2data;
+extern D2FogArchiveStrc * MPQ_d2kfixup;
+extern D2FogArchiveStrc * MPQ_d2speech;
+extern D2FogArchiveStrc * MPQ_d2music;
+extern D2FogArchiveStrc * MPQ_d2Xvideo;
+extern D2FogArchiveStrc * MPQ_patch_d2;
+extern D2FogArchiveStrc * MPQ_d2exp;
+} // namespace D2Win::Src::D2WinArchive
+namespace D2Win::Src::D2WinButton {
+extern int gnFormControlCount;
+} // namespace D2Win::Src::D2WinButton
+namespace D2Win::Src::D2WinMain {
+extern D2ControlStrc * pFormsList;
+extern D2ControlStrc * pFormUnknown;
+extern D2ControlStrc * pFormSecond;
+extern ::D2WinEditBox * pFormTextAndEditBox;
+extern D2ControlStrc * gpEscapeButton;
+extern D2ControlStrc * pFormImage;
+} // namespace D2Win::Src::D2WinMain
+namespace D2Win::Src::D2WinTextBox {
+extern uint32_t gbCompactLineSpacingMode;
+} // namespace D2Win::Src::D2WinTextBox

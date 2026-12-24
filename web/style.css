@@ -1,0 +1,36 @@
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { display: grid; place-items: center; color: #c7b377; font: 16px/1.4 Georgia, serif; }
+
+/* The game draws 800 x 600, or wider in the wide view (--shape is its width over its height). SDL
+   sizes the canvas to the screen pixels it covers and the presenter scales the picture into it
+   sharply; the browser adds no smoothing of its own. */
+:root { --shape: 1.333333; }
+#canvas { width: min(100vw, calc(100vh * var(--shape))) !important; height: min(100vh, calc(100vw / var(--shape))) !important; outline: none; image-rendering: pixelated; }
+body.whole #canvas { width: var(--whole-width) !important; height: var(--whole-height) !important; }
+
+/* The page where a player chooses their files (door/door.mjs), over everything until the game draws. */
+#door { position: fixed; inset: 0; z-index: 1000; background: #000; }
+#door canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+
+#loading { position: fixed; inset: auto 0 2rem; text-align: center; pointer-events: none; }
+#loading[hidden] { display: none; }
+#progress { width: min(20rem, 60vw); height: 0.4rem; accent-color: #c7b377; }
+#progress[hidden] { display: none; }
+#status { margin: 0.4rem 1rem 0; }
+
+/* Only the small corner button is over the game; the rest opens from it, so that no click meant for
+   the game meets a button the player does not see. */
+#tools { position: fixed; top: 0; right: 0; padding: 0.2rem; display: flex; gap: 0.3rem; align-items: center; }
+body:not(.stopped) #tools:not(.open) > :not(#menu) { display: none; }
+#menu { padding: 0 0.3rem; opacity: 0.35; line-height: 1.3; }
+#menu:hover, #menu:focus-visible, #tools.open #menu, body.stopped #menu { opacity: 1; }
+button, .button { background: #1a140a; color: #c7b377; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.25rem 0.7rem; font: inherit; font-size: 14px; cursor: pointer; }
+a.button { text-decoration: none; }
+#enhance-panel { position: fixed; top: 2.4rem; right: 0.2rem; background: #100c06ee; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.5rem 0.7rem; font-size: 14px; max-height: calc(100vh - 3rem); overflow: auto; }
+#enhance-panel[hidden] { display: none; }
+#enhance-panel label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0.25rem 0; }
+#enhance-panel p { margin: 0.4rem 0 0; opacity: 0.7; max-width: 16rem; }
+dialog { background: #100c06; color: #c7b377; border: 1px solid #6b5a30; min-width: 20rem; max-width: 90vw; }
+dialog ul { list-style: none; padding: 0; }
+dialog li { display: flex; justify-content: space-between; gap: 1rem; margin: 0.3rem 0; }
+dialog input { display: none; }

@@ -1,0 +1,24 @@
+# The names opend2_server exports: every function of include/opend2/server.h. One per line;
+# the shared library's export list is made from it (cmake/server-library.cmake).
+od2_result_string
+od2_server_api_version
+od2_server_config_init
+od2_server_config_size
+od2_server_create
+od2_server_run
+od2_server_request_stop
+od2_server_post
+od2_server_set_empty_game_idle
+od2_server_get_stats
+od2_server_destroy
+od2_game_create
+od2_game_create_ex
+od2_game_close
+od2_game_list
+od2_game_get
+od2_game_list_ex
+od2_game_get_ex
+od2_character_deliver
+od2_character_refuse
+od2_player_kick
+od2_player_message

@@ -1,0 +1,44 @@
+# UndefinedBehaviorSanitizer suppressions for a OPEND2_CHECKED=asan or ubsan run
+# (OpenD2/tools/sanitize.sh). Each line is a site that was looked at.
+#
+# What the original game does too; harmless on x86 and arm64.
+# AllocTxtRunes: a byte counter kept as an offset from a null pointer.
+pointer-overflow:*AllocTxtRunes*
+# InitItemTypeTable: the scan reads slot 255 before its clamp.
+bounds:*InitItemTypeTable*
+# CopyStatsToBuffer/CopyStatsToBuffer2: &null->field with a count of 0.
+null:*CopyStatsToBuffer*
+pointer-overflow:*CopyStatsToBuffer*
+# DrlgPathCalcDirectionVector: imul 0x7f then idiv.
+bounds:*DrlgPathCalcDirectionVector*
+# ParseCalcExpression: token types read through a base one before the array.
+bounds:*ParseCalcExpression*
+# DecompressRLEWithEffect: reads aInside[80][y], past its local array.
+bounds:*DecompressRLEWithEffect*
+# ParseSkillDescription: the operand stack's top read with nTop 0.
+bounds:*ParseSkillDescription*
+# SComp RangesOverlap: pointer sums on a null work buffer.
+pointer-overflow:*RangesOverlap*
+#
+# The declaration is shorter than the record that is read; the bytes read are the right ones.
+# Remove a line when the field is retyped.
+bounds:*GetValueFromD2Ini*
+bounds:*ParseCommandLineAndPutIntoD2IniData*
+bounds:*AllocTxtItems*
+bounds:*AllocTxtQualityitems*
+bounds:*AllocTxtGems*
+bounds:*InitGridsFromDS1File*
+bounds:*MonStatsMonStats2GetFlagsByBitOffset*
+bounds:*MonStatsGetFlagsByBitOffset*
+bounds:*sDeserializeSingleStat*
+bounds:*sSpawnMinionGroup*
+bounds:*sGetPropertyFromAffix*
+bounds:*ItemApplyConsumableEffects*
+bounds:*AccumulateSaveData*
+#
+# Known and open.
+pointer-overflow:*PetsResetAllPetLimitsToBase*
+null:*PetsResetAllPetLimitsToBase*
+bounds:*PetsResetAllPetLimitsToBase*
+bounds:*CheckAdjacentUnit*
+null:*CheckAdjacentUnit*

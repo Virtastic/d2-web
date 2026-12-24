@@ -1,0 +1,15 @@
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <cstdio>
+#include <cstdarg>
+#include "Source/D2Headers/d2_platform.h"
+
+namespace Storm::_3rdparty::zlib::uncompr {
+
+// zlib uncompress: inflates one complete zlib stream from source into dest with Z_FINISH and maps the inflate result to a zlib return code.
+// zlib 1.2.8 uncompr.c, identified by the inflateInit_ version string 1.2.8.
+int32_t __fastcall uncompress(uint8_t * dest, int * destLen, uint8_t * source, int sourceLen);
+
+} // namespace Storm::_3rdparty::zlib::uncompr

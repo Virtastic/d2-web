@@ -1,0 +1,15 @@
+# A new Sorceress, saved: the base web/scripts/check-camp.sh makes its character from.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 622 320
+19000 down 622 320
+19150 up 622 320
+23000 type Websorc
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+28000 key Escape
+29500 down 400 260 panel
+29650 up 400 260 panel
+35000 end

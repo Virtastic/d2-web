@@ -1,0 +1,7 @@
+html, body { margin: 0; min-height: 100%; background: #000; }
+body { display: grid; place-items: center; min-height: 100vh; color: #c7b377; font: 16px/1.5 Georgia, serif; }
+main { max-width: 26rem; padding: 1.5rem; text-align: center; }
+h1 { font-size: 1.4rem; font-weight: normal; }
+form { display: flex; gap: 0.4rem; }
+input { flex: 1; min-width: 0; background: #100c06; color: #c7b377; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.35rem 0.5rem; font: inherit; }
+button { background: #1a140a; color: #c7b377; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.35rem 0.9rem; font: inherit; cursor: pointer; }

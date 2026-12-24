@@ -1,0 +1,27 @@
+# Cast the starting scroll of town portal in the Blood Moor; through it to the camp and back.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webbarb
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+28000 timeout 400
+28100 travel 2
+28200 expect area == 2
+28300 key I
+29500 use tsc inv right
+31000 expect noitem tsc
+31100 key Escape
+32500 shot /shots/portal.bmp
+32600 object portal
+32700 expect area == 1
+32800 shot /shots/camp.bmp
+34500 object portal
+34600 expect area == 2
+34700 state back
+34800 shot /shots/back.bmp
+35500 end

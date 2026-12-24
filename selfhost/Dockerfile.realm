@@ -1,0 +1,14 @@
+# The Battle.net realm and its games in one program (OpenD2/Server/realm), linked statically by
+# selfhost/d2-host before this is built. It holds no game data.
+FROM alpine:3
+COPY build-realm/d2realm /usr/local/bin/d2realm
+# The accounts volume takes this folder's mode when Docker first makes it: the server runs as
+# the host's own user (compose.yaml), whose number the image cannot know.
+RUN mkdir /accounts && chmod 1777 /accounts
+USER 65532:65532
+WORKDIR /tmp
+ENV HOME=/tmp
+# Listening on 6112, read from the kernel's table: a probe that connected would be a client.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s \
+  CMD grep -q ':17E0 00000000:0000 0A' /proc/net/tcp
+ENTRYPOINT ["d2realm"]

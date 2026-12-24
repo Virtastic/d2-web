@@ -1,0 +1,72 @@
+# Blood Moor: pick up gold and something to wear, wear it, reach level 2, spend the points, drink.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webbarb
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+28000 timeout 600
+28100 travel 2
+28200 expect area == 2
+28300 mark
+28400 loot gold
+28500 expect gold > mark
+28550 mark
+28600 loot gear
+# (Armour for an empty place is worn as it is picked up.)
+28700 expect items > mark
+# Take the buckler off, into the inventory, and put it back on. The sixth column: what was looted
+# lies in the first ones, and a buckler put down on another would take that one up.
+28800 key I
+29000 use buc body
+29100 down 592 344 panel
+29150 up 592 344 panel
+29200 expect item buc inv
+29250 equip buc
+29280 expect item buc body
+29290 expect item hax body
+29300 expect ui 1
+29320 shot /shots/inventory.bmp
+29340 state looted
+29360 items
+29400 key Escape
+29500 kill level 2
+29600 expect level >= 2
+29700 expect statpts == 5
+29800 mark
+# Character screen: strength once, vitality four times.
+29900 key C
+31000 down 220 152 panel
+31150 up 220 152 panel
+32000 down 220 300 panel
+32150 up 220 300 panel
+33000 down 220 300 panel
+33150 up 220 300 panel
+34000 down 220 300 panel
+34150 up 220 300 panel
+35000 down 220 300 panel
+35150 up 220 300 panel
+36500 expect statpts == 0
+36600 expect str > mark
+36700 expect vit > mark
+36800 shot /shots/stats.bmp
+# Skill tree: Bash.
+36900 key T
+38000 down 508 97 panel
+38150 up 508 97 panel
+39500 expect skillpts == 0
+39600 shot /shots/skills.bmp
+39700 key Escape
+40000 mark
+40100 key 1
+41000 expect belt < mark
+41100 state done
+41200 shot /shots/done.bmp
+42000 end
+# For a lockstep run (web/regress.mjs): it ends on this frame. Other runs look at the last picture
+# after "end", for up to five seconds, and have ended by then.
+52000 exit 0

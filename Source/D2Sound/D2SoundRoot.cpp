@@ -1,0 +1,112 @@
+#include "Source/D2Sound/DSoundInterfaces.h"
+#include "Source/D2Sound/D2SoundRoot.h"
+#include "Source/D2Client/Sound/Sound.h"
+#include "Source/D2Sound/D2Sound.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Sound/Sound.data.h"
+#include "Source/D2Sound/Src/D2SoundSmp.data.h"
+
+static uint32_t gnSoundHardwareAcceleration = 0x1;
+
+namespace D2Sound {
+
+DWORD __stdcall GetLanguageCode() {
+    return LanguageCode;
+}
+
+IDirectSound * __stdcall GetDirectSoundDevice() {
+    return gpDirectSound;
+}
+
+DWORD __stdcall GetPrimaryBufferModeFlag() {
+    return gbDSoundPrimaryBufferMode;
+}
+
+DWORD __stdcall GetSound3DFlag() {
+    return gbSound3DEnabled;
+}
+
+DWORD __stdcall GetSoundQualityFlag() {
+    return gnSoundQualityMode;
+}
+
+DWORD __stdcall GetEAXEnabledFlag() {
+    return g_bEAXEnabled;
+}
+
+DWORD __stdcall GetHardwareAccelerationFlag() {
+    return gnSoundHardwareAcceleration;
+}
+
+// Sets gpDirectSoundEAXInterface property based on param (1=generic, else=custom -10000 volume). Returns
+// success flag.
+BOOL __fastcall ToggleEAXEnvironmentPreset(int nPresetType) {
+    HRESULT hResult;
+    if (!Sound::gpDirectSoundEAXInterface) {
+      return 0;
+    }
+    if (nPresetType == 1) {
+      float fPropertyValue = 0.0f;
+      hResult = Sound::gpDirectSoundEAXInterface->Set(gEAXPropertyGuid_Reserved1, 2, nullptr, 0, &fPropertyValue, 4);
+      if (hResult < 0) {
+        return 0;
+      }
+    } else {
+      int32_t nPropertyValue = -10000;
+      hResult = Sound::gpDirectSoundEAXInterface->Set(Sound::gEAXPropertyGuid_Reserved2, 2, nullptr, 0, &nPropertyValue, 4);
+      if (hResult < 0) {
+        return 0;
+      }
+
+      hResult = Sound::gpDirectSoundEAXInterface->Set(Sound::gEAXPropertyGuid_Reserved2, 3, nullptr, 0, &nPropertyValue, 4);
+      if (hResult < 0) {
+        return 0;
+      }
+    }
+
+    g_bEAXEnabled = 1;
+    return 1;
+}
+
+char * __fastcall GetDirectSoundErrorString(int hResult) {
+    switch (hResult) {
+      case -0x7787fff6:
+        return "DSERR_ALLOCATED";
+      case -0x7787ff7e:
+        return "DSERR_ALREADYINITIALIZED";
+      case -0x7787ff9c:
+        return "DSERR_BADFORMAT";
+      case -0x7787ff6a:
+        return "DSERR_BUFFERLOST";
+      case -0x7787ffe2:
+        return "DSERR_CONTROLUNAVAIL";
+      case -0x7fffbffb:
+        return "DSERR_GENERIC";
+      case -0x7787ffce:
+        return "DSERR_INVALIDCALL";
+      case -0x7ff8ffa9:
+        return "DSERR_INVALIDPARAM";
+      case -0x7ffbfef0:
+        return "DSERR_NOAGGREGATION";
+      case -0x7787ff88:
+        return "DSERR_NODRIVER";
+      case -0x7fffbffe:
+        return "DSERR_NOINTERFACE";
+      case -0x7787ff60:
+        return "DSERR_OTHERAPPHASPRIO";
+      case -0x7ff8fff2:
+        return "DSERR_OUTOFMEMORY";
+      case -0x7787ffba:
+        return "DSERR_PRIOLEVELNEEDED";
+      case -0x7787ff56:
+        return "DSERR_UNINITIALIZED";
+      case -0x7fffbfff:
+        return "DSERR_UNSUPPORTED";
+      case 0:
+        return "DS_OK";
+    }
+
+    return nullptr;
+}
+
+} // namespace D2Sound

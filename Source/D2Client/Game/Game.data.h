@@ -1,0 +1,32 @@
+#pragma once
+
+#include "Source/D2Headers/d2_platform.h"
+
+// Forward declarations (used only by pointer here)
+
+extern char string_IpAddressTcpIp[24];
+extern char string_IpaddressGameserverBattlenet[24];
+extern char RealmName[32];
+extern short gnTcpIpJoinId;
+extern eD2PlayerClassID nD2PlayerClassID;
+// Long connection timeout start tick (5 min check in CheckConnectionTimeouts).
+extern int gConnectLongTimeoutStartTick;
+// Show the end-game congrats flow (set by TriggerEndGameCongratsExit).
+extern BOOL gShowEndGameCongrats;
+// Beta screen slideshow index (page).
+extern uint8_t gBetaScreenIndex;
+extern eD2GSGameType geGameType;
+extern int D2GS_Connected;
+extern BOOL D2CLIENT_ExitVar3;
+// Level load in-progress flag: set on unload complete, cleared on load complete.
+extern BOOL gLevelLoadInProgress;
+extern uint32_t ExitingGame;
+extern uint32_t EnteringGame;
+extern int gnCameraWorldDeltaX;
+extern int gnCameraWorldDeltaY;
+
+namespace D2Game::Save {
+// lpBuffer parameter of GetUserNameA
+
+extern char szSaveCharacterName[16];
+} // namespace D2Game::Save

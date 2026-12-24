@@ -1,0 +1,9 @@
+# expect: alice: refused, already logged on
+6000 click 400 300
+8000 click 400 350
+60000 click 403 335
+60500 type alice
+61000 click 403 388
+62500 type secret1
+63500 click 400 468
+72000 shot /shots/second.bmp

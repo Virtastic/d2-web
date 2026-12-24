@@ -1,0 +1,527 @@
+/*
+ * d2realm's files and rate limits.
+ */
+#include "Store.h"
+
+#include <arpa/inet.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <deque>
+#include <map>
+
+#include "Realm.h"
+
+namespace Realm {
+
+namespace {
+
+struct Limit {
+    std::deque<int64_t> aTimes;
+    int64_t nWindowMs;
+};
+
+std::string gsFolder;
+std::map<std::string, Limit> gaEvents;
+int64_t gnSweptMs = 0;
+
+bool Letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+bool MakeFolder(const std::string& sPath) {
+    if (mkdir(sPath.c_str(), 0700) && errno != EEXIST) {
+        Log("cannot make %s: %s", sPath.c_str(), strerror(errno));
+        return false;
+    }
+    return true;
+}
+
+/* Drops the events older than their window; true when none is left. */
+bool Expire(Limit& tLimit, int64_t nNow) {
+    while (!tLimit.aTimes.empty() && nNow - tLimit.aTimes.front() >= tLimit.nWindowMs) {
+        tLimit.aTimes.pop_front();
+    }
+    return tLimit.aTimes.empty();
+}
+
+/* A stranger chooses some keys (account names), so the table is bounded: what has expired
+   goes, and a limit still running never does. Swept when it is full, at most once a second. */
+void Sweep(int64_t nNow) {
+    if (gaEvents.size() < kMaxLimits || nNow - gnSweptMs < 1000) {
+        return;
+    }
+    gnSweptMs = nNow;
+    for (auto it = gaEvents.begin(); it != gaEvents.end();) {
+        it = Expire(it->second, nNow) ? gaEvents.erase(it) : std::next(it);
+    }
+}
+
+std::string AccountPath(const std::string& sName) {
+    return gsFolder + "/accounts/" + Lower(sName) + ".acct";
+}
+
+}  // namespace
+
+bool ValidAccountName(const std::string& sName) {
+    if (sName.size() < 2 || sName.size() > 15) {
+        return false;
+    }
+    bool bLetter = false;
+    for (char c : sName) {
+        if (!Letter(c) && !(c >= '0' && c <= '9') && c != '-' && c != '_') {
+            return false;
+        }
+        bLetter = bLetter || Letter(c);
+    }
+    return bLetter;
+}
+
+std::string Lower(const std::string& s) {
+    std::string r = s;
+    for (char& c : r) {
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c + 32);
+        }
+    }
+    return r;
+}
+
+std::string Upper(const std::string& s) {
+    std::string r = s;
+    for (char& c : r) {
+        if (c >= 'a' && c <= 'z') {
+            c = (char)(c - 32);
+        }
+    }
+    return r;
+}
+
+bool StoreOpen(const std::string& sFolder) {
+    gsFolder = sFolder;
+    return MakeFolder(gsFolder) && MakeFolder(gsFolder + "/accounts") && MakeFolder(gsFolder + "/chars") &&
+        MakeFolder(gsFolder + "/names");
+}
+
+bool LoadAccount(const std::string& sName, uint8_t aSalt[32], uint8_t aVerifier[32]) {
+    if (!ValidAccountName(sName)) {
+        return false;
+    }
+    int nFd = open(AccountPath(sName).c_str(), O_RDONLY | O_CLOEXEC);
+    if (nFd < 0) {
+        return false;
+    }
+    uint8_t a[64];
+    bool bOk = read(nFd, a, sizeof(a)) == (ssize_t)sizeof(a);
+    close(nFd);
+    if (bOk) {
+        memcpy(aSalt, a, 32);
+        memcpy(aVerifier, a + 32, 32);
+    }
+    return bOk;
+}
+
+StoreResult CreateAccount(const std::string& sName, const uint8_t aSalt[32], const uint8_t aVerifier[32]) {
+    if (!ValidAccountName(sName)) {
+        return STORE_FAILED;
+    }
+    const std::string sPath = AccountPath(sName);
+    int nFd = open(sPath.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (nFd < 0) {
+        return errno == EEXIST ? STORE_EXISTS : STORE_FAILED;
+    }
+    uint8_t a[64];
+    memcpy(a, aSalt, 32);
+    memcpy(a + 32, aVerifier, 32);
+    bool bOk = write(nFd, a, sizeof(a)) == (ssize_t)sizeof(a);
+    bOk = !close(nFd) && bOk;
+    if (!bOk) {
+        unlink(sPath.c_str());
+    }
+    return bOk ? STORE_OK : STORE_FAILED;
+}
+
+namespace {
+
+constexpr size_t kHeaderSize = 0x14f; /* D2SaveFileHeaderStrc (Fog/Fog.h) */
+constexpr size_t kMaxSave = 8192;     /* OD2_CHARACTER_SAVE_MAX */
+
+std::string AccountFolder(const std::string& sAccount) {
+    return gsFolder + "/chars/" + Lower(sAccount);
+}
+
+std::string SavePath(const std::string& sAccount, const std::string& sName) {
+    return AccountFolder(sAccount) + "/" + Lower(sName) + ".d2s";
+}
+
+std::string NamePath(const std::string& sName) { return gsFolder + "/names/" + Lower(sName); }
+
+void Put32(uint8_t* p, uint32_t n) {
+    for (int i = 0; i < 4; i++) {
+        p[i] = (uint8_t)(n >> (8 * i));
+    }
+}
+
+/* The .d2s checksum (Fog/Save.cpp CalcChecksum), taken with its own field zero. */
+uint32_t Checksum(const uint8_t* p, size_t n) {
+    uint32_t nSum = 0;
+    for (size_t i = 0; i < n; i++) {
+        nSum = (nSum << 1 | nSum >> 31) + p[i];
+    }
+    return nSum;
+}
+
+/* Writes beside the file and renames over it: a crash leaves the old save or the new one. */
+bool WriteWhole(const std::string& sPath, const void* pData, size_t nSize) {
+    const std::string sTemp = sPath + ".new";
+    int nFd = open(sTemp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (nFd < 0) {
+        return false;
+    }
+    bool bOk = write(nFd, pData, nSize) == (ssize_t)nSize && !fsync(nFd);
+    bOk = !close(nFd) && bOk;
+    bOk = bOk && !rename(sTemp.c_str(), sPath.c_str());
+    if (!bOk) {
+        unlink(sTemp.c_str());
+    }
+    return bOk;
+}
+
+}  // namespace
+
+bool ChangeAccount(const std::string& sName, const uint8_t aSalt[32], const uint8_t aVerifier[32]) {
+    if (!ValidAccountName(sName) || access(AccountPath(sName).c_str(), F_OK)) {
+        return false;
+    }
+    uint8_t a[64];
+    memcpy(a, aSalt, 32);
+    memcpy(a + 32, aVerifier, 32);
+    return WriteWhole(AccountPath(sName), a, sizeof(a));
+}
+
+bool ValidCharacterName(const std::string& sName) {
+    if (sName.size() < 2 || sName.size() > 15) {
+        return false;
+    }
+    int nMarks = 0;
+    for (size_t i = 0; i < sName.size(); i++) {
+        char c = sName[i];
+        if (c == '-' || c == '_') {
+            if (!i || i == sName.size() - 1 || ++nMarks > 1) {
+                return false;
+            }
+        } else if (!Letter(c)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+StoreResult CreateCharacter(const std::string& sAccount, const std::string& sName, int nClass,
+    uint32_t nStatus) {
+    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName) || nClass < 0 || nClass > 6 ||
+        (int)ListCharacters(sAccount).size() >= kMaxCharacters) {
+        return STORE_FAILED;
+    }
+    /* The assassin and the druid are the expansion's. */
+    if (nClass >= 5 && !(nStatus & 0x20)) {
+        return STORE_FAILED;
+    }
+    if (!MakeFolder(AccountFolder(sAccount))) {
+        return STORE_FAILED;
+    }
+    int nFd = open(NamePath(sName).c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (nFd < 0) {
+        return errno == EEXIST ? STORE_EXISTS : STORE_FAILED;
+    }
+    const std::string sOwner = Lower(sAccount);
+    bool bOk = write(nFd, sOwner.data(), sOwner.size()) == (ssize_t)sOwner.size();
+    bOk = !close(nFd) && bOk;
+
+    uint8_t a[kHeaderSize] = {0};
+    Put32(a + 0x00, 0xaa55aa55);
+    Put32(a + 0x04, 0x60);
+    Put32(a + 0x08, kHeaderSize);
+    memcpy(a + 0x14, sName.data(), sName.size());
+    Put32(a + 0x24, (nStatus & 0x64) | 0x01 /* new */);
+    a[0x28] = (uint8_t)nClass;
+    a[0x29] = 0x10;
+    a[0x2a] = 30;
+    a[0x2b] = 1; /* level */
+    Put32(a + 0x2c, (uint32_t)time(nullptr));
+    Put32(a + 0x30, (uint32_t)time(nullptr));
+    memset(a + 0x88, 0xff, 32); /* wearing nothing */
+    Put32(a + 0x0c, Checksum(a, sizeof(a)));
+    bOk = bOk && WriteWhole(SavePath(sAccount, sName), a, sizeof(a));
+    if (!bOk) {
+        unlink(NamePath(sName).c_str());
+    }
+    return bOk ? STORE_OK : STORE_FAILED;
+}
+
+bool DeleteCharacter(const std::string& sAccount, const std::string& sName) {
+    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName) ||
+        unlink(SavePath(sAccount, sName).c_str())) {
+        return false;
+    }
+    unlink(NamePath(sName).c_str());
+    return true;
+}
+
+std::vector<std::string> ListCharacters(const std::string& sAccount) {
+    std::vector<std::string> aNames;
+    if (!ValidAccountName(sAccount)) {
+        return aNames;
+    }
+    DIR* pFolder = opendir(AccountFolder(sAccount).c_str());
+    if (!pFolder) {
+        return aNames;
+    }
+    while (dirent* pEntry = readdir(pFolder)) {
+        std::string s = pEntry->d_name;
+        if (s.size() > 4 && !s.compare(s.size() - 4, 4, ".d2s") && ValidCharacterName(s.substr(0, s.size() - 4))) {
+            s.resize(s.size() - 4);
+            /* The save's own spelling, where it is the same name. */
+            std::vector<uint8_t> aData;
+            if (LoadCharacterSave(sAccount, s, aData)) {
+                std::string sSpelled((const char*)aData.data() + 0x14, strnlen((const char*)aData.data() + 0x14, 15));
+                aNames.push_back(Lower(sSpelled) == s ? sSpelled : s);
+            }
+        }
+    }
+    closedir(pFolder);
+    std::sort(aNames.begin(), aNames.end());
+    return aNames;
+}
+
+bool LoadCharacterSave(const std::string& sAccount, const std::string& sName, std::vector<uint8_t>& aData) {
+    aData.clear();
+    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName)) {
+        return false;
+    }
+    int nFd = open(SavePath(sAccount, sName).c_str(), O_RDONLY | O_CLOEXEC);
+    if (nFd < 0) {
+        return false;
+    }
+    aData.resize(kMaxSave + 1);
+    ssize_t n = read(nFd, aData.data(), aData.size());
+    close(nFd);
+    if (n < (ssize_t)kHeaderSize || n > (ssize_t)kMaxSave) {
+        aData.clear();
+        return false;
+    }
+    aData.resize((size_t)n);
+    return true;
+}
+
+bool StoreCharacterSave(const std::string& sAccount, const std::string& sName, const void* pData, size_t nSize) {
+    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName) || nSize < kHeaderSize || nSize > kMaxSave ||
+        access(SavePath(sAccount, sName).c_str(), F_OK)) {
+        return false;
+    }
+    return WriteWhole(SavePath(sAccount, sName), pData, nSize);
+}
+
+std::string CharacterPortrait(const std::string& sAccount, const std::string& sName) {
+    std::vector<uint8_t> a;
+    if (!LoadCharacterSave(sAccount, sName, a)) {
+        return std::string();
+    }
+    /* Two bytes of seven bits each with the top bit set, so no byte is zero (Fog/Save.cpp
+       WriteEncodedInt14Bit). */
+    auto Int14 = [](std::string& s, uint32_t n) {
+        s += (char)(n | 0x80);
+        s += (char)((n >> 7) | 0x80);
+    };
+    auto Looks = [&a](std::string& s, size_t nAt) {
+        for (int i = 0; i < 11; i++) {
+            s += (char)(a[nAt + i] ? a[nAt + i] : 0xff);
+        }
+    };
+    const uint32_t nStatus = a[0x24] & 0x6c; /* hardcore, died, expansion, ladder */
+    const uint32_t nProgression = a[0x25] & 0x1f;
+    std::string s;
+    Int14(s, 1);
+    Looks(s, 0x88);
+    s += (char)(a[0x28] + 1);
+    Looks(s, 0x98);
+    s += (char)(a[0x2b] ? a[0x2b] : 1);
+    Int14(s, nStatus | nProgression << 8);
+    Int14(s, 0);
+    s += "\xff\xff\xff";
+    return s;
+}
+
+namespace {
+
+std::string ReadWhole(const std::string& sPath, size_t nMax) {
+    std::string s;
+    int nFd = open(sPath.c_str(), O_RDONLY | O_CLOEXEC);
+    if (nFd < 0) {
+        return s;
+    }
+    s.resize(nMax);
+    ssize_t n = read(nFd, &s[0], nMax);
+    close(nFd);
+    s.resize(n > 0 ? (size_t)n : 0);
+    return s;
+}
+
+}  // namespace
+
+std::string ReadAccountFile(const std::string& sAccount, const char* szSuffix) {
+    return ValidAccountName(sAccount) ? ReadWhole(gsFolder + "/accounts/" + Lower(sAccount) + szSuffix, 4096)
+                                      : std::string();
+}
+
+bool WriteAccountFile(const std::string& sAccount, const char* szSuffix, const std::string& sData) {
+    if (!ValidAccountName(sAccount) || sData.size() > 4096 || access(AccountPath(sAccount).c_str(), F_OK)) {
+        return false;
+    }
+    const std::string sPath = gsFolder + "/accounts/" + Lower(sAccount) + szSuffix;
+    if (sData.empty()) {
+        return !unlink(sPath.c_str()) || errno == ENOENT;
+    }
+    return WriteWhole(sPath, sData.data(), sData.size());
+}
+
+std::string ReadHostFile(const char* szName) { return ReadWhole(gsFolder + "/" + szName, 1024); }
+
+bool UpgradeCharacter(const std::string& sAccount, const std::string& sName) {
+    std::vector<uint8_t> a;
+    if (!LoadCharacterSave(sAccount, sName, a) || (a[0x24] & 0x20)) {
+        return false;
+    }
+    /* What the client does to a save of its own (Launcher.cpp UpdateSaveFileToExpansion): the
+       expansion bit, and the checksum again. */
+    a[0x24] |= 0x20;
+    Put32(a.data() + 0x0c, 0);
+    Put32(a.data() + 0x0c, Checksum(a.data(), a.size()));
+    return WriteWhole(SavePath(sAccount, sName), a.data(), a.size());
+}
+
+namespace {
+
+/* The experience in a save's "gf" section: after the header, quests, waypoints and NPCs, so at
+   one place; then 9 bits of a stat's number and its value, until number 0x1ff. 0 when there is
+   none. */
+uint32_t Experience(const std::vector<uint8_t>& a) {
+    constexpr size_t kStats = kHeaderSize + 298 + 80 + 52;
+    static const uint8_t kWidths[16] = {10, 10, 10, 10, 10, 8, 21, 21, 21, 21, 21, 21, 7, 32, 25, 25};
+    if (a.size() < kStats + 2 || a[kStats] != 'g' || a[kStats + 1] != 'f') {
+        return 0;
+    }
+    size_t nBit = (kStats + 2) * 8;
+    auto Bits = [&a, &nBit](int nCount, uint32_t& nValue) {
+        nValue = 0;
+        for (int i = 0; i < nCount; i++, nBit++) {
+            if (nBit / 8 >= a.size()) {
+                return false;
+            }
+            nValue |= (uint32_t)((a[nBit / 8] >> (nBit % 8)) & 1) << i;
+        }
+        return true;
+    };
+    for (uint32_t nStat, nValue; Bits(9, nStat) && nStat < 16 && Bits(kWidths[nStat], nValue);) {
+        if (nStat == 13) {
+            return nValue;
+        }
+    }
+    return 0;
+}
+
+std::vector<LadderRow> ReadLadder() {
+    std::vector<LadderRow> aRows;
+    DIR* pFolder = opendir((gsFolder + "/chars").c_str());
+    if (!pFolder) {
+        return aRows;
+    }
+    while (dirent* pEntry = readdir(pFolder)) {
+        const std::string sAccount = pEntry->d_name;
+        for (const std::string& sName : ListCharacters(sAccount)) {
+            std::vector<uint8_t> a;
+            if (!LoadCharacterSave(sAccount, sName, a) || !(a[0x24] & 0x40) || a[0x28] > 6) {
+                continue;
+            }
+            LadderRow tRow;
+            tRow.sName = sName;
+            tRow.nExperience = Experience(a);
+            tRow.nStats = a[0x28] | ((a[0x24] & 0x08) << 1) | ((a[0x24] & 0x04) << 3) | ((a[0x24] & 0x20) << 1) |
+                (uint32_t)(a[0x25] & 0x1f) << 8 | (uint32_t)(a[0x2b] ? a[0x2b] : 1) << 16;
+            aRows.push_back(tRow);
+        }
+    }
+    closedir(pFolder);
+    std::sort(aRows.begin(), aRows.end(), [](const LadderRow& x, const LadderRow& y) {
+        if (x.nExperience != y.nExperience) {
+            return x.nExperience > y.nExperience;
+        }
+        if ((x.nStats >> 16) != (y.nStats >> 16)) {
+            return (x.nStats >> 16) > (y.nStats >> 16);
+        }
+        return Lower(x.sName) < Lower(y.sName);
+    });
+    return aRows;
+}
+
+}  // namespace
+
+std::vector<LadderRow> Ladder(uint32_t nKind, int nClass) {
+    static std::vector<LadderRow> aAll;
+    static std::string sFolder;
+    static int64_t nRead = 0;
+    if (sFolder != gsFolder || NowMs() - nRead >= 30 * 1000) {
+        aAll = ReadLadder();
+        sFolder = gsFolder;
+        nRead = NowMs();
+    }
+    std::vector<LadderRow> aRows;
+    for (const LadderRow& tRow : aAll) {
+        const uint32_t nOwn = ((tRow.nStats >> 3) & 0x04) | ((tRow.nStats >> 1) & 0x20);
+        if (nOwn == (nKind & 0x24) && (nClass < 0 || (tRow.nStats & 0xf) == (uint32_t)nClass)) {
+            aRows.push_back(tRow);
+        }
+    }
+    return aRows;
+}
+
+std::string Guesser(const std::string& sIp) {
+    uint8_t a[16];
+    if (inet_pton(AF_INET6, sIp.c_str(), a) != 1) {
+        return sIp;
+    }
+    memset(a + 8, 0, 8);
+    char szIp[INET6_ADDRSTRLEN];
+    return inet_ntop(AF_INET6, a, szIp, sizeof(szIp)) ? std::string(szIp) + "/64" : sIp;
+}
+
+/* A question makes no entry. With the table full of running limits, a key it does not hold
+   cannot be counted and so is refused. */
+bool Allowed(const std::string& sKey, int nMax, int64_t) {
+    int64_t nNow = NowMs();
+    auto it = gaEvents.find(sKey);
+    if (it == gaEvents.end()) {
+        Sweep(nNow);
+        return gaEvents.size() < kMaxLimits;
+    }
+    Expire(it->second, nNow);
+    return (int)it->second.aTimes.size() < nMax;
+}
+
+bool Allow(const std::string& sKey, int nMax, int64_t nWindowMs) {
+    if (!Allowed(sKey, nMax, nWindowMs)) {
+        return false;
+    }
+    Limit& tLimit = gaEvents[sKey];
+    tLimit.nWindowMs = nWindowMs;
+    tLimit.aTimes.push_back(NowMs());
+    return true;
+}
+
+size_t LimitKeys() { return gaEvents.size(); }
+
+}  // namespace Realm

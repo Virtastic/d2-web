@@ -1,0 +1,150 @@
+#include "Source/D2Game/Player/PlayerIntro.h"
+#include "Source/D2Client/Game/Game/SGAMEDATA.h"
+#include "Source/D2Common/D2Common.h"
+#include "Source/D2Common/Unit.h"
+#include "Source/D2Game/Player/PlayerTrade.h"
+#include "Source/Fog/Fog.h"
+#include "Source/D2Headers/d2_platform.h"
+
+#ifndef D2_ALLOC_POOL_AT
+#define D2_ALLOC_POOL_AT(pPool, size, szFile, nLine) Fog::Memory::AllocServerMemory((pPool), (size), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_NEW_POOL_AT
+#define D2_NEW_POOL_AT(pPool, T, szFile, nLine) ((T*)D2_ALLOC_POOL_AT((pPool), sizeof(T), (szFile), (nLine)))
+#endif
+
+#ifndef D2_FREE_POOL_AT
+#define D2_FREE_POOL_AT(pPool, p, szFile, nLine) Fog::Memory::FreeServerMemory((pPool), (p), (szFile), (nLine), 0)
+#endif
+
+static int gnNPCSpokenBitIndexMapCount = 0x23;
+static int gaNPCSpokenBitIndexMap[35][2] = {
+    { -0x1, 0x0 },
+    { 0x93, 0x1 },
+    { 0x94, 0x2 },
+    { 0x96, 0x3 },
+    { 0x9b, 0x4 },
+    { 0x9a, 0x5 },
+    { 0x109, 0x6 },
+    { 0xaf, 0x7 },
+    { 0xb0, 0x8 },
+    { 0xb1, 0x9 },
+    { 0xb2, 0xa },
+    { 0xca, 0xb },
+    { 0xc8, 0xc },
+    { 0xd2, 0xd },
+    { 0xc9, 0xe },
+    { 0xc6, 0xf },
+    { 0xc7, 0x10 },
+    { 0xf4, 0x11 },
+    { 0xf5, 0x12 },
+    { 0xf6, 0x13 },
+    { 0xfb, 0x14 },
+    { 0xfc, 0x15 },
+    { 0xfd, 0x16 },
+    { 0xfe, 0x17 },
+    { 0xff, 0x18 },
+    { 0x100, 0x19 },
+    { 0x101, 0x1a },
+    { 0x108, 0x1b },
+    { 0x129, 0x1c },
+    { 0x1ff, 0x1d },
+    { 0x200, 0x1e },
+    { 0x201, 0x1f },
+    { 0x202, 0x20 },
+    { 0x203, 0x21 },
+    { 0x208, 0x22 }
+};
+
+namespace D2Game::PLAYER::PlayerIntro {
+
+// Maps an NPC's MonStats id to its bit in the spoken-with-NPC buffers, 0 when it has none.
+int __fastcall GetNPCBitIndex(int32_t nMonStatsId) {
+    for (int i = 0; i < gnNPCSpokenBitIndexMapCount; i++) {
+      if (gaNPCSpokenBitIndexMap[i][0] == nMonStatsId) {
+        return gaNPCSpokenBitIndexMap[i][1];
+      }
+    }
+
+    return 0;
+}
+
+void __fastcall SetSpokenWithNPC(D2UnitStrc * pUnit, ::SGAMEDATA * pGame, int32_t nMonStatsId) {
+    D2UnitDataPlayerInteractedNPCStrc* pInteractedNPCs = D2Common::Units::GetPlayerData(pUnit)->pInteractedNPCs[pGame->nDifficulty];
+    Fog::BitBuffer::SetBitAtOffset((char*)pInteractedNPCs->pIntro->pBuffer, GetNPCBitIndex(nMonStatsId));
+}
+
+BOOL __fastcall CheckIfSpokenWithNPC(D2UnitStrc * pUnit, ::SGAMEDATA * pGame, int32_t nMonStatsId) {
+    D2UnitDataPlayerInteractedNPCStrc* pInteractedNPCs = D2Common::Units::GetPlayerData(pUnit)->pInteractedNPCs[pGame->nDifficulty];
+    return Fog::BitBuffer::CheckBitAtOffset((char*)pInteractedNPCs->pIntro->pBuffer, GetNPCBitIndex(nMonStatsId));
+}
+
+void __fastcall IntroNPCSetSpokenWithNPCIntro2(D2UnitDataPlayerInteractedNPCStrc * pInteractedNPCs, int32_t nMonStatsId) {
+    Fog::BitBuffer::SetBitAtOffset((char*)pInteractedNPCs->pIntro2->pBuffer, GetNPCBitIndex(nMonStatsId));
+}
+
+BOOL __fastcall IntroNPCCheckIfSpokenWithNPCIntro2(D2UnitDataPlayerInteractedNPCStrc * pInteractedNPCs, int32_t nMonStatsId) {
+    return Fog::BitBuffer::CheckBitAtOffset((char*)pInteractedNPCs->pIntro2->pBuffer, GetNPCBitIndex(nMonStatsId));
+}
+
+void __fastcall UnsetSpokenWithNPCIntro2(::SGAMEDATA * pGame, D2UnitStrc * pUnit, int32_t nMonStatsId) {
+    D2UnitDataPlayerInteractedNPCStrc* pInteractedNPCs = D2Common::Units::GetPlayerData(pUnit)->pInteractedNPCs[pGame->nDifficulty];
+    Fog::BitBuffer::UnsetBitAtOffset((char*)pInteractedNPCs->pIntro2->pBuffer, GetNPCBitIndex(nMonStatsId));
+}
+
+void __fastcall CopyIntroToBuffer(D2UnitDataPlayerInteractedNPCStrc * pInteractedNPC, char * pDest) {
+    uint32_t* pSrcBuf = (uint32_t*)pInteractedNPC->pIntro->pBuffer;
+    *(uint32_t*)pDest = *pSrcBuf;
+    *(uint32_t*)(pDest + 4) = pSrcBuf[1];
+}
+
+void __fastcall CopyIntro2ToBuffer(D2UnitDataPlayerInteractedNPCStrc * pInteractedNPC, uint8_t * pDest) {
+    uint32_t* pSizePosData = (uint32_t*)pInteractedNPC->pIntro2->pBuffer;
+    *(uint32_t*)pDest = *pSizePosData;
+    *(uint32_t*)(pDest + 4) = pSizePosData[1];
+}
+
+void __fastcall CopyIntroData8Bytes(D2UnitDataPlayerInteractedNPCStrc * pInteractedNpc, uint32_t * pdwSrc) {
+    uint8_t* pDstBuf = pInteractedNpc->pIntro->pBuffer;
+    *(uint32_t*)pDstBuf = *pdwSrc;
+    *(uint32_t*)(pDstBuf + 4) = pdwSrc[1];
+}
+
+void __fastcall CopyIntroDataIndirect(D2UnitDataPlayerInteractedNPCStrc * pSrc, uint32_t * pdwIntroData) {
+    uint32_t* pDst = (uint32_t*)pSrc->pIntro2->pBuffer;
+    *pDst = *pdwIntroData;
+    pDst[1] = pdwIntroData[1];
+}
+
+D2UnitDataPlayerInteractedNPCStrc * __fastcall AllocPlayerInteractedNPC(::SGAMEDATA * pGame) {
+    D2UnitDataPlayerInteractedNPCStrc* pInteractedNPC = D2_NEW_POOL_AT(pGame->pMemoryPool, D2UnitDataPlayerInteractedNPCStrc, ".\\PLAYER\\PlrIntro.cpp", 0xc4);
+    D2BitBufferStrc* pBitBuf = D2_NEW_POOL_AT(pGame->pMemoryPool, D2BitBufferStrc, ".\\PLAYER\\PlrIntro.cpp", 0xc5);
+    uint8_t* pRawBuf = (uint8_t*)D2_ALLOC_POOL_AT(pGame->pMemoryPool, 8, ".\\PLAYER\\PlrIntro.cpp", 0xc6);
+    memset(pRawBuf, 0, 8 * sizeof(pRawBuf[0]));
+    Fog::BitBuffer::InitBitBuffer(pBitBuf, pRawBuf, 8);
+    pInteractedNPC->pIntro = pBitBuf;
+    pBitBuf = D2_NEW_POOL_AT(pGame->pMemoryPool, D2BitBufferStrc, ".\\PLAYER\\PlrIntro.cpp", 0xcb);
+    pRawBuf = (uint8_t*)D2_ALLOC_POOL_AT(pGame->pMemoryPool, 8, ".\\PLAYER\\PlrIntro.cpp", 0xcc);
+    memset(pRawBuf, 0, 8 * sizeof(pRawBuf[0]));
+    Fog::BitBuffer::InitBitBuffer(pBitBuf, pRawBuf, 8);
+    pInteractedNPC->pIntro2 = pBitBuf;
+    return pInteractedNPC;
+}
+
+void __fastcall FreeInteractedNPCs(::SGAMEDATA * pGame, D2UnitDataPlayerInteractedNPCStrc * pInteractedNPCs) {
+    if (pInteractedNPCs->pIntro) {
+      D2_FREE_POOL_AT(pGame->pMemoryPool, pInteractedNPCs->pIntro->pBuffer, ".\\PLAYER\\PlrIntro.cpp", 0xdb);
+      D2_FREE_POOL_AT(pGame->pMemoryPool, pInteractedNPCs->pIntro, ".\\PLAYER\\PlrIntro.cpp", 0xdc);
+      pInteractedNPCs->pIntro = 0;
+    }
+    if (pInteractedNPCs->pIntro2) {
+      D2_FREE_POOL_AT(pGame->pMemoryPool, pInteractedNPCs->pIntro2->pBuffer, ".\\PLAYER\\PlrIntro.cpp", 0xe1);
+      D2_FREE_POOL_AT(pGame->pMemoryPool, pInteractedNPCs->pIntro2, ".\\PLAYER\\PlrIntro.cpp", 0xe2);
+      pInteractedNPCs->pIntro2 = 0;
+    }
+
+    D2_FREE_POOL_AT(pGame->pMemoryPool, pInteractedNPCs, ".\\PLAYER\\PlrIntro.cpp", 0xe5);
+}
+
+} // namespace D2Game::PLAYER::PlayerIntro

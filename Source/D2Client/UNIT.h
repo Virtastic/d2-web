@@ -1,0 +1,17 @@
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <cstdio>
+#include <cstdarg>
+#include "Source/D2Headers/d2_platform.h"
+
+// Forward declarations
+struct D2UnitStrc;
+typedef uint32_t eD2UnitFlags;
+
+namespace D2Client::UNIT {
+
+void __fastcall SetMonsterFlags(struct D2UnitStrc * pUnit, eD2UnitFlags neD2UnitFlags, BOOL bSet);
+
+} // namespace D2Client::UNIT

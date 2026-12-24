@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenD2</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="canvas" width="800" height="600" tabindex="0"></canvas>
+<div id="loading">
+  <progress id="progress" max="1" hidden></progress>
+  <div id="status" role="status"></div>
+</div>
+<div id="tools">
+  <button id="fullscreen" type="button">Full screen</button>
+  <button id="scaling" type="button">Whole pixels</button>
+  <button id="widescreen" type="button">Widescreen</button>
+  <button id="saves" type="button">Characters</button>
+  <button id="enhancements" type="button" aria-expanded="false">Enhancements</button>
+  <a class="button" href="https://github.com/Virtastic/d2-web" target="_blank" rel="noopener">Source</a>
+  <button id="menu" type="button" aria-label="Page menu" aria-expanded="false">≡</button>
+</div>
+<dialog id="saves-dialog">
+  <h2>Characters in this browser</h2>
+  <ul id="saves-list"></ul>
+  <p id="saves-note" role="status"></p>
+  <label class="button">Import a character<input id="saves-import" type="file" accept=".d2s"></label>
+  <button id="saves-close" type="button">Close</button>
+</dialog>
+<script src="../build/opend2.js"></script>
+<script type="module" src="main.mjs"></script>
+</body>
+</html>

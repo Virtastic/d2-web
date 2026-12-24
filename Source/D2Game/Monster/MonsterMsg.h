@@ -1,0 +1,26 @@
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <cstdio>
+#include <cstdarg>
+#include "Source/D2Headers/d2_platform.h"
+
+// Forward declarations
+struct D2ClientStrc;
+struct D2UnitStrc;
+struct SGAMEDATA;
+
+namespace D2Game::Monster::MonsterMsg {
+
+// Server-side: serialize a monster/NPC
+// unit's current animation state into the appropriate D2GS update packet and send it to one client
+// (pClientSide). Branches on the unit's player/anim mode (Death, Run, TownWalk, Kick, Skill1, Neutral, Walk,
+// etc.) and on whether it has a valid target near the client, choosing the packet opcode (0x67 NpcMove / 0x68
+// NpcMoveToEntity / 0x69 NpcState / 0x6A NpcStateToEntity / 0x6B NpcAction / 0x6C NpcAttack / 0x6D NpcStop,
+// plus cast-skill msg). Fills move params, HP%, direction, step number, last-hit class, and target
+// position/GUID from the unit's dynamic path.
+void __fastcall SendUpdateToClient(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2ClientStrc * pClientSide);
+// 1 internal function (defined in .cpp)
+
+} // namespace D2Game::Monster::MonsterMsg

@@ -1,0 +1,27 @@
+# Functions AddressSanitizer does not instrument in a OPEND2_CHECKED=asan or ubsan build
+# (-fsanitize-ignorelist). Each reads past an object, harmlessly.
+[address]
+# Storm's word-at-a-time string scans (the CRT's 0x7efefeff trick): an aligned dword read
+# that may run up to 3 bytes past the terminator, never across a page.
+fun:*SSTR*SStrCopy*
+fun:*SSTR*SStrLen*
+fun:*SSTR*SStrPack*
+# FastCmp DecompressRLEWithEffect: `while (aInside[x][y]) ++x` reads aInside[80][y],
+# past its local array. Instrumented, the redzone after the
+# array changes what it reads; uninstrumented, the frame is laid out as in every other build.
+fun:*FastCmp*DecompressRLEWithEffect*
+# Codec sReadBits: whole-dword reads at the bitstream's tail,
+# up to 3 bytes past a DCC buffer.
+fun:*Codec*sReadBits*
+# TileSub AddSecondaryBorder: reads the Type of the LvlSub row after the last one of
+# its type before the loop ends.
+fun:*TileSub*AddSecondaryBorder*
+# Inventory InitItemTypeTable: reads slot 255 of the table before its clamp.
+fun:*Inventory*InitItemTypeTable*
+# UNISYS sprintf: reads the next argument slot after every conversion, %% included,
+# before it tests for the end: one or more slots past what the caller passed.
+fun:*UNISYS*sprintf*
+# PrepareClientMessage: copies a fixed 0x100 bytes of the message, past the end of a shorter string.
+fun:*PlayerMsg*PrepareClientMessage*
+# Fog ParseSkillDescription: reads the operand stack's top at nTop - 1 with nTop 0: a byte before the stack record, in the caller's frame.
+fun:*Skills*ParseSkillDescription*

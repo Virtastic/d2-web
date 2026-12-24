@@ -1,0 +1,160 @@
+#include "Source/D2Win/Src/D2WinPopup.h"
+#include "Source/D2Win/D2WinPopup.h"
+#include "Source/D2Win/Src/D2WinFont.h"
+#include "Source/D2Win/Src/D2WinMain.h"
+#include "Source/D2Win/Src/D2WinPalette.h"
+#include "Source/D2gfx/D2gfx.public.h"
+#include "Source/Fog/Fog.h"
+#include "Source/D2Win/D2Win.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Client/D2ControlStrc.h"
+
+#ifndef D2_ALLOC_AT
+#define D2_ALLOC_AT(size, szFile, nLine) Fog::Memory::AllocClientMemory((size), (szFile), (nLine), 0)
+#endif
+
+#ifndef D2_NEW_AT
+#define D2_NEW_AT(T, szFile, nLine) ((T*)D2_ALLOC_AT(sizeof(T), (szFile), (nLine)))
+#endif
+
+#ifndef D2_DEFINED_FN_pfnVoidNoArgCallback
+#define D2_DEFINED_FN_pfnVoidNoArgCallback
+typedef void (__stdcall *pfnVoidNoArgCallback)();
+#endif
+#ifndef D2_DEFINED_FN_Draw
+#define D2_DEFINED_FN_Draw
+typedef BOOL (__fastcall *Draw)(D2ControlStrc * pControl);
+#endif
+#ifndef D2_DEFINED_FN_DrawEx
+#define D2_DEFINED_FN_DrawEx
+typedef BOOL (__fastcall *DrawEx)(D2ControlStrc * pControl);
+#endif
+
+::D2WinPopup * gpD2WinPopupControl = 0;
+
+namespace D2Win::Src::D2WinPopup {
+
+// Destroys the global popup control if it exists. Calls FormsFreeControl and clears the global pointer.
+BOOL __stdcall Free() {
+    BOOL pDestroyResult = 0;
+    if (gpD2WinPopupControl) {
+      pDestroyResult = D2WinMain::FormsFreeControl(&gpD2WinPopupControl->sControl);
+      gpD2WinPopupControl = 0;
+    }
+
+    return pDestroyResult;
+}
+
+// Returns TRUE if the popup control exists, is of type FORM_Popup (0xb), is active (state & 4), and is
+// visible (state & 1). Used to check if popup is ready for interaction.
+BOOL __stdcall IsActiveAndVisible() {
+    if (gpD2WinPopupControl) {
+      uint32_t dwState;
+      if (gpD2WinPopupControl->sControl.neD2FormType != FORM_Popup) {
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x62);
+        exit(-1);
+      }
+
+      dwState = gpD2WinPopupControl->sControl.dwState;
+      if (Fog::BitBuffer::gadwBitMasks[2] & dwState && Fog::BitBuffer::gadwBitMasks[0] & dwState) {
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+// Handles click event on popup. Validates popup state, checks if a message is selected (nSelectedIndex !=
+// -1), retrieves callback function pointer for selected message, executes callback if present.
+BOOL __stdcall HandleClick(D2UIMouseMsgStrc * pMsg) {
+    pfnVoidNoArgCallback pfnCallback;
+    if (gpD2WinPopupControl->sControl.neD2FormType != FORM_Popup) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x90);
+      exit(-1);
+    }
+
+    uint32_t dwState = gpD2WinPopupControl->sControl.dwState;
+    if (Fog::BitBuffer::gadwBitMasks[2] & dwState && Fog::BitBuffer::gadwBitMasks[0] & dwState && gpD2WinPopupControl->bCentered != -1) {
+      pfnCallback = gpD2WinPopupControl->wszMessages[gpD2WinPopupControl->bCentered].pfnOnClick;
+      if (pfnCallback) {
+        (*pfnCallback)();
+        return 1;
+      }
+    }
+
+    return 0;
+}
+
+BOOL __fastcall DrawEx(::D2WinPopup * pPopup) {
+    int nRelMouseX;
+    int nRelX;
+    if (pPopup->sControl.neD2FormType != FORM_Popup) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xa6);
+      exit(-1);
+    }
+
+    uint32_t dwState = pPopup->sControl.dwState;
+    if (Fog::BitBuffer::gadwBitMasks[2] & dwState && Fog::BitBuffer::gadwBitMasks[0] & dwState) {
+      pPopup->bCentered = -1;
+      nRelMouseX = D2WinMain::gptMouse.x - pPopup->sControl.dwPosX;
+      nRelX = pPopup->sControl.dwSizeY - pPopup->sControl.dwPosY + D2WinMain::gptMouse.y;
+      if (nRelMouseX >= 0 && nRelMouseX <= pPopup->sControl.dwSizeX && nRelX >= 0 && nRelX <= pPopup->sControl.dwSizeY) {
+        pPopup->bCentered = nRelX / 0x14;
+      }
+
+      return 1;
+    }
+
+    return 0;
+}
+
+BOOL __fastcall Draw(::D2WinPopup * pPopup) {
+    if (pPopup->sControl.neD2FormType != FORM_Popup) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xc6);
+      exit(-1);
+    }
+
+    if (!(pPopup->sControl.dwState & Fog::BitBuffer::gadwBitMasks[2]) || !(pPopup->sControl.dwState & Fog::BitBuffer::gadwBitMasks[0])) {
+      return 0;
+    }
+
+    const uint8_t nFillColor = D2WinPalette::GetColorFromCurrentPallete(0x3f, 0x3f, 0x3f);
+    RECT sPopupRect = { pPopup->sControl.dwPosX - 5, pPopup->sControl.dwPosY - pPopup->sControl.dwSizeY - 5, pPopup->sControl.dwPosX + pPopup->sControl.dwSizeX + 5, pPopup->sControl.dwPosY + 5 };
+    D2gfx::D2GFX::DrawRectEx(&sPopupRect, 0xff);
+    D2gfx::D2GFX::DrawSolidRectEx(sPopupRect.left, sPopupRect.bottom, sPopupRect.right, sPopupRect.top, nFillColor, DRAW_LESSTRANSPARENT);
+    D2WinFont::SetAndReturnLastFont(1);
+    for (int nMsg = 0; nMsg < pPopup->nMessageCount; ++nMsg) {
+      D2WinFont::D2WinFontDrawText(pPopup->wszMessages[nMsg].wszText, pPopup->sControl.dwPosX, pPopup->sControl.dwPosY + 20 * (nMsg - pPopup->nMessageCount + 1), nMsg == pPopup->bCentered ? 3 : 0, 0);
+    }
+
+    return 1;
+}
+
+void __stdcall D2WinPopup() {
+    if (gpD2WinPopupControl) {
+      D2WinMain::FormsFreeControl(&gpD2WinPopupControl->sControl);
+      gpD2WinPopupControl = 0;
+    }
+
+    ::D2WinPopup* pNewPopup = D2_NEW_AT(::D2WinPopup, ".\\Src\\D2WinPopup.cpp", 0x29);
+    memset(pNewPopup, 0, sizeof(*pNewPopup));
+    pNewPopup->sControl.neD2FormType = FORM_Popup;
+    pNewPopup->sControl.dwState |= Fog::BitBuffer::gadwBitMasks[0];
+    pNewPopup->sControl.dwState |= Fog::BitBuffer::gadwBitMasks[2];
+    pNewPopup->sControl.dwState |= Fog::BitBuffer::gadwBitMasks[3];
+    pNewPopup->sControl.dwPosX = D2WinMain::gptMouse.x;
+    pNewPopup->sControl.dwPosY = D2WinMain::gptMouse.y;
+    pNewPopup->sControl.fpDraw = (::Draw)(BOOL (__fastcall *)(::D2WinPopup*))D2WinPopup::Draw;
+    pNewPopup->sControl.fpDrawEx = (::DrawEx)(BOOL (__fastcall *)(::D2WinPopup*))D2WinPopup::DrawEx;
+    pNewPopup->sControl.pNext = 0;
+    pNewPopup->sControl.fpPush = 0;
+    pNewPopup->sControl.fpMouse = 0;
+    pNewPopup->sControl.fpListCheck = 0;
+    pNewPopup->sControl.fpKey = 0;
+    pNewPopup->sControl.fpOnPress = 0;
+    pNewPopup->bCentered = -1;
+    D2WinMain::FormsAddControlToGlobalList(&pNewPopup->sControl);
+    gpD2WinPopupControl = pNewPopup;
+}
+
+} // namespace D2Win::Src::D2WinPopup

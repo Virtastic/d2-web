@@ -1,0 +1,18 @@
+# After 8a-stash.txt, with the same --profile and no --d2s: stash, inventory, belt and gold as left.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+21000 expect bank == 3000
+21100 expect gold == 297000
+21200 expect n:tsc:stash == 1
+21300 expect n:isc:inv == 1
+21400 expect belt == 4
+21500 state loaded
+21600 items
+22000 object 267
+22100 waitfor ui 25
+22200 shot /shots/loaded.bmp
+22300 end

@@ -1,0 +1,77 @@
+# Buying and selling in the Act 1 camp, each checked against the game's own numbers.
+# A made character with 300000 gold: web/scripts/check-camp.sh makes it.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 300
+20100 npc akara
+20200 menu 1
+20300 expect ui 12
+# A mana potion, into the inventory: gold falls by the price shown.
+20400 price mp1 shop
+20500 mark
+20600 use mp1 shop right
+20700 expect gold == mark-price
+20800 expect n:mp1:inv == 1
+# Drink the four healing potions of the belt, then fill it with shift and the right button. (The
+# shop takes the number keys, so it is closed for the drinking.)
+20850 key Escape
+20880 expect noui 12
+20900 key 1
+21300 key 2
+21700 key 3
+22100 key 4
+22500 expect belt == 0
+22520 npc akara
+22540 menu 1
+22560 expect ui 12
+22600 price hp1 shop
+22700 mark
+22800 use hp1 shop shiftright
+22900 expect belt == 4
+23000 expect gold == mark-price*4
+23100 state bought
+23200 shot /shots/akara-bought.bmp
+# Sell the mana potion for the price shown; it then stands in the shop.
+23300 price mp1 inv
+23400 mark
+23500 put mp1 inv shop
+23600 expect gold == mark+price
+23700 expect n:mp1:inv == 0
+23800 expect n:mp1:shop >= 1
+23900 key Escape
+# Charsi: buy a dagger, then sell it back.
+24000 npc charsi
+24100 menu 1
+24200 expect ui 12
+24300 price dgr shop
+24400 mark
+24500 use dgr shop right
+24600 expect gold == mark-price
+24700 expect n:dgr:inv == 1
+24800 shot /shots/charsi-bought.bmp
+24900 price dgr inv
+25000 mark
+25100 put dgr inv shop
+25200 expect gold == mark+price
+25300 expect n:dgr:inv == 0
+25400 expect n:dgr:shop >= 1
+25500 state sold
+25600 shot /shots/charsi-sold.bmp
+25700 key Escape
+# Gheed: gamble a ring (his list always has one), for the price shown.
+26000 npc gheed
+26100 menu 2
+26200 expect ui 12
+26300 expect shop > 0
+26400 price rin shop
+26500 mark
+26600 use rin shop right
+26700 expect gold == mark-price
+26800 expect n:rin:inv == 1
+26900 shot /shots/gamble.bmp
+27000 key Escape
+27500 end

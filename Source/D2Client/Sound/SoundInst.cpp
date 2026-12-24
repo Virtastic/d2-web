@@ -1,0 +1,1133 @@
+#include "Source/D2Client/Sound/Sound.h"
+#include "Source/D2Client/Game/Env.h"
+#include "Source/D2Client/Game/Game.h"
+#include "Source/D2Client/Game/Sound.h"
+#include "Source/D2Client/Sound/SoundHdr.h"
+#include "Source/D2Client/UI/ui.h"
+#include "Source/D2Client/Unit/Player.h"
+#include "Source/D2Client/Unit/UnitSnd.h"
+#include "Source/D2Client/Utils.h"
+#include "Source/D2Common/D2Common.h"
+#include "Source/D2Sound/D2Sound.h"
+#include "Source/D2Client/D2Client.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Client/Sound/Sound.data.h"
+#include "Source/D2Client/Sound/SoundInst.data.h"
+
+static D2SoundChannelNodeStrc * gpActiveSoundChannelsHead = 0;
+static uint32_t gnSoundChannelCount = 0;
+static uint32_t gpSoundChannelsArray = 0;
+uint32_t gbSoundChaosEnabled = 0;
+
+namespace D2Client::Sound {
+
+D2SoundChannelStrc * __stdcall GetChannelArray() {
+    static D2SoundChannelStrc gaSoundChannelPool[200] = {};
+
+    D2SoundChannelStrc* pChannel = gaSoundChannelPool;
+    do {
+      if (!pChannel->pListNode) {
+        memset(pChannel, 0, sizeof(*pChannel));
+        pChannel->pListNode = (int*)0x1;
+        D2Sound::D2SoundUntil::D2SoundSmpAlloc(&gpActiveSoundChannelsHead, (intptr_t)pChannel);
+        pChannel->nChannelHandle = gpSoundChannelsArray + 1;
+        gpSoundChannelsArray++;
+        return pChannel;
+      }
+
+      pChannel++;
+    } while ((intptr_t)pChannel < (intptr_t)((char*)&gaSoundChannelPool + sizeof(gaSoundChannelPool)));
+
+    return nullptr;
+}
+
+// Drops the channel from the sound records of every unit on its list, then frees the list.
+static D2_FORCEINLINE void FreeChannelUnitList(D2SoundChannelStrc * pChannel) {
+    for (D2SoundListNodeStrc* pSfxNode = pChannel->pUnitList; pSfxNode; pSfxNode = pSfxNode->pNext) {
+      UNIT::UnitSnd::FreeSfxData((D2UnitStrc*)pSfxNode->nItemKey, pChannel->nChannelHandle);
+    }
+
+    D2Sound::D2SoundUntil::FreeLinkedList(&pChannel->pUnitList);
+}
+
+static void sReleaseChannel(D2SoundChannelStrc * pChannel) {
+    if (!pChannel) {
+      return;
+    }
+
+    D2Sound::D2SoundUntil::D2SoundSmpFree((D2SoundListNodeStrc**)&gpActiveSoundChannelsHead, (intptr_t)pChannel);
+    FreeChannelUnitList(pChannel);
+    if (pChannel->nPlayMode == 1) {
+      GAME::Sound::StopAndDetach(pChannel->pClientChannel);
+    }
+    if (pChannel->pClientChannel) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x93);
+      exit(-1);
+    }
+
+    pChannel->pListNode = 0;
+}
+
+uint32_t __fastcall GetSoundId(int32_t nChannelHandle) {
+    if (!nChannelHandle) {
+      return 0;
+    }
+
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nChannelHandle) {
+        return pChannel->nPlayMode == 1;
+      }
+    }
+
+    return 0;
+}
+
+int __fastcall GetSoundByIndex(int32_t nChannelHandle) {
+    if (nChannelHandle) {
+      for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+        D2SoundChannelStrc* pChannel = pNode->pChannel;
+        if (pChannel->nChannelHandle == nChannelHandle) {
+          D2ClientSoundChannelStrc* pSoundHandle = pChannel->pClientChannel;
+          if (pSoundHandle && GetSoundId(nChannelHandle) && GAME::Sound::GetPlaybackStatus((int**)pSoundHandle)) {
+            return 1;
+          }
+
+          break;
+        }
+      }
+    }
+
+    return 0;
+}
+
+int __fastcall StopSound(int32_t nSoundId) {
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nSoundId == nSoundId) {
+        return pChannel->nChannelHandle;
+      }
+    }
+
+    return 0;
+}
+
+D2SoundChannelStrc * __stdcall SetChannelProperties(int32_t nSoundGroup, intptr_t pListKey, D2SoundChannelStrc * nExcludeChannel) {
+    D2SoundChannelStrc* pBestChannel = nullptr;
+    D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead;
+    if (gpActiveSoundChannelsHead) {
+      for (; pNode; pNode = pNode->pNext) {
+        D2SoundChannelStrc* pChannel = pNode->pChannel;
+        if (SoundHdr::SoundsGetLineBySoundId(pChannel->nSoundId)->nGroupStartIndex == nSoundGroup && pChannel != nExcludeChannel && pChannel->nPlayMode == 1 && (!pListKey || D2Sound::D2SoundUntil::FindInLinkedList(pChannel->pUnitList, pListKey)) && (!pBestChannel || pChannel->nScheduledTime < pBestChannel->nScheduledTime)) {
+          pBestChannel = pChannel;
+        }
+      }
+    }
+
+    return pBestChannel;
+}
+
+// Returns the first active sound channel other than pExcludeChannel that is in streaming play mode (nPlayMode
+// 1), has nSoundId in 0xb76..0x1230 and, when nListKey is non-zero, holds nListKey in its list; NULL if there
+// is none.
+static D2SoundChannelStrc * __stdcall sFindActiveStreamChannel(D2SoundChannelStrc * pExcludeChannel, intptr_t nListKey) {
+    D2SoundChannelStrc* nChannelData;
+    D2SoundChannelNodeStrc* pChannelNode = gpActiveSoundChannelsHead;
+    while (true) {
+      BOOL bInList;
+      if (!pChannelNode) {
+        return nullptr;
+      }
+
+      nChannelData = pChannelNode->pChannel;
+      if (nChannelData != pExcludeChannel && nChannelData->nPlayMode == 1 && (!nListKey || (bInList = D2Sound::D2SoundUntil::FindInLinkedList(nChannelData->pUnitList, nListKey) , bInList != 0)) && nChannelData->nSoundId >= 0xb76 && nChannelData->nSoundId <= 0x1230) {
+        break;
+      }
+
+      pChannelNode = pChannelNode->pNext;
+    }
+
+    return nChannelData;
+}
+
+D2SoundChannelStrc * __thiscall CalcDistance(int32_t pThis, D2SoundChannelStrc * nExcludeChannel) {
+    D2SoundsTxt* pSoundsTxt = SoundHdr::SoundsGetLineBySoundId(pThis);
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (SoundHdr::GetSoundGroupStartIndex(pChannel->nSoundId) == pSoundsTxt->nGroupStartIndex && pChannel != nExcludeChannel && !pChannel->bStopFlag) {
+        if (pSoundsTxt->Compound < 0 || SoundHdr::GetGlobal3() - pChannel->nScheduledTime <= (uint32_t)(int)pSoundsTxt->Compound) {
+          return pChannel;
+        }
+      }
+    }
+    return nullptr;
+}
+
+static void __stdcall sCalcUnitDirection(D2UnitStrc * pUnit, int32_t nSoundId, D2SoundPositionStrc * pDirection) {
+    POINT ptPlayer;
+    POINT ptUnit;
+    int nX;
+    int nY;
+    D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+    D2Common::Units::GetScreenCoords(pPlayer, &ptPlayer);
+    D2Common::Units::GetScreenCoords(pUnit, &ptUnit);
+    if (nSoundId == 0xa27) {
+      const double dSlope = -2.0;
+      const float fPlayerX = (float)ptPlayer.x;
+      const float fPlayerY = (float)ptPlayer.y;
+      const float fProjectedX = (dSlope * fPlayerX + fPlayerY - ptUnit.x * 0.5 - ptUnit.y) / -2.5;
+      nX = (int)fProjectedX;
+      const float fProjectedY = dSlope * fPlayerX - dSlope * fProjectedX + fPlayerY;
+      nY = (int)fProjectedY;
+    } else {
+      nY = ptUnit.y;
+      nX = ptUnit.x;
+    }
+
+    pDirection->fX = (float)(nX - ptPlayer.x);
+    pDirection->fZ = 640.0f;
+    pDirection->fY = (float)(nY - ptPlayer.y) * 2.0f;
+}
+
+static inline float __thiscall sCalcUnitDistance(int32_t pThis, D2UnitStrc * pUnit) {
+    D2SoundsTxt* pSoundsTxt = SoundHdr::SoundsGetLineBySoundId(pThis);
+    if (pSoundsTxt) {
+      if (pSoundsTxt->Falloff == 4) {
+        return 0.0f;
+      }
+      if (pSoundsTxt->nGroupStartIndex == 0xca) {
+        D2SoundEnvironTxt* pSoundEnvTxt = SoundHdr::GetSoundEnvironLine(SoundHdr::GetSoundEnv());
+        if (pSoundEnvTxt && (char)pSoundEnvTxt->Indoors) {
+          return 0.5f;
+        }
+        return 0.0f;
+      }
+    }
+
+    D2UnitStrc* pPlayerUnit_lcl = UNIT::Player::GetPlayerUnitUI();
+    if (D2Common::Units::TestCollisionWithUnit(pPlayerUnit_lcl, pUnit, 2)) {
+      return 0.5f;
+    }
+    return 0.0f;
+}
+
+static void sCalculate3DPosition(D2SoundChannelStrc * pChannel, D2SoundPositionStrc * pPosition) {
+    if (pChannel && pPosition) {
+      pChannel->sPosition = *pPosition;
+      float fPanX = CalcPanning(pPosition->fX, -2000.0, 2000.0);
+      float fPanY = CalcPanning(pPosition->fY, -2000.0, 2000.0);
+      pChannel->fPanResult = _Utils::CalcHypotenusePowered(fPanX, fPanY);
+      return;
+    }
+
+    Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x1a6);
+    exit(-1);
+}
+
+void __fastcall PlayEnvironmentSound(int32_t nSoundId, int32_t nPosX, int32_t nPosY, int32_t nPosZ) {
+    if (!nSoundId) {
+      return;
+    }
+
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nSoundId) {
+        D2SoundPositionStrc sPosition;
+        sPosition.fX = (float)nPosX;
+        sPosition.fY = (float)nPosY;
+        sPosition.fZ = (float)nPosZ + 640.0;
+        sCalculate3DPosition(pChannel, &sPosition);
+        return;
+      }
+    }
+}
+
+int __fastcall SoundPlaySound(eD2Sounds nSoundId, D2UnitStrc * pUnit, int32_t nDelay, int32_t nVolume, int32_t nStreamStartPos) {
+    if (!gnSoundChannelCount) {
+      return 0;
+    }
+
+    if ((int)nSoundId <= 0) {
+      return 0;
+    }
+
+    D2SoundsTxt* pSoundsTxt = SoundHdr::SoundsGetLineBySoundId(nSoundId);
+    int nTick = SoundHdr::GetGlobal3();
+    // A server names sounds by number (quest messages), past the table too.
+    if (!pSoundsTxt || !pSoundsTxt->Volume) {
+      return 0;
+    }
+
+    D2SoundChannelStrc* pChannel = nullptr;
+    if (pSoundsTxt->Compound) {
+      pChannel = CalcDistance(nSoundId, nullptr);
+    }
+
+    if (!pChannel) {
+      pChannel = GetChannelArray();
+      if (!pChannel) {
+        return 0;
+      }
+
+      pChannel->nVolume = nVolume;
+      pChannel->nSoundId = nSoundId;
+      pChannel->nScheduledTime = nTick + nDelay;
+      pChannel->nStreamStartPos = nStreamStartPos;
+      pChannel->nPriority = 0xff;
+      pChannel->nPriorityByte = pSoundsTxt->Priority;
+      D2SoundPositionStrc sPosition;
+      if (pUnit) {
+        sCalcUnitDirection(pUnit, nSoundId, &sPosition);
+        sCalculate3DPosition(pChannel, &sPosition);
+        pChannel->fUnitDistance = sCalcUnitDistance(nSoundId, pUnit);
+      } else {
+        sPosition.fX = 0.0f;
+        sPosition.fY = 0.0f;
+        sPosition.fZ = 320.0f;
+        sCalculate3DPosition(pChannel, &sPosition);
+      }
+    }
+
+    if (pUnit == UNIT::Player::GetPlayerUnitUI()) {
+      pChannel->nPriorityByte += 0x50;
+    }
+
+    if (pUnit) {
+      D2Sound::D2SoundUntil::D2SoundSmpAlloc(&pChannel->pUnitList, (intptr_t)pUnit);
+      UNIT::UnitSnd::AllocUnitSfxData(pUnit, pChannel->nChannelHandle);
+    }
+
+    return pChannel->nChannelHandle;
+}
+
+int __fastcall SetMasterVolume(int32_t nSoundId) {
+    if (!nSoundId) {
+      return 0;
+    }
+
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nSoundId) {
+        return pChannel->nPriority;
+      }
+    }
+
+    return 0;
+}
+
+void __fastcall SetChannelPriority(int32_t nSoundId, int32_t nPriority) {
+    if (!nSoundId) {
+      return;
+    }
+
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nSoundId) {
+        pChannel->nPriority = nPriority;
+        return;
+      }
+    }
+}
+
+int __fastcall GetSoundChannel(int32_t nSoundId) {
+    if (!nSoundId) {
+      return 0;
+    }
+
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nSoundId) {
+        D2SoundListNodeStrc* pSmpData = pChannel->pUnitList;
+        if (pSmpData && pSmpData->pNext) {
+          return 1;
+        }
+
+        return 0;
+      }
+    }
+
+    return 0;
+}
+
+int __stdcall IsMusicPlaying() {
+    D2SoundChannelNodeStrc* pChannelNode = gpActiveSoundChannelsHead;
+    while (true) {
+      if (!pChannelNode) {
+        return 0;
+      }
+      if (pChannelNode->pChannel->nPlayMode != 2) {
+        if (pChannelNode->pChannel->nSoundId >= 0xb76 && pChannelNode->pChannel->nSoundId <= 0x1230) {
+          break;
+        }
+      }
+
+      pChannelNode = pChannelNode->pNext;
+    }
+
+    return 1;
+}
+
+BOOL __stdcall GetAmbientMusicState() {
+    D2SoundChannelNodeStrc* pChannelNode = gpActiveSoundChannelsHead;
+    while (true) {
+      if (!pChannelNode) {
+        return 0;
+      }
+      if (pChannelNode->pChannel->nPlayMode != 2) {
+        if (pChannelNode->pChannel->nSoundId >= 0x1231 && pChannelNode->pChannel->nSoundId <= 0x125a) {
+          break;
+        }
+      }
+
+      pChannelNode = pChannelNode->pNext;
+    }
+
+    return 1;
+}
+
+int __fastcall GetSoundIdByChannelHandle(int32_t nChannelHandle) {
+    if (!nChannelHandle) {
+      return 0;
+    }
+
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nChannelHandle) {
+        return pChannel->nSoundId;
+      }
+    }
+
+    return 0;
+}
+
+void __stdcall PauseAll() {
+    gnSoundChannelCount = 1;
+    gpSoundChannelsArray = 0;
+    TogglePauseAll();
+}
+
+void __stdcall ResumeAll() {
+    TogglePauseAll();
+    while (gpActiveSoundChannelsHead) {
+      sReleaseChannel(gpActiveSoundChannelsHead->pChannel);
+    }
+
+    gnSoundChannelCount = 1;
+}
+
+uint32_t __fastcall GetCurrentMusic(int32_t nSoundId) {
+    if (!nSoundId) {
+      return 0;
+    }
+
+    for (D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nSoundId) {
+        D2ClientSoundChannelStrc* pChan = pChannel->pClientChannel;
+        if (!pChan) {
+          Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x45a);
+          exit(-1);
+        }
+
+        return GAME::Sound::GetStreamProgress(pChan);
+      }
+    }
+
+    return 0;
+}
+
+BOOL __fastcall IsChannelAvailable(D2SoundChannelStrc * pChanA, D2SoundChannelStrc * pChanB, int32_t bComparePan, int32_t bCompareTime) {
+    if (pChanA->nPriorityByte > pChanB->nPriorityByte) {
+      return 1;
+    }
+    if (pChanA->nPriorityByte < pChanB->nPriorityByte) {
+      return 0;
+    }
+    if (bComparePan) {
+      if (pChanA->fPanResult < pChanB->fPanResult) {
+        return 1;
+      }
+      if (pChanA->fPanResult > pChanB->fPanResult) {
+        return 0;
+      }
+    }
+    if (!bCompareTime) {
+      return (uint32_t)(pChanB < pChanA);
+    }
+
+    uint32_t nStartTick1 = pChanA->nScheduledTime;
+    uint32_t nStartTick2 = pChanB->nScheduledTime;
+    if (nStartTick1 > nStartTick2) {
+      return 1;
+    }
+    if (nStartTick1 < nStartTick2) {
+      return 0;
+    }
+
+    return (uint32_t)(pChanB < pChanA);
+}
+
+} // namespace D2Client::Sound
+
+namespace D2Client::Units {
+
+BOOL __fastcall IsUnitDistanceLowerThan700(D2UnitStrc * pUnit) {
+    float afDelta[3];
+    POINT ptPlayer;
+    POINT ptUnit;
+    D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+    D2Common::Units::GetScreenCoords(pPlayer, &ptPlayer);
+    D2Common::Units::GetScreenCoords(pUnit, &ptUnit);
+    afDelta[0] = ptUnit.x - ptPlayer.x;
+    afDelta[1] = (ptUnit.y - ptPlayer.y) * 2.0f;
+    if (_Utils::CalcHypotenusePowered(afDelta[0], afDelta[1]) <= 490000.0) {
+      return 1;
+    }
+
+    return 0;
+}
+
+} // namespace D2Client::Units
+
+namespace D2Client::Sound {
+
+uint32_t __fastcall FindChannelForSound(D2UnitStrc * pUnit) {
+    D2SoundChannelStrc* pChannel = sFindActiveStreamChannel(nullptr, (intptr_t)pUnit);
+    return (uint32_t)(pChannel != 0);
+}
+
+void PlayRandomSound() {
+    if (SoundHdr::GetGlobal3() % 3 == 0) {
+      const eD2Sounds nSoundId = _Utils::RollRandomNumber(0xb76, 0x1230);
+      SoundPlaySound(nSoundId, nullptr, 0, 0, 0);
+    }
+}
+
+void __fastcall StopChannelGracefully(int32_t nSoundId, int32_t nFadeTarget, int32_t nFadeDelay, uint32_t nFadeDuration) {
+    if (!nSoundId) {
+      return;
+    }
+
+    D2SoundChannelNodeStrc* pHead = gpActiveSoundChannelsHead;
+    D2SoundChannelNodeStrc* pNode = pHead;
+    if (!pHead) {
+      return;
+    }
+
+    D2SoundChannelStrc* pChannel;
+    for (; pNode; pNode = pNode->pNext) {
+      pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nSoundId) {
+        break;
+      }
+    }
+
+    if (!pNode) {
+      return;
+    }
+
+    for (pNode = pHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pOther = pNode->pChannel;
+      if (pOther->nChannelHandle == nSoundId) {
+        D2SoundListNodeStrc* pUnitList = pOther->pUnitList;
+        if (pUnitList && pUnitList->pNext) {
+          return;
+        }
+
+        break;
+      }
+    }
+
+    D2SoundsTxt* pSoundsTxt = SoundHdr::SoundsGetLineBySoundId(pChannel->nSoundId);
+    if (nFadeTarget == 0xff) {
+      if (pSoundsTxt->Fade_In > nFadeDuration) {
+        nFadeDuration = pSoundsTxt->Fade_In;
+      }
+    } else if (!nFadeTarget) {
+      if (pSoundsTxt->Fade_Out > nFadeDuration) {
+        nFadeDuration = pSoundsTxt->Fade_Out;
+      }
+    }
+
+    if (pChannel->bFadeActive) {
+      if (nFadeTarget == pChannel->nFadeDir && SoundHdr::GetGlobal3() + nFadeDelay + nFadeDuration >= pChannel->nFadeEndTime) {
+        return;
+      }
+
+      if (!pChannel->nFadeDir && nFadeTarget) {
+        return;
+      }
+    }
+
+    if (!nFadeTarget) {
+      pChannel->bStopFlag = 1;
+    }
+
+    if (!nFadeDuration) {
+      if (nFadeDelay) {
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x25c);
+        exit(-1);
+      }
+
+      SetChannelPriority(nSoundId, nFadeTarget);
+      return;
+    }
+
+    int nStartTime = SoundHdr::GetGlobal3() + nFadeDelay;
+    pChannel->nFadeStartTime = nStartTime;
+    pChannel->nFadeInitialVolume = pChannel->nPriority;
+    pChannel->nFadeDir = nFadeTarget;
+    pChannel->nFadeEndTime = nStartTime + nFadeDuration;
+    pChannel->bFadeActive = 1;
+}
+
+// A channel fading out to silence: it is let run out rather than stopped.
+static inline BOOL IsFadingToSilence(D2SoundChannelStrc * pChannel) {
+    return pChannel->bFadeActive && !pChannel->nFadeDir;
+}
+
+static inline float SOUND_MinFloat(float fA, float fB) {
+    return fA < fB ? fA : fB;
+}
+
+static inline float SOUND_MaxFloat(float fA, float fB) {
+    return fA > fB ? fA : fB;
+}
+
+void __fastcall UpdateAllChannels(uint32_t nFrameTime) {
+    static uint32_t gnSoundVolumeUpdateFrame;
+
+    if (!gnSoundChannelCount) {
+      return;
+    }
+
+    D2SoundListNodeStrc* pFreeList = nullptr;
+    if (gbSoundChaosEnabled) {
+      PlayRandomSound();
+    }
+
+    D2SoundChannelNodeStrc* pNode;
+    BOOL bSorted;
+    do {
+      bSorted = 1;
+      for (pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+        if (pNode->pNext && IsChannelAvailable(pNode->pNext->pChannel, pNode->pChannel, 1, 1)) {
+          D2SoundChannelStrc* pSwap = pNode->pChannel;
+          pNode->pChannel = pNode->pNext->pChannel;
+          pNode->pNext->pChannel = pSwap;
+          bSorted = 0;
+        }
+      }
+    } while (!bSorted);
+
+    for (pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->bStopFlag && !IsFadingToSilence(pChannel)) {
+        if (!pChannel->nPlayMode) {
+          pChannel->nPlayMode = 2;
+        }
+        if (pChannel->nPlayMode == 1) {
+          GAME::Sound::StopAndDetach(pChannel->pClientChannel);
+          if (pChannel->pClientChannel) {
+            Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x93);
+            exit(-1);
+          }
+        }
+      }
+    }
+
+    const BOOL bMasterVolumeOn = D2Sound::Src::D2SoundFast::GetMasterVolume() > 0;
+    for (pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      D2SoundsTxt* pSoundsTxt = SoundHdr::SoundsGetLineBySoundId(pChannel->nSoundId);
+      BOOL bAudible = bMasterVolumeOn;
+      if (pChannel->nSoundId >= SoundHdr::GetGlobal0() && pChannel->nSoundId <= SoundHdr::GetGlobal1() && !D2Sound::Src::D2SoundFast::GetMusicVolume()) {
+        bAudible = 0;
+      }
+
+      if (pChannel->nPlayMode == 2) {
+        if (pChannel->pClientChannel) {
+          Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x349);
+          exit(-1);
+        }
+        if (pSoundsTxt->Loop && !pSoundsTxt->Duration && !pChannel->bStopFlag) {
+          if (pChannel->bFadeActive) {
+            pChannel->nPriority = pChannel->nFadeDir;
+            pChannel->bFadeActive = 0;
+          }
+          pChannel->nPlayMode = 0;
+        } else {
+          D2Sound::D2SoundUntil::D2SoundSmpAlloc(&pFreeList, (intptr_t)pChannel);
+        }
+        continue;
+      }
+
+      if (GAME::Game::ServerLoadingComplete && pSoundsTxt->Tracking && pChannel->pUnitList) {
+        D2SoundPositionStrc sDirection;
+        D2SoundPositionStrc sClosest;
+        sDirection.fX = 0.0f;
+        sDirection.fY = 0.0f;
+        sDirection.fZ = 0.0f;
+        D2UnitStrc* pClosestUnit = nullptr;
+        int nUnitCount = 0;
+        sClosest.fX = 0.0f;
+        sClosest.fY = 0.0f;
+        sClosest.fZ = 0.0f;
+        float fClosestDist = -1.0f;
+        float fOcclusionSum = 0.0f;
+        for (D2SoundListNodeStrc* pUnitNode = pChannel->pUnitList; pUnitNode; pUnitNode = pUnitNode->pNext) {
+          D2UnitStrc* pUnit = (D2UnitStrc*)pUnitNode->nItemKey;
+          if (!pUnit) {
+            Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x36c);
+            exit(-1);
+          }
+
+          sCalcUnitDirection(pUnit, pChannel->nSoundId, &sDirection);
+          const float fDist = _Utils::CalcHypotenusePowered(sDirection.fX, sDirection.fY);
+          if (!pClosestUnit || fDist < fClosestDist) {
+            sClosest = sDirection;
+            pClosestUnit = pUnit;
+            fClosestDist = fDist;
+          }
+
+          fOcclusionSum += sCalcUnitDistance(pChannel->nSoundId, pUnit);
+          ++nUnitCount;
+        }
+
+        sCalculate3DPosition(pChannel, &sClosest);
+        const float fTarget = fOcclusionSum / nUnitCount;
+        if (fTarget > pChannel->fUnitDistance) {
+          pChannel->fUnitDistance = SOUND_MinFloat(pChannel->fUnitDistance + 0.05000000074505806, fTarget);
+        } else {
+          pChannel->fUnitDistance = SOUND_MaxFloat(pChannel->fUnitDistance - 0.05000000074505806, fTarget);
+        }
+      }
+
+      if (pChannel->bFadeActive) {
+        if (nFrameTime > pChannel->nFadeEndTime) {
+          pChannel->bFadeActive = 0;
+          pChannel->nPriority = pChannel->nFadeDir;
+        } else if (nFrameTime < (uint32_t)pChannel->nFadeStartTime) {
+          pChannel->nPriority = pChannel->nFadeInitialVolume;
+        } else {
+          pChannel->nPriority = pChannel->nFadeInitialVolume + (pChannel->nFadeDir - pChannel->nFadeInitialVolume) * (int)(nFrameTime - pChannel->nFadeStartTime) / (int)(pChannel->nFadeEndTime - pChannel->nFadeStartTime);
+        }
+      }
+
+      const float fFalloffMax = SoundHdr::GetFalloffMax(pChannel->nSoundId);
+      const float fFalloffMaxSq = fFalloffMax * fFalloffMax;
+      if (!pChannel->nPlayMode && nFrameTime >= pChannel->nScheduledTime && pChannel->nPriority) {
+        if (bAudible && pChannel->fPanResult <= fFalloffMaxSq) {
+          if (pChannel->pClientChannel) {
+            Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x3a1);
+            exit(-1);
+          }
+
+          intptr_t nListKey = 0;
+          D2SoundChannelStrc* pRival = nullptr;
+          if (pChannel->pUnitList && !pChannel->pUnitList->pNext) {
+            nListKey = pChannel->pUnitList->nItemKey;
+          }
+
+          const BOOL bHasPosition = pChannel->sPosition.fX != 0.0f || pChannel->sPosition.fY != 0.0f || pChannel->sPosition.fZ != 0.0f;
+          if (pSoundsTxt->Defer_Inst || pSoundsTxt->Stop_Inst) {
+            pRival = SetChannelProperties(pSoundsTxt->nGroupStartIndex, nListKey, pChannel);
+          }
+          if (nListKey && pChannel->nSoundId >= 0xb76 && pChannel->nSoundId <= 0x1230) {
+            pRival = sFindActiveStreamChannel(pChannel, nListKey);
+          }
+          if (!(pSoundsTxt->Defer_Inst && !pChannel->pUnitList && bHasPosition) && pRival) {
+            if (pSoundsTxt->Stop_Inst) {
+              pRival->bStopFlag = 1;
+              D2Sound::D2SoundUntil::D2SoundSmpAlloc(&pFreeList, (intptr_t)pRival);
+            } else {
+              pChannel->bStopFlag = 1;
+              D2Sound::D2SoundUntil::D2SoundSmpAlloc(&pFreeList, (intptr_t)pChannel);
+              continue;
+            }
+          }
+
+          BOOL bRestart = 0;
+          const int nRestartParam = *(int*)pChannel->undefined_0x41;
+          if (nRestartParam) {
+            *(int*)pChannel->undefined_0x41 = 0;
+            pChannel->nStreamStartPos = nRestartParam;
+            bRestart = 1;
+          }
+
+          int nFadeTarget = 0;
+          uint32_t nFadeDuration = 0;
+          if (bRestart) {
+            nFadeDuration = 3;
+            nFadeTarget = pChannel->nPriority;
+            pChannel->nPriority = 0;
+          } else if (pSoundsTxt->Fade_In && !pChannel->bFadeActive && !(pChannel->nVolume & 2)) {
+            nFadeDuration = pSoundsTxt->Fade_In;
+            nFadeTarget = pChannel->nPriority;
+            pChannel->nPriority = 0;
+          }
+
+          pChannel->pClientChannel = GAME::Sound::PlaySoundWithPanning(pChannel);
+          if (pChannel->pClientChannel) {
+            pChannel->nPlayMode = 1;
+            if (nFadeDuration) {
+              pChannel->nFadeInitialVolume = pChannel->nPriority;
+              pChannel->nFadeDir = nFadeTarget;
+              pChannel->nFadeStartTime = nFrameTime;
+              pChannel->nFadeEndTime = nFrameTime + nFadeDuration;
+              pChannel->bFadeActive = 1;
+            }
+          }
+
+          pSoundsTxt = SoundHdr::SoundsGetLineBySoundId(pChannel->nSoundId);
+        }
+
+        if (!pChannel->pClientChannel && !pSoundsTxt->Loop && (!pSoundsTxt->Async_Only || pSoundsTxt->nLoadState != 1)) {
+          D2Sound::D2SoundUntil::D2SoundSmpAlloc(&pFreeList, (intptr_t)pChannel);
+        }
+      }
+
+      if (pChannel->nPlayMode == 1) {
+        if (!pChannel->pClientChannel) {
+          Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x3f3);
+          exit(-1);
+        }
+        if ((!pSoundsTxt->Duration || nFrameTime - pChannel->nScheduledTime <= (uint32_t)(uint16_t)pSoundsTxt->Duration) && bAudible && !(pChannel->fPanResult > fFalloffMaxSq)) {
+          GAME::Sound::UpdateChannelParams(pChannel->pClientChannel);
+          if (pSoundsTxt->nLoadState == 2) {
+            SoundHdr::UpdateLRUTimestamp(pChannel->nSoundId);
+          }
+        } else {
+          GAME::Sound::StopAndDetach(pChannel->pClientChannel);
+          if (pChannel->pClientChannel) {
+            Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x93);
+            exit(-1);
+          }
+        }
+      }
+    }
+
+    for (D2SoundListNodeStrc* pFree = pFreeList; pFree; pFree = pFree->pNext) {
+      sReleaseChannel((D2SoundChannelStrc*)pFree->nItemKey);
+    }
+
+    D2Sound::D2SoundUntil::FreeLinkedList(&pFreeList);
+
+    BOOL bMenuOpen;
+    if ((GAME::Game::GetD2GSGameType() == GAMETYPE_SINGLEPLAYER || GAME::Game::GetD2GSGameType() == GAMETYPE_SINGLEPLAYER_UNCAPPED) && (UI::ui::GetFlag(UI_ESCMENU) || UI::ui::GetFlag(UI_CONFIG))) {
+      bMenuOpen = 1;
+    } else {
+      bMenuOpen = 0;
+    }
+
+    BOOL bSoloPlaying = 0;
+    for (pNode = gpActiveSoundChannelsHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (SoundHdr::SoundsGetLineBySoundId(pChannel->nSoundId)->Solo && !IsFadingToSilence(pChannel)) {
+        bSoloPlaying = 1;
+        break;
+      }
+    }
+
+    if (nFrameTime > gnSoundVolumeUpdateFrame) {
+      if (bMenuOpen) {
+        const int nVolume = nSoundVolumeLeftChannel - 5;
+        nSoundVolumeLeftChannel = nVolume < 0 ? 0 : nVolume;
+      } else {
+        const int nVolume = nSoundVolumeLeftChannel + 5;
+        nSoundVolumeLeftChannel = nVolume > 100 ? 100 : nVolume;
+      }
+      if (bSoloPlaying) {
+        const int nVolume = nSoundVolumeRightChannel - 2;
+        nSoundVolumeRightChannel = nVolume < 70 ? 70 : nVolume;
+      } else {
+        const int nVolume = nSoundVolumeRightChannel + 2;
+        nSoundVolumeRightChannel = nVolume > 100 ? 100 : nVolume;
+      }
+    }
+
+    gnSoundVolumeUpdateFrame = nFrameTime;
+}
+
+static void sStopUnitSound(D2SoundChannelStrc * pChannel) {
+    D2SoundsTxt* pSoundsTxt = SoundHdr::SoundsGetLineBySoundId(pChannel->nSoundId);
+    pChannel->bStopFlag = 1;
+    if (!(pSoundsTxt->Fade_Out && pChannel->nPlayMode == 1)) {
+      return;
+    }
+
+    StopChannelGracefully(pChannel->nChannelHandle, 0, 0, (uint32_t)pSoundsTxt->Fade_Out);
+}
+
+void __fastcall StopUnitSoundByIndex(int32_t nChannelHandle, D2UnitStrc * pUnit, int32_t bForceStop) {
+    BOOL bForceStopNeeded;
+    D2SoundChannelStrc* nChanDataPtr;
+    if (!nChannelHandle || !pUnit) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xce);
+      exit(-1);
+    }
+
+    UNIT::UnitSnd::FreeSfxData(pUnit, nChannelHandle);
+    D2SoundChannelNodeStrc* pChannelNode = gpActiveSoundChannelsHead;
+    while (true) {
+      if (!pChannelNode) {
+        return;
+      }
+
+      nChanDataPtr = pChannelNode->pChannel;
+      if (nChanDataPtr->nChannelHandle == nChannelHandle) {
+        break;
+      }
+
+      pChannelNode = pChannelNode->pNext;
+    }
+
+    D2SoundsTxt* pSoundsTxtLine = SoundHdr::SoundsGetLineBySoundId(nChanDataPtr->nSoundId);
+    D2Sound::D2SoundUntil::D2SoundSmpFree(&nChanDataPtr->pUnitList, (intptr_t)pUnit);
+    if (!pSoundsTxtLine->Loop || nChanDataPtr->bFadeActive && !nChanDataPtr->nFadeDir) {
+      bForceStopNeeded = 1;
+    } else {
+      bForceStopNeeded = 0;
+    }
+    if (nChanDataPtr->pUnitList) {
+      return;
+    }
+    if (!bForceStop && bForceStopNeeded) {
+      return;
+    }
+
+    sStopUnitSound(nChanDataPtr);
+}
+
+void __fastcall StopById(int32_t nChannelHandle) {
+    D2SoundChannelStrc* nChanDataPtr;
+    if (!nChannelHandle) {
+      return;
+    }
+    if (!gpActiveSoundChannelsHead) {
+      return;
+    }
+
+    D2SoundChannelNodeStrc* pChannel = gpActiveSoundChannelsHead;
+    while (true) {
+      D2SoundChannelNodeStrc** pNextChanNode;
+      nChanDataPtr = pChannel->pChannel;
+      if (nChanDataPtr->nChannelHandle == nChannelHandle) {
+        break;
+      }
+
+      pNextChanNode = &pChannel->pNext;
+      pChannel = *pNextChanNode;
+      if (*pNextChanNode) {
+        continue;
+      }
+
+      return;
+    }
+
+    D2SoundsTxt* pSoundsTxtLine = SoundHdr::SoundsGetLineBySoundId(nChanDataPtr->nSoundId);
+    nChanDataPtr->bStopFlag = 1;
+    if (!(pSoundsTxtLine->Fade_Out && nChanDataPtr->nPlayMode == 1)) {
+      return;
+    }
+
+    StopChannelGracefully(nChanDataPtr->nChannelHandle, 0, 0, (uint32_t)pSoundsTxtLine->Fade_Out);
+}
+
+void __fastcall FadeOutMusic(int32_t nSoundId) {
+    D2SoundChannelNodeStrc* pChannelNode;
+    D2SoundsTxt* pSoundsTxtLine;
+    for (pChannelNode = gpActiveSoundChannelsHead; pChannelNode; pChannelNode = pChannelNode->pNext) {
+      D2SoundChannelStrc* nChanDataPtr;
+      nChanDataPtr = pChannelNode->pChannel;
+      if (nChanDataPtr->nSoundId == nSoundId) {
+        pSoundsTxtLine = SoundHdr::SoundsGetLineBySoundId(nChanDataPtr->nSoundId);
+        nChanDataPtr->bStopFlag = 1;
+        if (pSoundsTxtLine->Fade_Out && nChanDataPtr->nPlayMode == 1) {
+          StopChannelGracefully(nChanDataPtr->nChannelHandle, 0, 0, (uint32_t)pSoundsTxtLine->Fade_Out);
+        }
+      }
+    }
+}
+
+void __stdcall StopMusic() {
+    D2SoundChannelNodeStrc* pNode = gpActiveSoundChannelsHead;
+    if (!gpActiveSoundChannelsHead) {
+      return;
+    }
+
+    for (; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pChannel = pNode->pChannel;
+      if (pChannel->nSoundId >= SoundHdr::GetGlobal0() && pChannel->nSoundId <= SoundHdr::GetGlobal1()) {
+        D2SoundsTxt* pSoundsTxtLine = SoundHdr::SoundsGetLineBySoundId(pChannel->nSoundId);
+        pChannel->bStopFlag = 1;
+        uint8_t nFadeOut = pSoundsTxtLine->Fade_Out;
+        if (nFadeOut && pChannel->nPlayMode == 1) {
+          StopChannelGracefully(pChannel->nChannelHandle, 0, 0, nFadeOut);
+        }
+      }
+    }
+}
+
+void __fastcall SetLeftVolume(int32_t nKeepGroup1, int32_t nKeepGroup2) {
+    D2SoundChannelNodeStrc* pChannelNode;
+    D2SoundsTxt* pSoundsTxtLine;
+    D2SoundChannelStrc* nChanDataPtr;
+    pChannelNode = gpActiveSoundChannelsHead;
+    if (gpActiveSoundChannelsHead) {
+    do {
+      int nSoundGroup;
+      nChanDataPtr = pChannelNode->pChannel;
+      nSoundGroup = SoundHdr::GetSoundGroupStartIndex(nChanDataPtr->nSoundId);
+      if (nSoundGroup != nKeepGroup1) {
+        nSoundGroup = SoundHdr::GetSoundGroupStartIndex(nChanDataPtr->nSoundId);
+        if (nSoundGroup != nKeepGroup2) {
+          if (nChanDataPtr->nSoundId >= 0x34 && nChanDataPtr->nSoundId <= 0x47) {
+            pSoundsTxtLine = SoundHdr::SoundsGetLineBySoundId(nChanDataPtr->nSoundId);
+            nChanDataPtr->bStopFlag = 1;
+            if (pSoundsTxtLine->Fade_Out && nChanDataPtr->nPlayMode == 1) {
+              StopChannelGracefully(nChanDataPtr->nChannelHandle, 0, 0, (uint32_t)pSoundsTxtLine->Fade_Out);
+            }
+          }
+        }
+      }
+      pChannelNode = pChannelNode->pNext;
+    } while (pChannelNode);
+    }
+}
+
+void __fastcall SetRightVolume(int32_t nKeepGroup1, int32_t nKeepGroup2) {
+    D2SoundChannelNodeStrc* pChannelNode;
+    D2SoundsTxt* pSoundsTxtLine;
+    D2SoundChannelStrc* nChanDataPtr;
+    pChannelNode = gpActiveSoundChannelsHead;
+    if (gpActiveSoundChannelsHead) {
+    do {
+      int nSoundGroup;
+      nChanDataPtr = pChannelNode->pChannel;
+      nSoundGroup = SoundHdr::GetSoundGroupStartIndex(nChanDataPtr->nSoundId);
+      if (nSoundGroup != nKeepGroup1) {
+        nSoundGroup = SoundHdr::GetSoundGroupStartIndex(nChanDataPtr->nSoundId);
+        if (nSoundGroup != nKeepGroup2) {
+          if (nChanDataPtr->nSoundId >= 0x48 && nChanDataPtr->nSoundId <= 0xc9) {
+            pSoundsTxtLine = SoundHdr::SoundsGetLineBySoundId(nChanDataPtr->nSoundId);
+            nChanDataPtr->bStopFlag = 1;
+            if (pSoundsTxtLine->Fade_Out && nChanDataPtr->nPlayMode == 1) {
+              StopChannelGracefully(nChanDataPtr->nChannelHandle, 0, 0, (uint32_t)pSoundsTxtLine->Fade_Out);
+            }
+          }
+        }
+      }
+      pChannelNode = pChannelNode->pNext;
+    } while (pChannelNode);
+    }
+}
+
+void __stdcall DebugPrintChannels() {
+    D2SoundChannelNodeStrc* pChannelNode;
+    D2SoundsTxt* pSoundsTxtLine;
+    for (pChannelNode = gpActiveSoundChannelsHead; pChannelNode; pChannelNode = pChannelNode->pNext) {
+      D2SoundChannelStrc* nChanDataPtr;
+      nChanDataPtr = pChannelNode->pChannel;
+      if (nChanDataPtr->nSoundId >= 0xb76 && nChanDataPtr->nSoundId <= 0x1230) {
+        pSoundsTxtLine = SoundHdr::SoundsGetLineBySoundId(nChanDataPtr->nSoundId);
+        nChanDataPtr->bStopFlag = 1;
+        if (pSoundsTxtLine->Fade_Out && nChanDataPtr->nPlayMode == 1) {
+          StopChannelGracefully(nChanDataPtr->nChannelHandle, 0, 0, (uint32_t)pSoundsTxtLine->Fade_Out);
+        }
+      }
+    }
+}
+
+static __forceinline void SOUND_StopChannelGracefullyInline(int32_t nSoundId, int32_t nFadeTarget, int32_t nFadeDelay, uint32_t nFadeDuration) {
+    if (!nSoundId) {
+      return;
+    }
+
+    D2SoundChannelNodeStrc* pHead = gpActiveSoundChannelsHead;
+    D2SoundChannelNodeStrc* pNode = pHead;
+    if (!pHead) {
+      return;
+    }
+
+    D2SoundChannelStrc* pChannel;
+    for (; pNode; pNode = pNode->pNext) {
+      pChannel = pNode->pChannel;
+      if (pChannel->nChannelHandle == nSoundId) {
+        break;
+      }
+    }
+
+    if (!pNode) {
+      return;
+    }
+
+    for (pNode = pHead; pNode; pNode = pNode->pNext) {
+      D2SoundChannelStrc* pOther = pNode->pChannel;
+      if (pOther->nChannelHandle == nSoundId) {
+        D2SoundListNodeStrc* pUnitList = pOther->pUnitList;
+        if (pUnitList && pUnitList->pNext) {
+          return;
+        }
+
+        break;
+      }
+    }
+
+    D2SoundsTxt* pSoundsTxt = SoundHdr::SoundsGetLineBySoundId(pChannel->nSoundId);
+    if (nFadeTarget == 0xff) {
+      if (pSoundsTxt->Fade_In > nFadeDuration) {
+        nFadeDuration = pSoundsTxt->Fade_In;
+      }
+    } else if (!nFadeTarget) {
+      if (pSoundsTxt->Fade_Out > nFadeDuration) {
+        nFadeDuration = pSoundsTxt->Fade_Out;
+      }
+    }
+
+    if (pChannel->bFadeActive) {
+      if (nFadeTarget == pChannel->nFadeDir && SoundHdr::GetGlobal3() + nFadeDelay + nFadeDuration >= pChannel->nFadeEndTime) {
+        return;
+      }
+
+      if (!pChannel->nFadeDir && nFadeTarget) {
+        return;
+      }
+    }
+
+    if (!nFadeTarget) {
+      pChannel->bStopFlag = 1;
+    }
+
+    if (!nFadeDuration) {
+      if (nFadeDelay) {
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x25c);
+        exit(-1);
+      }
+
+      SetChannelPriority(nSoundId, nFadeTarget);
+      return;
+    }
+
+    int nStartTime = SoundHdr::GetGlobal3() + nFadeDelay;
+    pChannel->nFadeStartTime = nStartTime;
+    pChannel->nFadeInitialVolume = pChannel->nPriority;
+    pChannel->nFadeDir = nFadeTarget;
+    pChannel->nFadeEndTime = nStartTime + nFadeDuration;
+    pChannel->bFadeActive = 1;
+}
+
+void __stdcall ShutdownSystem() {
+    for (D2SoundChannelNodeStrc* pChanNode = gpActiveSoundChannelsHead; pChanNode; pChanNode = pChanNode->pNext) {
+      D2SoundChannelStrc* pStopChannel = pChanNode->pChannel;
+      D2SoundsTxt* pSoundsTxtLine = SoundHdr::SoundsGetLineBySoundId(pStopChannel->nSoundId);
+      pStopChannel->bStopFlag = 1;
+      uint8_t byFadeOut = pSoundsTxtLine->Fade_Out;
+      if (byFadeOut && pStopChannel->nPlayMode == 1) {
+        SOUND_StopChannelGracefullyInline(pStopChannel->nChannelHandle, 0, 0, byFadeOut);
+      }
+    }
+}
+
+} // namespace D2Client::Sound
+

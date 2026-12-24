@@ -1,0 +1,577 @@
+#include "Source/Storm/Storm.h"
+#include "Source/D2CMP/Src/CelCmp/CELLIST.h"
+#include "Source/D2CMP/D2CMP.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2CMP/Src/CelCmp.h"
+
+template void TSExplicitList<CELLIST, -572662307>::Destructor();
+
+void __thiscall Destructor2(TSExplicitList<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>* pThis) {
+    TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>** pBackLink;
+    pThis->UnlinkAll();
+    TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>* pTerminator = &pThis->m_terminator;
+    TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>* nNext = pTerminator->m_prevlink;
+    if (!nNext) {
+      return;
+    }
+
+    pBackLink = (TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>**)D2_StormNextLink(pTerminator, -1);
+    *pBackLink = nNext;
+    pTerminator->m_prevlink->m_next = pTerminator->m_next;
+    pTerminator->m_prevlink = 0;
+    pTerminator->m_next = 0;
+}
+
+template<> TSExplicitList<::CELLIST, -572662307>* TSExplicitList<CELLIST, -572662307>::ScalarDeletingDestructor(uint32_t dwFlags) {
+    this->UnlinkAll();
+    TSLink<::CELLIST>* pLink = &this->m_terminator;
+    TSLink<::CELLIST>* pPrev = pLink->m_prevlink;
+    if (pPrev) {
+      *(TSLink<::CELLIST>**)D2_StormNextLink(pLink, -1) = pPrev;
+      pLink->m_prevlink->m_next = pLink->m_next;
+      pLink->m_prevlink = 0;
+      pLink->m_next = 0;
+    }
+
+    if (dwFlags & 1 && this) {
+      Storm::Source::SMem::SMemFree(this, "delete", -1, 0);
+    }
+
+    return this;
+}
+
+void __thiscall Destructor3(TSExplicitList<::CELLIST, -572662307>* pThis) {
+    TSLink<::CELLIST>** pBackLink;
+    pThis->UnlinkAll();
+    TSLink<::CELLIST>* pTerminator = &pThis->m_terminator;
+    TSLink<::CELLIST>* nNext = pTerminator->m_prevlink;
+    if (!nNext) {
+      return;
+    }
+
+    pBackLink = (TSLink<::CELLIST>**)D2_StormNextLink(pTerminator, -1);
+    *pBackLink = nNext;
+    pTerminator->m_prevlink->m_next = pTerminator->m_next;
+    pTerminator->m_prevlink = 0;
+    pTerminator->m_next = 0;
+}
+
+template<> ::CELLIST * TSExplicitList<CELLIST, -572662307>::DeleteNode(::CELLIST * pNode) {
+    TSLink<::CELLIST>* pLinkField;
+    if (pNode) {
+      pLinkField = (TSLink<::CELLIST>*)((intptr_t)&pNode->m_hashval + this->m_linkoffset);
+    } else {
+      pLinkField = &this->m_terminator;
+    }
+
+    intptr_t uReturnLink = pLinkField->m_next;
+    ::CELLIST* pNextNode = (::CELLIST*)(uReturnLink <= 0 ? 0 : uReturnLink); // the game computes the returned node before UnlinkAll
+    pNode->Destructor();
+    Storm::Source::SMem::SMemFree(pNode, D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, 0);
+    return pNextNode;
+}
+
+void __thiscall Destructor2(::CELLIST * pThis) {
+    pThis->Destructor();
+}
+
+template<> __attribute__((noinline)) inline void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::Destructor() {
+    TSExplicitList<::CELLIST, -572662307>* pBucketSlot;
+    TSLink<::CELLIST>* nNext;
+    uint32_t nBucketIdx = 0;
+    if (this->m_count > 0) {
+      TSLink<::CELLIST>* pTerminator;
+      do {
+        pBucketSlot = &this->m_data[nBucketIdx];
+        pBucketSlot->UnlinkAll();
+        pTerminator = &pBucketSlot->m_terminator;
+        nNext = pTerminator->m_prevlink;
+        if (nNext) {
+          *(TSLink<::CELLIST>**)D2_StormNextLink(pTerminator, -1) = nNext;
+          pTerminator->m_prevlink->m_next = pTerminator->m_next;
+          pTerminator->m_prevlink = 0;
+          pTerminator->m_next = 0;
+        }
+
+        nBucketIdx++;
+      } while (nBucketIdx < this->m_count);
+    }
+    if (!this->m_data) {
+      return;
+    }
+
+    Storm::Source::SMem::SMemFree(this->m_data, D2CMP::gszTypeNameExplicitListCELLIST, -2, 0);
+}
+
+#define CELLIST_LOOKUP_BARRIER() ({ __asm__ __volatile__("" ::: "memory"); })
+
+template<> __attribute__((noinline)) inline ::CELLIST * TSHashTable<CELLIST, HASHKEY_NONE>::Ptr(uint32_t dwHashVal, HASHKEY_NONE * pKey) {
+    TSLink<::CELLIST>* pLink = &this->tSlotListArray.m_data[dwHashVal & this->nSlotMask].m_terminator;
+    ::CELLIST* pEntry = (::CELLIST*)(pLink->m_next > 0 ? pLink->m_next : 0);
+    while (CELLIST_LOOKUP_BARRIER(), (intptr_t)pEntry > 0) {
+      if (pEntry->m_hashval == dwHashVal) {
+        return pEntry;
+      }
+
+      TSExplicitList<::CELLIST, -572662307>* pSlot = &this->tSlotListArray.m_data[dwHashVal & this->nSlotMask];
+      pLink = pEntry ? (TSLink<::CELLIST>*)((intptr_t)pEntry + pSlot->m_linkoffset) : &pSlot->m_terminator;
+      pEntry = (::CELLIST*)pLink->m_next;
+    }
+
+    return nullptr;
+}
+
+// The TSGrowableArray constructor: an empty array.
+TSGrowableArray<TSExplicitList<::CELLIST, -572662307>> * __fastcall InitArray(TSGrowableArray<TSExplicitList<::CELLIST, -572662307>> * pArray) {
+    memset(pArray, 0, sizeof(*pArray));
+    return pArray;
+}
+
+static inline uint32_t D2_RoundUp(uint32_t n, uint32_t g) {
+    if (n % g) {
+        n = g - n % g + n;
+    }
+    return n;
+}
+
+template<> void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::Reserve(uint32_t nCount, int32_t bRound) {
+    nCount = nCount + this->m_count;
+    if (nCount <= this->m_alloc) {
+      return;
+    }
+    if (bRound) {
+      uint32_t nAlignStep;
+      nAlignStep = this->m_chunk;
+      if (!nAlignStep) {
+        nAlignStep = this->CalcChunkSize(nCount);
+      }
+
+      nCount = D2_RoundUp(nCount, nAlignStep);
+    }
+
+    this->ReallocData(nCount);
+}
+
+void __thiscall DestructorUnwindThunk(TSGrowableArray<TSExplicitList<CELLIST, -572662307>> * pThis) {
+    pThis->Destructor();
+}
+
+template<> ::CELLIST * TSExportTableSimple<CELLIST, HCELLIST__*, 0>::Ptr(uint32_t nHandle) {
+    ::CELLIST* pCell = this->TSHashTable<::CELLIST, HASHKEY_NONE>::Ptr(nHandle, &this->tKey);
+    return pCell;
+}
+
+template<> void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::DestructorUnwindThunk4() {
+    ((TSGrowableArray<::CELLIST>*)this)->Destructor();
+}
+
+template<> __attribute__((noinline)) inline uint32_t TSExportTableSimple<CELLIST, HCELLIST__*, 0>::GenerateUniqueHandle() {
+    while (true) {
+      uint32_t& nSequence = this->nSequence;
+      const uint32_t nHandle = ++nSequence;
+      if (!nHandle) {
+        this->bWrapped = 1;
+        continue;
+      }
+      if (!this->bWrapped) {
+        return nHandle;
+      }
+      if (!this->TSHashTable<::CELLIST, HASHKEY_NONE>::Ptr(nHandle, &this->tKey)) {
+        return this->nSequence;
+      }
+    }
+}
+
+// The TSHashObjectChunk<CELLIST> destructor: unlinks the chunk, then destroys its array;
+// ScalarDeletingDestructor without the free.
+void __fastcall UnlinkAndDestroy(TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * pChunk) {
+    TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>* pLink = &pChunk->m_link;
+    TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>* pPrev = pLink->m_prevlink;
+    if (pPrev) {
+      *(TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>**)D2_StormNextLink(pLink, -1) = pPrev;
+      pLink->m_prevlink->m_next = pLink->m_next;
+      pLink->m_prevlink = 0;
+      pLink->m_next = 0;
+    }
+
+    ((TSGrowableArray<::CELLIST>*)pChunk)->Destructor();
+}
+
+template<> ::CELLIST * TSExportTableSync<CELLIST, HCELLIST__*, HLOCKEDCELLIST__*, CCritSect, 0>::Lock(uint32_t nHandle, int32_t * pLockedHandle, int32_t bForWriting) {
+    EnterCriticalSection(&this->tSync.m_critsect);
+    *pLockedHandle = bForWriting != 0 ? 0x1U : 0xffffffff;
+    ::CELLIST* pFoundEntry = this->TSHashTable<::CELLIST, HASHKEY_NONE>::Ptr(nHandle, &this->tKey);
+    if (!pFoundEntry) {
+      if (*pLockedHandle) {
+        LeaveCriticalSection(&this->tSync.m_critsect);
+      }
+
+      *pLockedHandle = 0;
+    }
+
+    return pFoundEntry;
+}
+
+template<> TSHashTable<CELLIST, HASHKEY_NONE>::~TSHashTable() {
+    this->InternalClear(1);
+}
+
+// Points an empty list's terminator at itself.
+intptr_t __fastcall InitTerminator5(StormLinkedListStrc * pList) {
+    StormLinkStrc* pHead = &pList->head;
+    pHead->pPrevLink = pHead;
+    pList->head.pNext = ~(uintptr_t)pHead;
+    return ~(uintptr_t)pHead;
+}
+
+template<> ::CELLIST * TSExplicitList<CELLIST, -572662307>::NewNode(uint32_t nLocation, uint32_t nExtraBytes, uint32_t dwFlags) {
+    ::CELLIST* pAlloc = (::CELLIST*)Storm::Source::SMem::SMemAlloc(nExtraBytes + sizeof(::CELLIST), D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, dwFlags | 8);
+    ::CELLIST* pNewEntry;
+    if (pAlloc) {
+      pAlloc->m_linktoslot.m_prevlink = 0;
+      pAlloc->m_linktoslot.m_next = 0;
+      pAlloc->m_linktofull.m_prevlink = 0;
+      pAlloc->m_linktofull.m_next = 0;
+      TSList<TCELENTRY, TSGetLink<TCELENTRY>>* pFrames = &pAlloc->m_frames;
+      TSLink<::TCELENTRY>* pTerminator = &pFrames->m_terminator;
+      pTerminator->m_prevlink = 0;
+      pTerminator->m_next = 0;
+      pTerminator->m_prevlink = pTerminator;
+      pFrames->m_linkoffset = 0;
+      pFrames->m_terminator.m_next = ~(uintptr_t)pTerminator;
+      pNewEntry = pAlloc;
+    } else {
+      pNewEntry = 0;
+    }
+    if (nLocation) {
+      this->LinkNode(pNewEntry, nLocation, nullptr);
+    }
+
+    return pNewEntry;
+}
+
+template<> ::CELLIST * TSHashTable<CELLIST, HASHKEY_NONE>::InternalNew(TSExplicitList<::CELLIST, -572662307>* pList, uint32_t nExtraBytes, uint32_t dwFlags) {
+    ::CELLIST* pAlloc = (::CELLIST*)Storm::Source::SMem::SMemAlloc(nExtraBytes + sizeof(::CELLIST), D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, dwFlags | 8);
+    ::CELLIST* pNewEntry;
+    if (pAlloc) {
+      pAlloc->Constructor();
+      pNewEntry = pAlloc;
+    } else {
+      pNewEntry = 0;
+    }
+
+    TSLink<::CELLIST>* pLink = pNewEntry ? (TSLink<::CELLIST>*)((intptr_t)pNewEntry + pList->m_linkoffset) : &pList->m_terminator;
+    pLink->Unlink();
+    TSLink<::CELLIST>* pTerminator = &pList->m_terminator;
+    pLink->m_prevlink = pTerminator;
+    pLink->m_next = pTerminator->m_next;
+    *(TSLink<::CELLIST>**)D2_StormNextLink(pTerminator, pList->m_linkoffset) = pLink;
+    pTerminator->m_next = (intptr_t)pNewEntry;
+    return pNewEntry;
+}
+
+template<> void TSHashTable<CELLIST, HASHKEY_NONE>::InternalDelete(::CELLIST * pNode) {
+    pNode->Destructor();
+    Storm::Source::SMem::SMemFree(pNode, D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, 0);
+}
+
+template<> TSGrowableArray<TSExplicitList<CELLIST, -572662307>> * TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::ScalarDeletingDestructor(uint32_t dwFlags) {
+    this->Destructor();
+    if (dwFlags & 1 && this) {
+      Storm::Source::SMem::SMemFree(this, "delete", -1, 0);
+    }
+
+    return this;
+}
+
+template<> void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::Clear() {
+    this->Destructor();
+    this->m_alloc = 0;
+    this->m_count = 0;
+    this->m_data = 0;
+}
+
+template<> void TSHashTable<CELLIST, HASHKEY_NONE>::Destroy() {
+    this->InternalClear(1);
+    this->nFullnessIndicator = 0;
+    this->nSlotMask = 0;
+    TSGrowableArray<TSExplicitList<CELLIST, -572662307>>* pArray = &this->tSlotListArray;
+    pArray->Destructor();
+    pArray->m_alloc = 0;
+    pArray->m_count = 0;
+    pArray->m_data = 0;
+}
+
+template<> TSHashObjectChunk<::CELLIST, HASHKEY_NONE>* TSHashObjectChunk<CELLIST, HASHKEY_NONE>::ScalarDeletingDestructor(uint32_t dwFlags) {
+    TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>* pLink = &this->m_link;
+    TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>* pPrev = pLink->m_prevlink;
+    if (pPrev) {
+      *(TSLink<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>>**)D2_StormNextLink(pLink, -1) = pPrev;
+      pLink->m_prevlink->m_next = pLink->m_next;
+      pLink->m_prevlink = 0;
+      pLink->m_next = 0;
+    }
+
+    ((TSGrowableArray<::CELLIST>*)this)->Destructor();
+    if (dwFlags & 1 && this) {
+      Storm::Source::SMem::SMemFree(this, "delete", -1, 0);
+    }
+
+    return this;
+}
+
+void __thiscall SetCount2(TSGrowableArray<TSExplicitList<CELLIST, -572662307>> * pThis, uint32_t nCount) {
+    pThis->SetCount(nCount);
+}
+
+template void __fastcall TSGrowableArray<CELLIST>::ConstructElement(::CELLIST * pElement);
+
+template void __fastcall TSGrowableArray<CELLIST>::CopyConstructElement(::CELLIST * pElement, ::CELLIST * pSource);
+
+// Free a pool node: flush its active CelList, unlink from free list, unlink both entries, then SMemFree
+template<> void TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::InternalDelete(::CELLIST * pNode) {
+    pNode->Destructor();
+    Storm::Source::SMem::SMemFree(pNode, D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, 0);
+}
+
+// Resize the pool block array to nNewCapacity slots; realloc or alloc+copy; re-init moved nodes
+template<> __attribute__((noinline)) inline void TSGrowableArray<CELLIST>::ReallocData(uint32_t nAlloc) {
+    ::CELLIST* pOldData = this->m_data;
+    for (uint32_t i = nAlloc; i < this->m_count; i++) {
+      pOldData[i].Destructor();
+    }
+
+    this->m_alloc = nAlloc;
+    this->m_data = (::CELLIST*)Storm::Source::SMem::SMemReAlloc((uint32_t*)pOldData, nAlloc * sizeof(::CELLIST), D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, 0x10);
+    if (!this->m_data) {
+      this->m_data = (::CELLIST*)Storm::Source::SMem::SMemAlloc(nAlloc * sizeof(::CELLIST), D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, 0);
+      if (pOldData) {
+        uint32_t nCount = nAlloc >= this->m_count ? this->m_count : nAlloc;
+        for (uint32_t i = 0; i < nCount; i++) {
+          this->CopyConstructElement(&this->m_data[i], &pOldData[i]);
+          pOldData[i].Destructor();
+        }
+
+        Storm::Source::SMem::SMemFree(pOldData, D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, 0);
+      }
+    }
+}
+
+template<> void TSGrowableArray<CELLIST>::Reserve(uint32_t nCount, int32_t bRound) {
+    nCount = nCount + this->m_count;
+    if (nCount <= this->m_alloc) {
+      return;
+    }
+    if (bRound) {
+      uint32_t nAlignStep;
+      nAlignStep = this->m_chunk;
+      if (!nAlignStep) {
+        nAlignStep = this->CalcChunkSize(nCount);
+      }
+
+      nCount = D2_RoundUp(nCount, nAlignStep);
+    }
+
+    this->ReallocData(nCount);
+}
+
+// The TSGrowableArray constructor: an empty array.
+TSGrowableArray<::CELLIST> * __fastcall InitArray2(TSGrowableArray<::CELLIST> * pArray) {
+    memset(pArray, 0, sizeof(*pArray));
+    return pArray;
+}
+
+template<> __attribute__((noinline)) inline ::CELLIST * TSGrowableArray<CELLIST>::New() {
+    uint32_t nNeeded = this->m_count + 1;
+    if (nNeeded > this->m_alloc) {
+      uint32_t nGranularity = this->m_chunk;
+      if (!nGranularity) {
+        nGranularity = this->CalcChunkSize(nNeeded);
+      }
+
+      nNeeded = D2_RoundUp(nNeeded, nGranularity);
+      this->ReallocData(nNeeded);
+    }
+
+    ::CELLIST* pNewEntry = this->m_data + this->m_count;
+    if (pNewEntry) {
+      pNewEntry->m_linktoslot.m_prevlink = 0;
+      pNewEntry->m_linktoslot.m_next = 0;
+      pNewEntry->m_linktofull.m_prevlink = 0;
+      pNewEntry->m_linktofull.m_next = 0;
+      TSList<TCELENTRY, TSGetLink<TCELENTRY>>* pFrames = &pNewEntry->m_frames;
+      TSLink<::TCELENTRY>* pTerminator = &pFrames->m_terminator;
+      pTerminator->m_prevlink = 0;
+      pTerminator->m_next = 0;
+      pTerminator->m_prevlink = pTerminator;
+      pFrames->m_linkoffset = 0;
+      pFrames->m_terminator.m_next = ~(uintptr_t)pTerminator;
+    }
+
+    return &this->m_data[this->m_count++];
+}
+
+template<> void TSGrowableArray<CELLIST>::ReserveNoRound(uint32_t nCount) {
+    uint32_t nRequiredCapacity = this->m_count + nCount;
+    if (nRequiredCapacity <= this->m_alloc) {
+      return;
+    }
+
+    this->ReallocData(nRequiredCapacity);
+}
+
+template<> void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::DestructorUnwindThunk5() {
+    ((TSGrowableArray<::CELLIST>*)this)->New();
+}
+
+// The TSHashObjectChunk<CELLIST> constructor: an empty array and an unlinked chunk link.
+TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * __fastcall Unknown10(TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * pChunk) {
+    memset(pChunk, 0, sizeof(*pChunk));
+    return pChunk;
+}
+
+template<> TSHashObjectChunk<::CELLIST, HASHKEY_NONE>* TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::NewNode(uint32_t nLocation, uint32_t nExtraBytes, uint32_t dwFlags) {
+    TSHashObjectChunk<::CELLIST, HASHKEY_NONE>* pNewChunkNew = (TSHashObjectChunk<::CELLIST, HASHKEY_NONE>*)Storm::Source::SMem::SMemAlloc(nExtraBytes + sizeof(TSHashObjectChunk<::CELLIST, HASHKEY_NONE>), D2CMP::Draw::gszTypeNameHashObjectChunkCELLIST, -2, dwFlags | 8);
+    TSHashObjectChunk<::CELLIST, HASHKEY_NONE>* pNewChunk;
+    if (pNewChunkNew) {
+      pNewChunkNew->nArrayAlloc = 0;
+      pNewChunkNew->nArrayCount = 0;
+      pNewChunkNew->pArray = 0;
+      pNewChunkNew->nArrayChunk = 0;
+      pNewChunkNew->m_link.m_prevlink = 0;
+      pNewChunkNew->m_link.m_next = 0;
+      pNewChunk = pNewChunkNew;
+    } else {
+      pNewChunk = 0;
+    }
+    if (nLocation) {
+      this->LinkNode(pNewChunk, nLocation, nullptr);
+    }
+
+    return pNewChunk;
+}
+
+template<> ::CELLIST * TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::InternalNew(TSExplicitList<::CELLIST, -572662307>* pList, uint32_t nExtraBytes, uint32_t dwFlags) {
+    ::CELLIST* pAlloc = (::CELLIST*)Storm::Source::SMem::SMemAlloc(nExtraBytes + sizeof(::CELLIST), D2CMP::SRC::CelCmp::CELLIST::gszTypeNameCELLIST, -2, dwFlags | 8);
+    ::CELLIST* pNewEntry;
+    if (pAlloc) {
+      pAlloc->Constructor();
+      pNewEntry = pAlloc;
+    } else {
+      pNewEntry = 0;
+    }
+
+    TSLink<::CELLIST>* pLink = pNewEntry ? (TSLink<::CELLIST>*)((intptr_t)pNewEntry + pList->m_linkoffset) : &pList->m_terminator;
+    pLink->Unlink();
+    TSLink<::CELLIST>* pTerminator = &pList->m_terminator;
+    pLink->m_prevlink = pTerminator;
+    pLink->m_next = pTerminator->m_next;
+    *(TSLink<::CELLIST>**)D2_StormNextLink(pTerminator, pList->m_linkoffset) = pLink;
+    pTerminator->m_next = (intptr_t)pNewEntry;
+    return pNewEntry;
+}
+
+// Check load factor; if chain too long trigger a rehash of the CelList hash table The link's next element, or
+// 0 at the end.
+static D2_FORCEINLINE intptr_t CelCmpSlotLinkNext(TSLink<::CELLIST>* pLink) {
+    const intptr_t nNext = pLink->m_next <= 0 ? 0 : pLink->m_next;
+    return nNext;
+}
+
+template<> __attribute__((noinline)) inline int32_t TSHashTable<CELLIST, HASHKEY_NONE>::MonitorFullness(uint32_t nSlot) {
+    TSLink<::CELLIST>* pLink;
+    if (this->nSlotMask >= 0x3ff) {
+      return 0;
+    }
+    if (this->nFullnessIndicator > 3) {
+      this->nFullnessIndicator -= 3;
+    } else {
+      this->nFullnessIndicator = 0;
+    }
+
+    TSExplicitList<::CELLIST, -572662307>* const& pSlotLists = this->tSlotListArray.m_data;
+    for (intptr_t nChainLen = CelCmpSlotLinkNext(&pSlotLists[nSlot].m_terminator); nChainLen > 0; ) {
+      this->nFullnessIndicator++;
+      if (this->nFullnessIndicator > 0xd) {
+        this->nFullnessIndicator = 0;
+        this->GrowListArray();
+        return 1;
+      }
+
+      TSExplicitList<::CELLIST, -572662307>* pBucketEntry = &pSlotLists[nSlot];
+      pLink = nChainLen ? (TSLink<::CELLIST>*)(pBucketEntry->m_linkoffset + nChainLen) : &pBucketEntry->m_terminator;
+      nChainLen = pLink->m_next;
+    }
+
+    return 0;
+}
+
+// Clear all bucket chains and free all CelList chunk pools
+template<> void TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::Destroy() {
+    this->InternalClear(0);
+    this->tChunkList.Clear();
+    this->tReuseList.Clear();
+}
+
+template TSExportTableSimple<CELLIST, HCELLIST__*, 0>::TSExportTableSimple();
+
+// Allocates a CelList hash entry, links it into the bucket for nHashKey and returns it. CelCmpAllocCelListKey
+// then fills in its fields.
+template<> __attribute__((noinline)) inline ::CELLIST * TSHashTable<CELLIST, HASHKEY_NONE>::New(uint32_t dwHashVal, HASHKEY_NONE * pKey, uint32_t nExtraBytes, uint32_t dwFlags) {
+    TSLink<::CELLIST>* ppBucketSlot;
+    uint32_t nBucketIndex = dwHashVal & this->nSlotMask;
+    int32_t bRehashed = this->MonitorFullness(nBucketIndex);
+    if (bRehashed) {
+      nBucketIndex = dwHashVal & this->nSlotMask;
+    }
+
+    TSExplicitList<::CELLIST, -572662307>* pSlotList = this->tSlotListArray.m_data + nBucketIndex;
+    ::CELLIST* pNewEntry = this->InternalNew(pSlotList, nExtraBytes, dwFlags);
+    if (pNewEntry) {
+      ppBucketSlot = (TSLink<::CELLIST>*)((intptr_t)&pNewEntry->m_hashval + this->tFullList.m_linkoffset);
+    } else {
+      ppBucketSlot = &this->tFullList.m_terminator;
+    }
+
+    TSLink<::CELLIST>* pLinkPrev = ppBucketSlot->m_prevlink;
+    if (pLinkPrev) {
+      TSLink<::CELLIST>** pBackLink;
+      pBackLink = (TSLink<::CELLIST>**)D2_StormNextLink(ppBucketSlot, -1);
+      *pBackLink = pLinkPrev;
+      ppBucketSlot->m_prevlink->m_next = ppBucketSlot->m_next;
+      ppBucketSlot->m_prevlink = 0;
+      ppBucketSlot->m_next = 0;
+    }
+
+    pLinkPrev = this->tFullList.m_terminator.m_prevlink;
+    ppBucketSlot->m_prevlink = pLinkPrev;
+    ppBucketSlot->m_next = pLinkPrev->m_next;
+    pLinkPrev->m_next = (intptr_t)pNewEntry;
+    this->tFullList.m_terminator.m_prevlink = ppBucketSlot;
+    pNewEntry->m_hashval = dwHashVal;
+    return pNewEntry;
+}
+
+template<> void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::DestructorUnwindThunk6() {
+    ((TSHashTableReuse<::CELLIST, HASHKEY_NONE, 0>*)this)->TSHashTableReuse<::CELLIST, HASHKEY_NONE, 0>::~TSHashTableReuse();
+}
+
+template TSExportTableSync<CELLIST, HCELLIST__*, HLOCKEDCELLIST__*, CCritSect, 0>::TSExportTableSync();
+
+// Allocate the next available hash key from the CEL hash table and insert the new CEL list entry
+template<> ::CELLIST * TSExportTableSimple<CELLIST, HCELLIST__*, 0>::New(uint32_t * pHandle) {
+    uint32_t nAllocatedKey = this->GenerateUniqueHandle();
+    *pHandle = nAllocatedKey;
+    ::CELLIST* pCell = this->TSHashTable<::CELLIST, HASHKEY_NONE>::New(nAllocatedKey, &this->tKey, 0, 0);
+    return pCell;
+}
+
+template<> ::CELLIST * TSExportTableSync<CELLIST, HCELLIST__*, HLOCKEDCELLIST__*, CCritSect, 0>::NewLock(uint32_t * pHandle, int32_t * pLockedHandle) {
+    EnterCriticalSection(&this->tSync.m_critsect);
+    *pLockedHandle = 1;
+    uint32_t nHandle = this->GenerateUniqueHandle();
+    *pHandle = nHandle;
+    ::CELLIST* pCell = this->TSHashTable<::CELLIST, HASHKEY_NONE>::New(nHandle, &this->tKey, 0, 0);
+    return pCell;
+}
+

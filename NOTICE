@@ -1,15 +1,23 @@
-d2-web is licensed under the GNU Affero General Public License v3.0 or later (see LICENSE).
-The third-party components below keep their own licences, all compatible with AGPL-3.0.
+OpenD2 is licensed under the GNU Affero General Public License v3.0 or later: see LICENSE.
 
-d2-web -- third-party notices
+The C++ game source under Source/ and the parts of OpenD2/ and cmake/ that came with it started from a tree under the
+MIT License. Its copyright and permission notice, unchanged, is in LICENSE.MIT and goes with every copy.
 
-src/core/game/   D2MOO, MIT License, (c) The Phrozen Keep community. Source: https://github.com/ThePhrozenKeep/D2MOO. See src/core/LICENSE.d2moo.
-third_party/StormLib   StormLib, MIT License, (c) Ladislav Zezula. Cloned separately; not vendored.
-play/assets/vendor/unbikit.js   unbikit, MIT OR Apache-2.0. See play/assets/vendor/unbikit.LICENSE.md.
+These parts keep their own licences:
 
-Prior art consulted (algorithms re-derived, not copied): libd2, d2mapapi, PlugY, d2bs, D2Ex2,
-the Phrozen Keep file guides and address tables.
+  Source/Storm/3rdparty/zlib      zlib 1.2.8, zlib licence (README.md there)
+  Source/Bnclient/SHA1.cpp        SHA-1 in C by Steve Reid, public domain
+  3rdparty/stb                    stb_image_write by Sean Barrett, MIT or public domain
+  3rdparty/zstd                   Zstandard 1.5.7, BSD licence; the comparison tools only
+  3rdparty/doctest                doctest, MIT licence; the tests only
+  web/door/vendor/libarchive      libarchive.js, MIT licence, with libarchive's BSD licence
+  web/freeres                     panel art of SGD2FreeRes by Mir Drualga, AGPL v3 with additional permissions
 
-Diablo, Diablo II, Lord of Destruction and Blizzard Entertainment are trademarks of Blizzard
-Entertainment, Inc. This project is not affiliated with or endorsed by Blizzard Entertainment and
-contains no Blizzard game data.
+Fetched when it is built, not kept here:
+
+  SDL 3                           zlib licence
+  FFmpeg 6.1.2 (optional)         LGPL v2.1 or later, for the videos (cmake/ffmpeg-build.README.md)
+
+None of this gives anybody rights in Diablo II. No game data is included: you need your own, legally owned copy.
+Diablo, Diablo II, Lord of Destruction and Blizzard Entertainment are trademarks of Blizzard Entertainment, Inc. This
+project is not affiliated with or endorsed by Blizzard Entertainment.

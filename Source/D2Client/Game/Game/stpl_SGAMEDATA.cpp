@@ -1,0 +1,349 @@
+#include "Source/Storm/Storm.h"
+#include "Source/Storm/H/stpl.h"
+#include "Source/D2Client/Game/Game/SGAMEDATA.h"
+#include "Source/D2Client/D2Client.globals.h"
+#include "Source/D2Client/Game/Game.h"
+#include "Source/D2Headers/d2_platform.h"
+
+// Destructor: unlinks every node, then unlinks the terminator.
+template void TSExplicitList<SGAMEDATA, -572662307>::Destructor();
+
+void __thiscall Destructor2(TSExplicitList<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>* pThis) {
+    TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>** pPrevLink;
+    pThis->UnlinkAll();
+    TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* pLink = &pThis->m_terminator;
+    TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* pNext = pLink->m_prevlink;
+    if (!pNext) {
+      return;
+    }
+
+    pPrevLink = (TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>**)D2_StormNextLink(pLink, -1);
+    *pPrevLink = pNext;
+    pLink->m_prevlink->m_next = pLink->m_next;
+    pLink->m_prevlink = 0;
+    pLink->m_next = 0;
+}
+
+// Scalar deleting destructor: destructs, then SMemFree when dwFlags & 1; returns this.
+template<> TSExplicitList<::SGAMEDATA, -572662307>* TSExplicitList<SGAMEDATA, -572662307>::ScalarDeletingDestructor(uint32_t dwFlags) {
+    this->UnlinkAll();
+    TSLink<::SGAMEDATA>* pLink = &this->m_terminator;
+    TSLink<::SGAMEDATA>* pPrev = pLink->m_prevlink;
+    if (pPrev) {
+      *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1) = pPrev;
+      pLink->m_prevlink->m_next = pLink->m_next;
+      pLink->m_prevlink = 0;
+      pLink->m_next = 0;
+    }
+
+    if (dwFlags & 1 && this) {
+      Storm::Source::SMem::SMemFree(this, "delete", -1, 0);
+    }
+
+    return this;
+}
+
+template<> void TSExplicitList<SGAMEDATA, -572662307>::HashObjectDestructorThunk2() {
+    ((TSHashObject<::SGAMEDATA, HASHKEY_NONE>*)this)->Destructor();
+}
+
+template<> __attribute__((noinline)) inline void TSGrowableArray<SGAMEDATA>::Destructor() {
+    uint32_t nIndex;
+    nIndex = 0;
+    if (this->m_count > 0) {
+      do {
+        this->m_data[nIndex].Destructor();
+        nIndex++;
+      } while (nIndex < this->m_count);
+    }
+    if (!this->m_data) {
+      return;
+    }
+
+    Storm::Source::SMem::SMemFree(this->m_data, D2Client::GAME::Game::gszTypeNameSGameData, -2, 0);
+}
+
+void __thiscall Destructor3(TSExplicitList<::SGAMEDATA, -572662307>* pThis) {
+    TSLink<::SGAMEDATA>** pPrevLink;
+    pThis->UnlinkAll();
+    TSLink<::SGAMEDATA>* pLink = &pThis->m_terminator;
+    TSLink<::SGAMEDATA>* pNext = pLink->m_prevlink;
+    if (!pNext) {
+      return;
+    }
+
+    pPrevLink = (TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1);
+    *pPrevLink = pNext;
+    pLink->m_prevlink->m_next = pLink->m_next;
+    pLink->m_prevlink = 0;
+    pLink->m_next = 0;
+}
+
+template<> void TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::GrowableArrayDestructorThunk() {
+    ((TSGrowableArray<::SGAMEDATA>*)this)->Destructor();
+}
+
+template<> void __fastcall TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::UnlinkAndDestroy(TSGrowableArray<::SGAMEDATA>* pArray) {
+    TSLink<::SGAMEDATA>* pLink = (TSLink<::SGAMEDATA>*)(pArray + 1);
+    if (pLink->m_prevlink) {
+      *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pLink, -1) = pLink->m_prevlink;
+      pLink->m_prevlink->m_next = pLink->m_next;
+      pLink->m_prevlink = 0;
+      pLink->m_next = 0;
+    }
+
+    pArray->Destructor();
+}
+
+// The first field less the second.
+int32_t __fastcall Unknown3(const int32_t * pFields) {
+    return pFields[0] - pFields[1];
+}
+
+// Zeroes the four words after the first.
+void* __fastcall Unknown4(void* pMemory, int nUnused, int nUnused2) {
+    uint32_t* pWords = (uint32_t*)pMemory;
+    pWords[1] = 0;
+    pWords[2] = 0;
+    pWords[3] = 0;
+    pWords[4] = 0;
+    return pMemory;
+}
+
+template<> TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>> * __fastcall TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::Constructor2(TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>> * pArray) {
+    memset(pArray, 0, sizeof(*pArray));
+    return pArray;
+}
+
+static inline uint32_t D2_RoundUp(uint32_t n, uint32_t g) {
+    if (n % g) {
+        n = g - n % g + n;
+    }
+    return n;
+}
+
+template<> void TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::Reserve(uint32_t nCount, int32_t bRound) {
+    nCount = nCount + this->m_count;
+    if (nCount <= this->m_alloc) {
+      return;
+    }
+    if (bRound) {
+      uint32_t nGranularity;
+      nGranularity = this->m_chunk;
+      if (!nGranularity) {
+        nGranularity = this->CalcChunkSize(nCount);
+      }
+
+      nCount = D2_RoundUp(nCount, nGranularity);
+    }
+
+    this->ReallocData(nCount);
+}
+
+void __thiscall DestructorUnwindThunk(TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>> * pThis) {
+    pThis->Destructor();
+}
+
+template<> TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>* TSHashObjectChunk<SGAMEDATA, HASHKEY_NONE>::ScalarDeletingDestructor(uint32_t dwFlags) {
+    TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* pLink = &this->m_link;
+    TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* pPrev = pLink->m_prevlink;
+    if (pPrev) {
+      *(TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>**)D2_StormNextLink(pLink, -1) = pPrev;
+      pLink->m_prevlink->m_next = pLink->m_next;
+      pLink->m_prevlink = 0;
+      pLink->m_next = 0;
+    }
+
+    ((TSGrowableArray<::SGAMEDATA>*)this)->Destructor();
+    if (dwFlags & 1 && this) {
+      Storm::Source::SMem::SMemFree(this, "delete", -1, 0);
+    }
+
+    return this;
+}
+
+template<> __attribute__((noinline)) inline void TSExplicitList<SGAMEDATA, -572662307>::LinkNode(::SGAMEDATA * pNode, uint32_t nLinkType, ::SGAMEDATA * pExisting) {
+    TSLink<::SGAMEDATA>* pLink;
+    TSLink<::SGAMEDATA>* pNodeLink;
+    if (pNode) {
+      pNodeLink = (TSLink<::SGAMEDATA>*)((char*)pNode + this->m_linkoffset);
+    } else {
+      pNodeLink = &this->m_terminator;
+    }
+
+    TSLink<::SGAMEDATA>* pAnchorLink = pNodeLink->m_prevlink;
+    if (pAnchorLink) {
+      TSLink<::SGAMEDATA>** pPrevLink;
+      pPrevLink = (TSLink<::SGAMEDATA>**)D2_StormNextLink(pNodeLink, -1);
+      *pPrevLink = pAnchorLink;
+      pNodeLink->m_prevlink->m_next = pNodeLink->m_next;
+      pNodeLink->m_prevlink = 0;
+      pNodeLink->m_next = 0;
+    }
+    if (pExisting) {
+      pAnchorLink = (TSLink<::SGAMEDATA>*)((char*)pExisting + this->m_linkoffset);
+    } else {
+      pAnchorLink = &this->m_terminator;
+    }
+
+    switch (nLinkType) {
+      case 1:
+        {
+          pNodeLink->m_prevlink = pAnchorLink;
+          pNodeLink->m_next = pAnchorLink->m_next;
+          *(TSLink<::SGAMEDATA>**)D2_StormNextLink(pAnchorLink, this->m_linkoffset) = (TSLink<::SGAMEDATA>*)pNodeLink;
+          pAnchorLink->m_next = (intptr_t)pNode;
+          return;
+        }
+      default:
+        {
+          pLink = pAnchorLink->m_prevlink;
+          pNodeLink->m_prevlink = pLink;
+          pNodeLink->m_next = pLink->m_next;
+          pLink->m_next = (intptr_t)pNode;
+          pAnchorLink->m_prevlink = pNodeLink;
+          return;
+        }
+    }
+}
+
+template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::Unknown1(uint32_t * pList) {
+    memset(pList + 1, 0, 4 * sizeof(pList[0]));
+    return pList;
+}
+
+template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::Unknown2(uint32_t * pList) {
+    memset(pList + 1, 0, 4 * sizeof(pList[0]));
+    return pList;
+}
+
+template<> ::SGAMEDATA * TSExplicitList<SGAMEDATA, -572662307>::NewNode(uint32_t nLocation, uint32_t nExtraBytes, uint32_t dwFlags) {
+    ::SGAMEDATA* pChunkNew = (::SGAMEDATA*)Storm::Source::SMem::SMemAlloc(nExtraBytes + sizeof(::SGAMEDATA), D2Client::GAME::Game::gszTypeNameSGameData, -2, dwFlags | 8);
+    ::SGAMEDATA* pChunk;
+    if (pChunkNew) {
+      pChunkNew->m_linktoslot.m_prevlink = 0;
+      pChunkNew->m_linktoslot.m_next = 0;
+      pChunkNew->m_linktofull.m_prevlink = 0;
+      pChunkNew->m_linktofull.m_next = 0;
+      pChunk = pChunkNew;
+    } else {
+      pChunk = 0;
+    }
+    if (nLocation) {
+      this->LinkNode(pChunk, nLocation, nullptr);
+    }
+
+    return pChunk;
+}
+
+template<> TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>> * TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::ScalarDeletingDestructor(uint32_t dwFlags) {
+    this->Destructor();
+    if (dwFlags & 1 && this) {
+      Storm::Source::SMem::SMemFree(this, "delete", -1, 0);
+    }
+
+    return this;
+}
+
+template<> void TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::Clear() {
+    this->Destructor();
+    this->m_alloc = 0;
+    this->m_count = 0;
+    this->m_data = 0;
+}
+
+void __thiscall SetCount2(TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>> * pThis, uint32_t nCount) {
+    pThis->SetCount(nCount);
+}
+
+template<> void TSHashTableReuse<SGAMEDATA, HASHKEY_NONE, 0>::InternalDestroy() {
+    this->tChunkList.Clear();
+    this->tReuseList.Clear();
+}
+
+template<> uint32_t TSGrowableArray<SGAMEDATA>::CalcChunkSize(uint32_t nCount) {
+    if (nCount < 8) {
+      while (nCount & nCount - 1) {
+        nCount &= nCount - 1;
+      }
+
+      if (nCount < 1) {
+        return 1;
+      }
+    } else {
+      this->m_chunk = 8;
+      nCount = 8;
+    }
+
+    return nCount;
+}
+
+// Static: rounds nValue up to a multiple of nMultiple.
+template<> uint32_t __stdcall TSGrowableArray<SGAMEDATA>::RoundToMultiple(uint32_t nValue, uint32_t nMultiple) {
+    if (nValue % nMultiple) {
+      nValue += nMultiple - nValue % nMultiple;
+    }
+
+    return nValue;
+}
+
+template<> void TSExplicitList<TSHashObjectChunk<SGAMEDATA, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::LinkNode(TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>* pNode, uint32_t nLinkType, TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>* pExisting) {
+    TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* pLink;
+    TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* ppNodeLink;
+    if (pNode) {
+      ppNodeLink = (TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>*)((intptr_t)&pNode->nArrayAlloc + this->m_linkoffset);
+    } else {
+      ppNodeLink = &this->m_terminator;
+    }
+
+    TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>* ppTargetLink = ppNodeLink->m_prevlink;
+    if (ppTargetLink) {
+      TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>** ppPrevLink;
+      ppPrevLink = (TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>**)D2_StormNextLink(ppNodeLink, -1);
+      *ppPrevLink = ppTargetLink;
+      ppNodeLink->m_prevlink->m_next = ppNodeLink->m_next;
+      ppNodeLink->m_prevlink = 0;
+      ppNodeLink->m_next = 0;
+    }
+    if (pExisting) {
+      ppTargetLink = (TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>*)((intptr_t)&pExisting->nArrayAlloc + this->m_linkoffset);
+    } else {
+      ppTargetLink = &this->m_terminator;
+    }
+
+    switch (nLinkType) {
+      case 1:
+        {
+          ppNodeLink->m_prevlink = ppTargetLink;
+          ppNodeLink->m_next = ppTargetLink->m_next;
+          *(TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>**)D2_StormNextLink(ppTargetLink, this->m_linkoffset) = (TSLink<TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE>>*)ppNodeLink;
+          ppTargetLink->m_next = (intptr_t)pNode;
+          return;
+        }
+      default:
+        {
+          pLink = ppTargetLink->m_prevlink;
+          ppNodeLink->m_prevlink = pLink;
+          ppNodeLink->m_next = pLink->m_next;
+          pLink->m_next = (intptr_t)pNode;
+          ppTargetLink->m_prevlink = ppNodeLink;
+          return;
+        }
+    }
+}
+
+template<> void TSHashTable<SGAMEDATA, HASHKEY_NONE>::Clear() {
+    this->InternalClear(0);
+}
+
+// Zeroes the four words after the first when given an object; the null-checked form of Unknown1.
+void __fastcall Unknown5(uint32_t * pList) {
+    if (pList) {
+      pList[1] = 0;
+      pList[2] = 0;
+      pList[3] = 0;
+      pList[4] = 0;
+    }
+}
+
+// Static data members

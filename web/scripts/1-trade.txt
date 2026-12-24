@@ -1,0 +1,26 @@
+# A new Barbarian talks to Charsi, opens the shop and sells the buckler.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webbarb
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+28000 expect area == 1
+28100 mark
+28200 npc charsi
+28800 down 400 117 panel
+28950 up 400 117 panel
+30500 expect ui 12
+30600 shot /shots/shop.bmp
+30700 use buc body
+31000 down 240 250 panel
+31150 up 240 250 panel
+32500 expect gold > mark
+32600 expect noitem buc body
+32700 state sold
+32800 shot /shots/sold.bmp
+33500 end

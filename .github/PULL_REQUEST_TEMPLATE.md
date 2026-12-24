@@ -1,18 +1,13 @@
-## What & why
+## What and why
 
-<!-- What does this change do, and what problem does it solve? Link any related issue (#123). -->
+<!-- What does it change, and what problem does it solve? Link the issue, if there is one. -->
 
-## How retail was checked
+## How it was checked
 
-<!-- Retail 1.13c is the reference. Say how you confirmed the behaviour, in your own words. -->
-
-## Testing done
-
-<!-- `node --test test/*.test.mjs`, `bash ci/build.sh` if you touched src/, plus any in-browser check. -->
+<!-- The tests you ran, what you played, and how you know the original game (1.14d) does the same. -->
 
 ## Checklist
 
 - [ ] One focused change
-- [ ] No Blizzard content (MPQs, DLLs, EXEs, extracted art, sound, tables, screenshots of game assets)
-- [ ] No pasted decompiler output; retail functions are cited as `// 1.13c <DLL>+0x<address>`
-- [ ] Tests run, and the build run if `src/` changed
+- [ ] No Blizzard content: MPQs, programs, extracted art, sound, tables
+- [ ] The build and the tests that cover it pass

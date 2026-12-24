@@ -1,0 +1,67 @@
+# Drop an item and pick it up again; set skill hotkeys and use them, and the right button's skill.
+# The made character of web/scripts/check-camp.sh (Fire Bolt, skill 36, on F1 and on the right button).
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 300
+20100 expect rskill == 36
+# A town portal scroll out of the pack, onto the ground, and back.
+20200 key I
+20800 put tsc inv ground
+21500 expect n:tsc:inv == 0
+21600 expect cursor == 0
+21700 shot /shots/dropped.bmp
+21800 key Escape
+22500 pickup tsc
+23000 expect n:tsc:inv == 1
+23100 state picked
+# The right button's skill list: point at a skill and press a function key to bind it.
+24000 down 640 575 redge
+24150 up 640 575 redge
+25000 move 312 345 redge
+25600 key F2
+26000 move 360 393 redge
+26600 key F3
+27000 move 408 441 redge
+27600 key F4
+28000 move 504 345 redge
+28600 key F5
+29000 move 552 393 redge
+29600 key F6
+30000 move 600 441 redge
+30600 key F7
+31000 move 648 345 redge
+31600 key F8
+32000 shot /shots/bound.bmp
+32500 down 640 575 redge
+32650 up 640 575 redge
+# Each key puts its own skill on the right button (ids as skills.txt has them).
+33500 key F1
+34000 expect rskill == 36
+34100 key F2
+34600 expect rskill == 64
+34700 key F3
+35200 expect rskill == 57
+35300 key F4
+35800 expect rskill == 56
+35900 key F5
+36400 expect rskill == 50
+36500 key F6
+37000 expect rskill == 48
+37100 key F7
+37600 expect rskill == 46
+37700 key F8
+38200 expect rskill == 40
+38300 key F1
+38800 expect rskill == 36
+# The right button casts it, outside the camp.
+39000 travel 2
+39200 mark
+39300 click 500 250 right panel
+39320 expect casts > mark
+39500 state cast
+39600 shot /shots/cast.bmp
+40000 end

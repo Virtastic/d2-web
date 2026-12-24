@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Invitation needed</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="invite.css">
+</head>
+<body>
+<main>
+  <h1>An invitation is needed</h1>
+  <p>Ask the host of this server for one, and open the link they send, or paste it here.</p>
+  <form id="form">
+    <input id="code" type="password" autocomplete="off" spellcheck="false" aria-label="Invitation link or code" placeholder="Link or code">
+    <button type="submit">Enter</button>
+  </form>
+  <p id="note" role="status"></p>
+</main>
+<script>
+const note = document.getElementById('note');
+const box = document.getElementById('code');
+const post = (code) => fetch('invite', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: code, cache: 'no-store' });
+const enter = () => location.replace('./');
+
+async function offer(text) {
+  const code = text.slice(text.lastIndexOf('#') + 1).trim();
+  if (!code) return;
+  note.textContent = 'Checking';
+  try {
+    const { status } = await post(code);
+    if (status === 204) return enter();
+    note.textContent = status === 429 ? 'Too many tries. Wait a few minutes.' : 'That invitation does not work.';
+  } catch {
+    note.textContent = 'The server did not answer. Try again.';
+  }
+}
+
+// The secret leaves the address, and the history, before anything else happens.
+function fromAddress() {
+  const hash = location.hash;
+  if (!hash) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  offer(hash);
+  return true;
+}
+
+document.getElementById('form').addEventListener('submit', (e) => { e.preventDefault(); offer(box.value); box.value = ''; });
+addEventListener('hashchange', fromAddress);
+// A SameSite=Strict cookie is not sent with a link followed from another site, but is with this
+// page's own request: one already invited goes straight on.
+if (!fromAddress()) {
+  post('').then((r) => r.text()).then((t) => {
+    if (t === 'yes' && !sessionStorage.getItem('d2entered')) { sessionStorage.setItem('d2entered', '1'); enter(); }
+  }).catch(() => {});
+}
+</script>
+</body>
+</html>

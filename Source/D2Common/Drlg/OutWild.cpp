@@ -1,0 +1,504 @@
+#include "Source/D2Common/Drlg/OutWild.h"
+#include "Source/D2Common/Drlg/D2DrlgLevelStrc.h"
+#include "Source/D2Common/Drlg/D2DrlgVertexStrc.h"
+#include "Source/D2Common/Drlg/Drlg.h"
+#include "Source/D2Common/Drlg/DrlgGrid.h"
+#include "Source/D2Common/Drlg/OutPlace.h"
+#include "Source/D2Common/Drlg/Outdoors.h"
+#include "Source/Fog/Fog.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Common/Drlg/OutDesr.data.h"
+
+#ifndef D2_DEFINED_D2TombCanyonPresetStrc
+#define D2_DEFINED_D2TombCanyonPresetStrc
+struct D2TombCanyonPresetStrc {
+    int nPresetId;
+    int nVariant;
+    int nX;
+    int nY;
+};
+#endif // D2_DEFINED_D2TombCanyonPresetStrc
+#ifndef D2_DEFINED_D2TombCanyonPresetRegionStrc
+#define D2_DEFINED_D2TombCanyonPresetRegionStrc
+D2_PACKED_BEGIN struct __attribute__((packed)) D2TombCanyonPresetRegionStrc {
+    D2TombCanyonPresetStrc aTombEntries[9]; // PlaceTombEntriesInCanyon walks exactly 9 of these
+    int aPresetVariants[24];
+}; D2_PACKED_END
+#endif // D2_DEFINED_D2TombCanyonPresetRegionStrc
+
+namespace D2Common::Drlg {
+
+// Searches column nX for a warp exit by iterating rows, returns TRUE if found.
+static void __stdcall sFindWarpExitInColumn(D2DrlgLevelStrc * pLevel, int nX, int * pFoundX, int * pFoundY) {
+    uint32_t nGridFlags2;
+    int nY;
+    D2DrlgLevelDataWildernessLevel* pWildData = pLevel->pDrlgLevelData.pDrlgLevelOutdoorsData;
+    for (nY = 1; nY < pWildData->nGridCoordsWidth - 1; nY++) {
+      uint32_t nPresetGridFlags;
+      nPresetGridFlags = DrlgGrid::GetGridFlags(&pWildData->sGridPreset, nX, nY);
+      nGridFlags2 = (uint32_t)DrlgGrid::GetGridFlags(&pWildData->sGridOutdoor, nX, nY) >> 0x10;
+      uint32_t dwWarpExitFlags = nGridFlags2 & 0xf;
+      if (nPresetGridFlags == 0x1c && dwWarpExitFlags == 1) {
+        *pFoundX = nX;
+        *pFoundY = nY;
+        return;
+      }
+    }
+
+    *pFoundX = -1;
+    *pFoundY = -1;
+}
+
+// Finds an exit point at the half-width column of the outdoor level. Wrapper around FindExitPointOnColumn
+// that passes X = (level width / 2) - 1. Called by CalcExitTargetPositions.
+void __fastcall FindLeftExitPosition(D2DrlgLevelStrc * pLevel, int * pOutX, int * pOutY) {
+    sFindWarpExitInColumn(pLevel, pLevel->pDrlgLevelData.pDrlgLevelOutdoorsData->nGridCoordsWidth / 2 - 1, pOutX, pOutY);
+}
+
+} // namespace D2Common::Drlg
+
+namespace D2Common::Drlg::OutWild {
+
+// Checks whether the entire grid column at nX is empty (no flags set), returns TRUE if empty.
+static BOOL sIsGridColumnEmpty(D2DrlgLevelStrc * pLevel, int nX) {
+    int nY;
+    D2DrlgLevelDataWildernessLevel* pLevelData = pLevel->pDrlgLevelData.pDrlgLevelOutdoorsData;
+    for (nY = 0; nY < pLevelData->nGridCoordsHeight; nY++) {
+      uint32_t nGridFlags;
+      nGridFlags = DrlgGrid::GetGridFlags(&pLevelData->sGridOutdoor, nX, nY);
+      if (nGridFlags & 2) {
+        return 0;
+      }
+
+      nGridFlags = DrlgGrid::GetGridFlags(&pLevelData->sGridOutdoor, nX + 1, nY);
+      if (nGridFlags & 2) {
+        return 0;
+      }
+    }
+
+    return 1;
+}
+
+// Finds and places a river crossing preset pair in an outdoor wilderness level. Uses the level seed to pick a
+// random starting row among usable grid rows (excluding top/bottom edge), then iterates rows looking for two
+// horizontally adjacent cells whose grid flags both have bits 0x30000 set (river tile markers). On match,
+// spawns preset 0x1c at both X positions; the second spawn variant depends on whether the road flag
+// (dwFlags&4) is set.
+static void __stdcall sPlaceRiverCrossingPreset(D2DrlgLevelStrc * pDrlgLevelStrc, int nCrossingX) {
+    D2DrlgLevelDataWildernessLevel* pWildData = pDrlgLevelStrc->pDrlgLevelData.pDrlgLevelOutdoorsData;
+    uint32_t dwBridge = pWildData->dwFlags & 4;
+    int nRowRange = pWildData->nGridCoordsHeight - 2;
+    int nRand = D2_SeedRollLimited(&pDrlgLevelStrc->sSeed, nRowRange);
+    for (int nRow = 0; nRow < nRowRange; ++nRow) {
+      int nY = (nRand + nRow) % nRowRange + 1;
+      if (dwBridge) {
+        if (!Outdoors::IsGridCellEmpty(pDrlgLevelStrc, nCrossingX - 1, nY)) {
+          continue;
+        }
+      } else {
+        if (!Outdoors::IsGridCellEmpty(pDrlgLevelStrc, nCrossingX - 1, nY)) {
+          continue;
+        }
+        if (!Outdoors::IsGridCellEmpty(pDrlgLevelStrc, nCrossingX + 2, nY)) {
+          continue;
+        }
+      }
+
+      if ((DrlgGrid::GetGridFlags(&pWildData->sGridOutdoor, nCrossingX, nY) & 0xf0000) == 0x30000 && (DrlgGrid::GetGridFlags(&pWildData->sGridOutdoor, nCrossingX + 1, nY) & 0xf0000) == 0x30000) {
+        Outdoors::SpawnOutdoorLevelPresetEx(pDrlgLevelStrc, nCrossingX, nY, 28, 1, 0);
+        Outdoors::SpawnOutdoorLevelPresetEx(pDrlgLevelStrc, nCrossingX + 1, nY, 28, dwBridge ? 3 : 2, 0);
+        return;
+      }
+    }
+}
+
+// Spawns border column presets (0x1A and 0x1B) for two adjacent columns. Iterates all Y rows, determining the
+// preset orientation from grid flags using lookup tables. If the level has road flags (0x14), also places a
+// road transition preset. Called by FillBorderCornersAndPresets and SpawnTownTransitionsAndCaves.
+void __stdcall SpawnVerticalBorderPresets(D2DrlgLevelStrc * pLevel, int32_t nColumn) {
+    int nVariant;
+    int nX;
+    D2DrlgLevelDataWildernessLevel* pWildData = pLevel->pDrlgLevelData.pDrlgLevelOutdoorsData;
+    int nY = 0;
+    if (pWildData->nGridCoordsHeight > 0) {
+      uint32_t nGridFlags;
+      nX = nColumn + 1;
+      do {
+        nGridFlags = DrlgGrid::GetGridFlags(&pWildData->sGridOutdoor, nColumn, nY);
+        nVariant = DrlgGrid::GetGridFlags(&pWildData->sGridPreset, nColumn, nY);
+        if (nVariant) {
+          if (nVariant == 7 && (nGridFlags & 0xf0000) == 0x30000) {
+            nVariant = 3;
+          } else {
+            nVariant = (&gaTombCanyonPresetOffsets.aTombEntries[7].nPresetId)[nVariant * 2];
+          }
+        } else {
+          nVariant = nGridFlags & 0x100 ? 0 : 3;
+        }
+
+        Outdoors::SpawnOutdoorLevelPresetEx(pLevel, nColumn, nY, 0x1a, nVariant, 0);
+        nGridFlags = DrlgGrid::GetGridFlags(&pWildData->sGridOutdoor, nX, nY);
+        nVariant = DrlgGrid::GetGridFlags(&pWildData->sGridPreset, nX, nY);
+        if (nVariant) {
+          if (nVariant == 7 && (nGridFlags & 0xf0000) == 0x30000) {
+            nVariant = 3;
+          } else {
+            nVariant = (&gaTombCanyonPresetOffsets.aTombEntries[7].nVariant)[nVariant * 2];
+          }
+        } else {
+          nVariant = nGridFlags & 0x100 ? 0 : 3;
+        }
+
+        Outdoors::SpawnOutdoorLevelPresetEx(pLevel, nX, nY, 0x1b, nVariant, 0);
+        nY++;
+      } while (nY < pWildData->nGridCoordsHeight);
+    }
+    if (!(pWildData->dwFlags & 0x14)) {
+      return;
+    }
+
+    sPlaceRiverCrossingPreset(pLevel, nColumn);
+}
+
+static inline BOOL IsBorderCornerInline(D2DrlgVertexStrc * pVertex, D2DrlgVertexStrc * pPrevious) {
+    D2DrlgVertexStrc* pNext = pVertex->pNext;
+    if (pVertex->nPosX < pNext->nPosX && pPrevious->nPosY > pVertex->nPosY && !(pVertex->dwFlags & 1) && !(pPrevious->dwFlags & 1)) {
+      return TRUE;
+    }
+    if (pVertex->nPosY > pNext->nPosY && pPrevious->nPosX > pVertex->nPosX && !(pVertex->dwFlags & 1) && !(pPrevious->dwFlags & 1)) {
+      return TRUE;
+    }
+
+    return FALSE;
+}
+
+static inline BOOL IsJunctionVertexInline(D2DrlgVertexStrc * pVertex) {
+    D2DrlgVertexStrc* pNext = pVertex->pNext;
+    if (pVertex->nPosX < pVertex->pNext->nPosX && pNext->nPosY < pNext->pNext->nPosY && !(pVertex->dwFlags & 1) && !(pNext->dwFlags & 1)) {
+      return TRUE;
+    }
+    if (pVertex->nPosY > pVertex->pNext->nPosY && pNext->nPosX < pNext->pNext->nPosX && !(pVertex->dwFlags & 1) && !(pNext->dwFlags & 1)) {
+      return TRUE;
+    }
+
+    return FALSE;
+}
+
+static inline BOOL IsBorderRunEndInline(D2DrlgVertexStrc * pVertex) {
+    D2DrlgVertexStrc* pNext = pVertex->pNext;
+    if (pVertex->nPosY < pNext->nPosY) {
+      return TRUE;
+    }
+    if (pVertex->nPosX > pNext->nPosX) {
+      return TRUE;
+    }
+    if (pVertex->dwFlags & 1) {
+      return TRUE;
+    }
+    if (pNext->dwFlags & 1) {
+      return TRUE;
+    }
+
+    return FALSE;
+}
+
+// Marks contiguous border spans where rooms meet at corners.
+static void sMarkBorderJunctions(D2DrlgLevelStrc * pLevel) {
+    D2DrlgLevelDataWildernessLevel* pWildData = pLevel->pDrlgLevelData.pDrlgLevelOutdoorsData;
+    D2DrlgVertexStrc* pVertex = pWildData->pVertices;
+    D2DrlgVertexStrc* pPrevious = pVertex;
+    BOOL bComplete = FALSE;
+    while (pPrevious->pNext != pVertex) {
+      pPrevious = pPrevious->pNext;
+    }
+
+    do {
+      if (IsBorderCornerInline(pVertex, pPrevious)) {
+        D2DrlgVertexStrc* pFirst = pVertex;
+        D2DrlgVertexStrc* pJunction = nullptr;
+        do {
+          if (pVertex == pWildData->pVertices) {
+            bComplete = TRUE;
+          }
+          if (IsBorderRunEndInline(pVertex)) {
+            break;
+          }
+          if (IsJunctionVertexInline(pVertex)) {
+            pJunction = pVertex;
+          }
+
+          pVertex = pVertex->pNext;
+        } while (pVertex != pFirst);
+
+        if (pJunction) {
+          D2DrlgVertexStrc* pMark = pFirst;
+          for (; pMark != pJunction; pMark = pMark->pNext) {
+            pMark->nDirection = 1;
+          }
+
+          pMark->nDirection = 1;
+          pWildData->dwFlags |= 0x20;
+        }
+      }
+
+      pPrevious = pVertex;
+      pVertex = pVertex->pNext;
+    } while (!bComplete && pVertex != pWildData->pVertices);
+}
+
+// Spawns a corner fill preset at grid coordinates (nX, nY) to fill gaps in outdoor room layouts.
+static BOOL __stdcall sSpawnCornerFillPreset(D2DrlgLevelStrc * pLevel, int nX, int nY) {
+    D2DrlgLevelDataWildernessLevel* pWildData = pLevel->pDrlgLevelData.pDrlgLevelOutdoorsData;
+    switch (DrlgGrid::GetGridFlags(&pWildData->sGridPreset, nX, nY)) {
+      case 0x10:
+        Outdoors::SpawnOutdoorLevelPresetEx(pLevel, nX, nY, 0x19, -1, 0);
+        break;
+      case 0x11:
+        Outdoors::SpawnOutdoorLevelPresetEx(pLevel, nX, nY, 0x18, -1, 0);
+        break;
+      default:
+        return 0;
+    }
+
+    pWildData->dwFlags |= 0x40;
+    return 1;
+}
+
+int __fastcall Unknown1(D2DrlgLevelStrc * pLevel) {
+    return pLevel->eD2LevelId == 2 ? 0x34 : 0x33;
+}
+
+// Outdoor DRLG finalization for a wilderness level (skips eD2LevelId 0x27). Driven by the level data's
+// dwFlags: optionally spawns vertical border presets along the second-to-last grid column (if that column is
+// empty); seed-randomly iterates the grid in row- or column-major order placing corner-fill presets
+// (SpawnCornerFillPreset), halting via Fog ErrorManager if the grid loop completes without success; and
+// finally (flags &0x1c, not &0x40) picks a seed-random edge position and spawns one outdoor level preset
+// (SpawnOutdoorLevelPresetEx), then sets the 0x40 done-flag. Consumes pLevel->sSeed for randomness.
+static D2_FORCEINLINE int IsBloodMoorLevel(D2DrlgLevelStrc * pLevel) {
+    if (!pLevel) {
+      return 0;
+    }
+    return pLevel->eD2LevelId == 2;
+}
+
+void __stdcall FillBorderCornersAndPresets(D2DrlgLevelStrc * pLevel) {
+    if (pLevel->eD2LevelId == 0x27) {
+      return;
+    }
+
+    int nX;
+    int nY;
+    D2DrlgLevelDataWildernessLevel* pWildData = pLevel->pDrlgLevelData.pDrlgLevelOutdoorsData;
+    if (pWildData->dwFlags & 0xc) {
+      nX = pWildData->nGridCoordsWidth - 2;
+      if (sIsGridColumnEmpty(pLevel, nX)) {
+        SpawnVerticalBorderPresets(pLevel, nX);
+      }
+    }
+
+    if ((pWildData->dwFlags & 0x20) && !(pWildData->dwFlags & 0x40)) {
+      BOOL bSpawned = 0;
+      if (D2_SeedRoll(&pLevel->sSeed) & 1) {
+        for (nX = 0; nX < pWildData->nGridCoordsHeight; ++nX) {
+          if (bSpawned) {
+            break;
+          }
+          for (nY = 0; nY < pWildData->nGridCoordsWidth; ++nY) {
+            if (bSpawned) {
+              break;
+            }
+            bSpawned = sSpawnCornerFillPreset(pLevel, nX, nY);
+          }
+        }
+      } else {
+        for (nY = 0; nY < pWildData->nGridCoordsHeight; ++nY) {
+          if (bSpawned) {
+            break;
+          }
+          for (nX = 0; nX < pWildData->nGridCoordsWidth; ++nX) {
+            if (bSpawned) {
+              break;
+            }
+            bSpawned = sSpawnCornerFillPreset(pLevel, nX, nY);
+          }
+        }
+      }
+
+      if (!bSpawned) {
+        Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x194);
+        exit(-1);
+      }
+    }
+
+    if ((pWildData->dwFlags & 0x1c) && !(pWildData->dwFlags & 0x40)) {
+      int nCornerX = pWildData->nGridCoordsWidth - ((pWildData->dwFlags & 0x10) ? 4 : 5);
+      int nCornerY = pWildData->nGridCoordsHeight - 4;
+      const int nRand = D2_SeedRoll(&pLevel->sSeed) & 3;
+      if (nRand % 2) {
+        nCornerX = 3;
+      }
+      if (nRand / 2) {
+        nCornerY = 3;
+      }
+      Outdoors::SpawnOutdoorLevelPresetEx(pLevel, nCornerX, nCornerY, IsBloodMoorLevel(pLevel) + 0x33, -1, 0);
+      pWildData->dwFlags |= 0x40;
+    }
+}
+
+// Spawns outdoor level border presets (town transitions, caves, vertical dividers) for pLevel based on
+// wilderness flags. Handles the central column divider (dwFlags bit 4), the four cardinal border exits (bits
+// 7-10), and the mandatory town wayback preset (0x33/preset 15). Aborts with an unrecoverable error if the
+// wayback preset fails to place. Skips level 0x27 (Harrogath interior).
+static void sSpawnTownTransitionsAndCaves(D2DrlgLevelStrc * pLevel) {
+    int nMidColumn;
+    if (pLevel->eD2LevelId == 0x27) {
+      return;
+    }
+
+    D2DrlgLevelDataWildernessLevel* pWildData2 = pLevel->pDrlgLevelData.pDrlgLevelOutdoorsData;
+    if (pWildData2->dwFlags & 0x10) {
+      BOOL bColumnEmpty;
+      nMidColumn = pWildData2->nGridCoordsWidth / 2 - 1;
+      bColumnEmpty = sIsGridColumnEmpty(pLevel, nMidColumn);
+      if (bColumnEmpty) {
+        SpawnVerticalBorderPresets(pLevel, nMidColumn);
+      }
+    }
+    if (pWildData2->dwFlags & 0x80) {
+      Outdoors::SpawnOutdoorLevelPresetEx(pLevel, 0, 0, 3, 1, 0);
+    }
+    if (pWildData2->dwFlags & 0x100) {
+      Outdoors::SpawnOutdoorLevelPresetEx(pLevel, pWildData2->nGridCoordsWidth - 7, 0, 3, 2, 0);
+    }
+    if (pWildData2->dwFlags & 0x200) {
+      Outdoors::SpawnOutdoorLevelPresetEx(pLevel, 0, 1, 2, 1, 0);
+    }
+    if (pWildData2->dwFlags & 0x400) {
+      Outdoors::SpawnOutdoorLevelPresetEx(pLevel, 0, pWildData2->nGridCoordsHeight - 6, 2, 1, 0);
+    }
+    if (pWildData2->dwFlags & 0x40) {
+      return;
+    }
+    if (pLevel->eD2LevelId == 2) {
+      D2DrlgCoordStrc* pCoords = (D2DrlgCoordStrc*)&GetLevelAndAlloc(pLevel->pDrlg, 1)->sCoordinatesAndSize;
+      nMidColumn = Outdoors::SpawnPresetFarAway(pLevel, pCoords, 0x34, -1, 1, 0xf);
+    } else {
+      nMidColumn = Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x33, -1, 1, 0xf);
+    }
+    if (!nMidColumn) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x1e5);
+      exit(-1);
+    }
+
+    pWildData2->dwFlags |= 0x40;
+}
+
+static void __stdcall sSpawnRandomOutdoorDecorations(int32_t nPresetType, D2DrlgLevelStrc * pDrlgLevelStrc, int bAllowDouble) {
+    uint32_t newSeed = D2_SeedRoll(&pDrlgLevelStrc->sSeed);
+    if (newSeed & 3) {
+      Outdoors::SpawnRandomOutdoorDS1(pDrlgLevelStrc, nPresetType, -1);
+      if (bAllowDouble) {
+        newSeed = D2_SeedRoll(&pDrlgLevelStrc->sSeed);
+        if (newSeed & 1) {
+          Outdoors::SpawnRandomOutdoorDS1(pDrlgLevelStrc, 0x31, -1);
+          return;
+        }
+      }
+    } else {
+      Outdoors::SpawnRandomOutdoorDS1(pDrlgLevelStrc, nPresetType, -1);
+      Outdoors::SpawnRandomOutdoorDS1(pDrlgLevelStrc, nPresetType, -1);
+    }
+}
+
+// Switch on level ID spawning Act1 level-specific presets (BloodMoor through MooMooFarm).
+static void sSpawnAct1LevelPresets(D2DrlgLevelStrc * pLevel) {
+    int32_t nLevelPresetId;
+    switch (pLevel->eD2LevelId) {
+      case 2:
+        Outdoors::SpawnRandomOutdoorDS1(pLevel, 0x2e, -1);
+      sSpawnRandomOutdoorDecorations(0x2f, pLevel, 0);
+      break;
+      case 3:
+        sSpawnRandomOutdoorDecorations(0x30, pLevel, 1);
+      nLevelPresetId = 0x2c;
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, nLevelPresetId, -1, 0, 0xf);
+      break;
+      case 4:
+        Outdoors::SpawnRandomOutdoorDS1(pLevel, 0xa0, -1);
+      Outdoors::SpawnRandomOutdoorDS1(pLevel, 0x2d, -1);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0xa2, -1, 0, 0xf);
+      sSpawnRandomOutdoorDecorations(0x2f, pLevel, 1);
+      sSpawnRandomOutdoorDecorations(0x2a, pLevel, 0);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x1f, -1, 0, 0xf);
+      return;
+      case 5:
+        Outdoors::SpawnOutdoorLevelPreset(pLevel, 0xa1, -1, 0, 0xf);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x29, -1, 0, 0xf);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x28, -1, 0, 0xf);
+      sSpawnRandomOutdoorDecorations(0x30, pLevel, 1);
+      sSpawnRandomOutdoorDecorations(0x2b, pLevel, 0);
+      break;
+      case 6:
+        Outdoors::SpawnOutdoorLevelPreset(pLevel, 0xa3, -1, 0, 0xf);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x26, -1, 0, 0xf);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x27, -1, 0, 0xf);
+      sSpawnRandomOutdoorDecorations(0x2f, pLevel, 1);
+      sSpawnRandomOutdoorDecorations(0x2a, pLevel, 0);
+      break;
+      case 7:
+        sSpawnRandomOutdoorDecorations(0x30, pLevel, 1);
+      sSpawnRandomOutdoorDecorations(0x2b, pLevel, 0);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x1f, -1, 0, 0xf);
+      return;
+      default:
+        return;
+      case 0x11:
+        Outdoors::SpawnOutdoorLevelPresetEx(pLevel, 1, 1, 0x6c, -1, 0);
+      return;
+      case 0x27:
+        Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x32, -1, 0, 0xf);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x2e, -1, 0, 0xf);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x1f, -1, 0, 0xf);
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x26, -1, 0, 0xf);
+      nLevelPresetId = 0x27;
+      Outdoors::SpawnOutdoorLevelPreset(pLevel, nLevelPresetId, -1, 0, 0xf);
+    }
+
+    Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x1d, -1, 0, 0xf);
+    Outdoors::SpawnOutdoorLevelPreset(pLevel, 0x1e, -1, 0, 0xf);
+}
+
+void __fastcall InitAct1OutdoorLevel(D2DrlgLevelStrc * pLevel) {
+    int eLevelId = pLevel->eD2LevelId;
+    if (eLevelId != 2 && eLevelId != 3 && eLevelId != 0x11) {
+      sMarkBorderJunctions(pLevel);
+    }
+
+    OutPlace::SetOutGridLinkFlags(pLevel);
+    OutPlace::PlaceAct1245OutdoorBorders(pLevel);
+    if (pLevel->eD2LevelId >= 2 && pLevel->eD2LevelId <= 7) {
+      Outdoors::AddAct124SecondaryBorder(pLevel, 0, 4);
+      FillBorderCornersAndPresets(pLevel);
+      Outdoors::AddAct124SecondaryBorder(pLevel, 1, 4);
+      Outdoors::AddAct124SecondaryBorder(pLevel, 2, 4);
+      sSpawnTownTransitionsAndCaves(pLevel);
+      Outdoors::AddAct124SecondaryBorder(pLevel, 3, 4);
+      LinkOutdoorRoomExits(pLevel);
+    }
+    if (pLevel->eD2LevelId == 0x27) {
+      Outdoors::AddAct124SecondaryBorder(pLevel, 0, 4);
+      Outdoors::AddAct124SecondaryBorder(pLevel, 1, 4);
+      Outdoors::AddAct124SecondaryBorder(pLevel, 2, 4);
+      Outdoors::AddAct124SecondaryBorder(pLevel, 3, 4);
+    }
+    if (pLevel->eD2LevelId >= 3 && pLevel->eD2LevelId <= 6) {
+      Outdoors::SpawnAct12Waypoint(pLevel);
+    }
+    if (pLevel->eD2LevelId >= 2 && pLevel->eD2LevelId <= 7) {
+      Outdoors::SpawnAct12Shrines(pLevel, 5);
+    }
+
+    sSpawnAct1LevelPresets(pLevel);
+}
+
+} // namespace D2Common::Drlg::OutWild

@@ -1,0 +1,49 @@
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <cstdio>
+#include <cstdarg>
+#include "Source/D2Headers/d2_platform.h"
+
+// Forward declarations
+struct D2BeltsTxt;
+struct D2PoolManagerStrc;
+
+#ifndef D2_DEFINED_D2BeltsEntryStrc
+#define D2_DEFINED_D2BeltsEntryStrc
+struct D2BeltsEntryStrc {
+    int nLeft;
+    int nRight;
+    int nTop;
+    int nBottom;
+};
+
+#endif // D2_DEFINED_D2BeltsEntryStrc
+#ifndef D2_DEFINED_D2BeltsTxt
+#define D2_DEFINED_D2BeltsTxt
+D2_PACKED_BEGIN struct __attribute__((packed)) D2BeltsTxt {
+    uint8_t nIndex;
+    uint8_t pad0x01[3];
+    uint8_t nBoxes;
+    uint8_t pad0x05[3];
+    D2BeltsEntryStrc beltBoxes[16];
+}; D2_PACKED_END
+
+#endif // D2_DEFINED_D2BeltsTxt
+
+namespace D2Common::DATATBLS::BeltsTbls {
+
+void __stdcall GetBeltsLine(int32_t nIndex, int32_t bHigherRes, struct D2BeltsTxt * pRecord);
+void __stdcall GetInvRectFromBeltsTxt(int32_t nIndex, int32_t bHigherRes, int32_t * pInvRect, int32_t nBoxId);
+// Builds the D2BinFieldInputStrc schema for belts.txt and
+// compiles it via DataTbls::CompileTxt into the pTxtBelts table. Schema: numboxes plus 16 belt box screen
+// rectangles (boxN left/right/top/bottom) defining the in-belt potion slot layout per belt type. Record
+// Asserts the produced record count divided by 2 equals 7 (NUM_BELT_STATS across the resolution
+// variants), else fatal Fog error. Called once during data-table init; allocates from the passed
+// D2PoolManagerStrc.
+void __fastcall LoadBeltsTxt(struct D2PoolManagerStrc * pMemory);
+void __stdcall FreeBeltsTxt();
+// 1 internal function (defined in .cpp)
+
+} // namespace D2Common::DATATBLS::BeltsTbls

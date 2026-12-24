@@ -1,0 +1,61 @@
+# The stash: items and gold in and out, then Save and Exit. 8b-stash-reload.txt reads it back.
+# The made character of web/scripts/check-camp.sh, with 300000 gold.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 300
+20100 object 267
+20200 waitfor ui 25
+20300 shot /shots/stash.bmp
+# Two scrolls in, one out.
+20400 put isc inv stash 0 0
+20500 expect n:isc:stash == 1
+20600 expect n:isc:inv == 0
+20700 put tsc inv stash 1 0
+20800 expect n:tsc:stash == 1
+20900 put isc stash inv 0 0
+21000 expect n:isc:inv == 1
+21100 expect n:isc:stash == 0
+# Gold in: the button under the inventory, then the amount.
+21200 down 493 462 panel
+21350 up 493 462 panel
+22000 shot /shots/deposit-ask.bmp
+22100 key Backspace
+22200 key Backspace
+22300 key Backspace
+22400 key Backspace
+22500 key Backspace
+22600 key Backspace
+22700 key Backspace
+22800 type 5000
+23400 key Return
+24200 expect bank == 5000
+24300 expect gold == 295000
+# Gold out: the button over the stash.
+24400 down 164 93 panel
+24550 up 164 93 panel
+25200 shot /shots/withdraw-ask.bmp
+25300 key Backspace
+25400 key Backspace
+25500 key Backspace
+25600 key Backspace
+25700 key Backspace
+25800 key Backspace
+25900 key Backspace
+26000 type 2000
+26600 key Return
+27400 expect bank == 3000
+27500 expect gold == 297000
+27600 shot /shots/stashed.bmp
+27700 state saved
+27800 items
+27900 key Escape
+28500 expect noui 25
+28600 key Escape
+30000 down 400 260 panel
+30150 up 400 260 panel
+36000 shot /shots/menu.bmp
+36500 end

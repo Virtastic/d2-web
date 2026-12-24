@@ -1,0 +1,23 @@
+#include "Source/D2Game/Items/Items.h"
+#include "Source/D2Client/Game/Game/SGAMEDATA.h"
+#include "Source/D2Game/Unit/SUnit.h"
+#include "Source/D2Headers/d2_platform.h"
+
+namespace D2Game::ITEMS::Items {
+
+void __fastcall MissilesRemoveAll(::SGAMEDATA * pGame) {
+    D2UnitStrc** ppUnitSlot = pGame->pUnitList[4];
+    for (int nRemainingSlots = 0; nRemainingSlots < 0x80; nRemainingSlots++) {
+      D2UnitStrc* pUnit;
+      pUnit = *ppUnitSlot;
+      while (pUnit) {
+        D2UnitStrc* pFreeUnit = pUnit;
+        pUnit = UNIT::SUnit::GetNextUnit(pUnit);
+        UNIT::SUnit::FreeServerUnit(pGame, pFreeUnit);
+      }
+
+      ppUnitSlot++;
+    }
+}
+
+} // namespace D2Game::ITEMS::Items

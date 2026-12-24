@@ -1,0 +1,337 @@
+#include "Source/Bnclient/net_sid.h"
+#include "Source/Bnclient/BnDownload.h"
+#include "Source/Bnclient/BnMessQueue.h"
+#include "Source/Bnclient/BnSend.h"
+#include "Source/Bnclient/BnclientRoot.h"
+#include "Source/Bnclient/Bnet.h"
+#include "Source/Bnclient/Debug.h"
+#include "Source/Bnclient/SRP/SRP.h"
+#include "Source/D2Lang/D2Lang.h"
+#include "Source/Fog/Fog.h"
+#include "Source/globals/globals.h"
+#include "Source/Bnclient/Bnclient.globals.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/Bnclient/net_sid.data.h"
+
+namespace Bnclient::_net_sid {
+
+static uint32_t g_dwCdKeyClassicSize;
+static char * KeyClassic = 0;
+static uint32_t g_dwCdKeyOwnerSize;
+static char * KeyExpansion = 0;
+static char * KeyOwner = 0;
+
+// The eight bytes EncodeFile appends after the last block.
+struct D2BnEncodedTrailerStrc {
+    uint32_t dwDigest;
+    uint8_t nReserved;
+    uint8_t nLastBlockSize;
+    uint16_t wReserved;
+};
+
+void __thiscall InitializeKeys(char * pThis, volatile int32_t nSeed) {
+    uint8_t aRandom[0x70];
+    uint8_t aBlock[0x40];
+    uint8_t aDigest[20];
+    if (!pThis) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x4e);
+      exit(-1);
+    }
+
+    srand(0x4fa7);
+    uint8_t* pRandom = aRandom;
+    int nCount = sizeof(aRandom);
+    while (nCount--) {
+      *pRandom++ = (uint8_t)rand();
+    }
+
+    srand(_time32(nullptr));
+    int nKeyIdx = 0;
+    for (int i = 0; i < (int)sizeof(aBlock); ++i) {
+      if (!pThis[nKeyIdx]) {
+        nKeyIdx = 0;
+      }
+
+      aBlock[i] = pThis[nKeyIdx];
+      ++nKeyIdx;
+    }
+
+    ShaInitialize(0);
+    ShaHash(0, (uint32_t*)aBlock, (uint32_t*)aDigest);
+    ShaDestroy();
+    for (uint32_t i = 0; i < sizeof(aRandom); ++i) {
+      aRandom[i] ^= aDigest[i % sizeof(aDigest)];
+    }
+
+    for (int i = 0; i < 3; ++i) {
+      IdeaInitialize(i, nSeed, (uint32_t*)&aRandom[i * 16]);
+      ShaInitialize(i);
+      ShaHash(i, (uint32_t*)&aRandom[0x30], nullptr);
+    }
+}
+
+int32_t __fastcall DecodeFile(int * pnData, uint32_t nDataSize, char * szCDKey) {
+    uint8_t abBlocks[2][64];
+    uint8_t abDigest[20];
+    if (!pnData) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x91);
+      exit(-1);
+    }
+    if (!szCDKey) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x92);
+      exit(-1);
+    }
+
+    InitializeKeys(szCDKey, 0);
+    if (nDataSize <= 8) {
+      return 0;
+    }
+
+    nDataSize -= 8;
+    if (nDataSize & 0x3f) {
+      return 0;
+    }
+
+    uint32_t nRemaining = nDataSize;
+    uint32_t nBlock = 0;
+    while (nRemaining) {
+      memcpy(abBlocks[0], pnData, sizeof(abBlocks[0]));
+      ShaGetLastHash(0, (uint32_t*)abDigest);
+      if (!(nBlock & 7)) {
+        for (int i = 0; i < (int)_countof(abBlocks[0]); i += 8) {
+          IDEAEncryptDecrypt(0, (uint16_t*)&abBlocks[0][i], (short*)&abBlocks[1][i]);
+        }
+      } else {
+        memcpy(abBlocks[1], abBlocks[0], sizeof(abBlocks[0]));
+      }
+
+      for (int i = 0; i < (int)_countof(abBlocks[0]); i++) {
+        abBlocks[0][i] = abBlocks[1][i] - abDigest[(0x3f - i) % 0x14];
+      }
+
+      if (!(nBlock & 0xf)) {
+        ShaHash(0, (uint32_t*)abBlocks[0], nullptr);
+      }
+
+      nBlock++;
+      memcpy(pnData, abBlocks[0], sizeof(abBlocks[0]));
+      nRemaining -= 0x40;
+      pnData += 0x10;
+    }
+
+    D2BnEncodedTrailerStrc* pTrailer = (D2BnEncodedTrailerStrc*)pnData;
+    if (pTrailer->nReserved > 0) {
+      IdeaDestroy();
+      ShaDestroy();
+      return 0;
+    }
+
+    ShaGetLastHash(0, (uint32_t*)abDigest);
+    if (pTrailer->dwDigest != *(uint32_t*)abDigest) {
+      IdeaDestroy();
+      ShaDestroy();
+      return 0;
+    }
+
+    nDataSize += pTrailer->nLastBlockSize;
+    nDataSize -= 0x40;
+    IdeaDestroy();
+    ShaDestroy();
+    return nDataSize;
+}
+
+// Length of the NUL-terminated string at szText including its terminator, scanning at most
+// nSize bytes and never more than nMax; 0 when no terminator is found in that range.
+static inline uint32_t GetTerminatedLength(const char* szText, uint32_t nSize, uint32_t nMax) {
+    uint32_t nLength = 0;
+    if (nMax >= nSize) {
+      nMax = nSize;
+    }
+
+    if (!nMax) {
+      return 0;
+    }
+
+    do {
+      --nMax;
+      ++nLength;
+      if (!*szText++) {
+        return nLength;
+      }
+    } while (nMax);
+
+    return 0;
+}
+
+static int32_t sDecodeAndCheckBuffer(int * pnData, uint32_t nDataSize) {
+    char szRandKey[20];
+    GenerateRandomString(szRandKey, sizeof(szRandKey));
+    uint32_t nDecodedLen = DecodeFile(pnData, nDataSize, szRandKey);
+    if (!nDecodedLen) {
+      return 0;
+    }
+
+    if (nDecodedLen >= nDataSize) {
+      return 0;
+    }
+
+    ((char*)pnData)[nDecodedLen] = '\0';
+    ++nDecodedLen;
+    if (!GetTerminatedLength((const char*)pnData, nDecodedLen, 0x80)) {
+      return 0;
+    }
+
+    return 1;
+}
+
+static uint32_t * sLoadAndDecodeCDKeyFile(uint32_t * szFileName, DWORD * pdwFileSize) {
+    *pdwFileSize = 0x400;
+    uint32_t* pLoadedKeyBuf;
+    Storm::Source::SFile::SFileLoadFile((char*)szFileName, (void**)&pLoadedKeyBuf, pdwFileSize, 1, (LPOVERLAPPED)0x0);
+    if (!(pLoadedKeyBuf && *pdwFileSize)) {
+      return nullptr;
+    }
+
+    int32_t bDecodeResult = sDecodeAndCheckBuffer((int*)pLoadedKeyBuf, *pdwFileSize);
+    if (!bDecodeResult) {
+      if (pLoadedKeyBuf) {
+        Storm::Source::SFile::SFileUnloadFile(pLoadedKeyBuf);
+      }
+
+      return nullptr;
+    }
+
+    return pLoadedKeyBuf;
+}
+
+void __stdcall DecodeAndLoadKeys() {
+    static uint32_t g_dwCdKeyExpansionSize;
+
+    char szFileName[260];
+    int i;
+    int* pFileBuf;
+    int* pResult;
+    if (KeyClassic || KeyOwner) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x213);
+      exit(-1);
+    }
+
+    sprintf(szFileName, "%s\\%s.gid", "font", "font");
+    KeyClassic = (char*)sLoadAndDecodeCDKeyFile((uint32_t*)szFileName, (DWORD*)&g_dwCdKeyClassicSize);
+    if (!KeyClassic) {
+      char szAlpha[20] = "vwaxdnirosucflbgt\\.";
+      char abIdx[35] = {4, 2, 16, 2, 17, 15, 13, 8, 14, 2, 13, 17, 9, 12, 3, 17, 11, 10, 7, 9, 8, 7, 17, 1, 2, 0, 6, 5, 4, 3, 18, 1, 2, 0, 19};
+      for (i = 0; abIdx[i] < 19; i++) {
+        szFileName[i] = szAlpha[abIdx[i]];
+      }
+      szFileName[i] = '\0';
+      g_dwCdKeyClassicSize = 0x400;
+      Storm::Source::SFile::SFileLoadFile(szFileName, (void**)&pFileBuf, (DWORD*)&g_dwCdKeyClassicSize, 1, (LPOVERLAPPED)0x0);
+      if (!(pFileBuf && g_dwCdKeyClassicSize)) {
+        pResult = nullptr;
+      } else if (!sDecodeAndCheckBuffer(pFileBuf, g_dwCdKeyClassicSize)) {
+        if (pFileBuf) {
+          Storm::Source::SFile::SFileUnloadFile(pFileBuf);
+        }
+        pResult = nullptr;
+      } else {
+        pResult = pFileBuf;
+      }
+      KeyClassic = (char*)pResult;
+    }
+
+    sprintf(szFileName, "%s\\%s.clh", "font", "font");
+    g_dwCdKeyOwnerSize = 0x400;
+    Storm::Source::SFile::SFileLoadFile(szFileName, (void**)&pFileBuf, (DWORD*)&g_dwCdKeyOwnerSize, 1, (LPOVERLAPPED)0x0);
+    if (!(pFileBuf && g_dwCdKeyOwnerSize)) {
+      pResult = nullptr;
+    } else if (!sDecodeAndCheckBuffer(pFileBuf, g_dwCdKeyOwnerSize)) {
+      if (pFileBuf) {
+        Storm::Source::SFile::SFileUnloadFile(pFileBuf);
+      }
+      pResult = nullptr;
+    } else {
+      pResult = pFileBuf;
+    }
+    KeyOwner = (char*)pResult;
+    if (!KeyOwner) {
+      char szAlpha[20] = "vwaxdnirosucflbgt\\.";
+      char abIdx[35] = {4, 2, 16, 2, 17, 15, 13, 8, 14, 2, 13, 17, 9, 12, 3, 17, 11, 10, 7, 9, 8, 7, 17, 11, 10, 7, 6, 5, 4, 3, 18, 1, 2, 0, 19};
+      for (i = 0; abIdx[i] < 19; i++) {
+        szFileName[i] = szAlpha[abIdx[i]];
+      }
+      szFileName[i] = '\0';
+      g_dwCdKeyOwnerSize = 0x400;
+      Storm::Source::SFile::SFileLoadFile(szFileName, (void**)&pFileBuf, (DWORD*)&g_dwCdKeyOwnerSize, 1, (LPOVERLAPPED)0x0);
+      if (!(pFileBuf && g_dwCdKeyOwnerSize)) {
+        pResult = nullptr;
+      } else if (!sDecodeAndCheckBuffer(pFileBuf, g_dwCdKeyOwnerSize)) {
+        if (pFileBuf) {
+          Storm::Source::SFile::SFileUnloadFile(pFileBuf);
+        }
+        pResult = nullptr;
+      } else {
+        pResult = pFileBuf;
+      }
+      KeyOwner = (char*)pResult;
+    }
+
+    if (BnSend::D2CheckExpansionGame()) {
+      char szAlpha[26] = "vwaxdnirosucflbgt\\.mpyeh8";
+      char abIdx[38] = {4, 2, 16, 2, 17, 15, 13, 8, 14, 2, 13, 17, 11, 23, 2, 7, 9, 17, 2, 19, 17, 11, 8, 12, 17, 2, 19, 14, 13, 3, 14, 8, 1, 18, 11, 8, 12, 39};
+      for (i = 0; (uint8_t)abIdx[i] < 26; i++) {
+        szFileName[i] = szAlpha[abIdx[i]];
+      }
+      szFileName[i] = '\0';
+      g_dwCdKeyExpansionSize = 0x400;
+      Storm::Source::SFile::SFileLoadFile(szFileName, (void**)&pFileBuf, (DWORD*)&g_dwCdKeyExpansionSize, 1, (LPOVERLAPPED)0x0);
+      if (!(pFileBuf && g_dwCdKeyExpansionSize)) {
+        pResult = nullptr;
+      } else if (!sDecodeAndCheckBuffer(pFileBuf, g_dwCdKeyExpansionSize)) {
+        if (pFileBuf) {
+          Storm::Source::SFile::SFileUnloadFile(pFileBuf);
+        }
+        pResult = nullptr;
+      } else {
+        pResult = pFileBuf;
+      }
+      KeyExpansion = (char*)pResult;
+    }
+
+    if (szFileName[0] != '\0') {
+      char* p = szFileName;
+      do {
+        *p = '\0';
+        p++;
+      } while (*p != '\0');
+    }
+}
+
+void __stdcall FreeKeys() {
+    if (KeyClassic) {
+      Storm::Source::SFile::SFileUnloadFile(KeyClassic);
+      KeyClassic = 0;
+    }
+    if (!KeyOwner) {
+      return;
+    }
+
+    Storm::Source::SFile::SFileUnloadFile(KeyOwner);
+    KeyOwner = 0;
+}
+
+char * __stdcall GetCdKeyOwner() {
+    return KeyOwner;
+}
+
+char * __fastcall GetCdKeyByType(int32_t nProductType) {
+    char* pKey = KeyExpansion;
+    if (nProductType) {
+      return pKey;
+    }
+
+    pKey = KeyClassic;
+    return pKey;
+}
+
+} // namespace Bnclient::_net_sid

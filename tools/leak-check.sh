@@ -13,13 +13,14 @@ say() { echo "LEAK [$1]:"; sed 's/^/  /' | head -20; fail=1; }
 PATS=(
   "private-ip|\\b(192\\.168\\.[0-9]+\\.[0-9]+|10\\.[0-9]+\\.[0-9]+\\.[0-9]+|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9]+\\.[0-9]+)\\b"
   "home-path|/home/[a-z]+/|C:\\\\\\\\Users\\\\\\\\|/Users/[a-z]+/"
-  "person|\\bMike\\b|mstavridis|Stavridis"
   "agent-loop|\\b(CLAUDE\\.md|AGENTS\\.md|HANDOFF\\.md|OBJECTIVE\\.md|GOAL\\.md|plane\\.mjs|spawn-plan|ledger\\.mjs|re-d2(common|game|client)|merge-runner|vector-capture|subagent|coordinator)\\b|docs/(re|agents)/|tools/capture|d2-web-private"
   "secret|(ghp_[A-Za-z0-9]{20,}|github_pat_|sk-ant-|sk-[A-Za-z0-9]{32,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|xox[bp]-)"
-  "repo-map|\\b(redivivus|d2decomped|psi29a)\\b"
   "queue-id|\\bOPEND2-[0-9]+\\b"
   "jargon|\\b(ledger|s39[0-9]{2}|coord-merge)\\b"
 )
+# words of this machine's own, one name|pattern a line, kept beside the git data and never in it
+words="$(git rev-parse --git-common-dir)/info/leak-words"
+[ -f "$words" ] && while IFS= read -r p; do [ -n "$p" ] && PATS+=("$p"); done < "$words"
 MSG_PATS=( "ai-trailer|^(Co-Authored-By|Claude-Session|Generated with)|claude\\.ai/code|@anthropic\\.com" "identity|@gmail\\.com"
   "re-address|\\b(D2[A-Za-z]+|Fog|Storm|BNClient|Bnclient)(\\.dll)?\\+0x[0-9A-Fa-f]+|\\b0x[0-9A-Fa-f]{5,}\\b" )
 
@@ -40,18 +41,18 @@ case "$mode" in
 esac
 [ -z "$files" ] && exit 0
 
-DENY='(^|/)(\.claude|\.private|desktop|tests|third-party|scenarios|harness-out|coverage|vectors|reference|ghidra|retail|shots|iso)(/|$)|^docs/(re|agents)/|^tools/(re|capture|progress|showcase)(/|$)|(^|/)(CLAUDE|AGENTS|HANDOFF|OBJECTIVE|GOAL|GOAL_BNET|README-BUILD|goal-[a-z0-9-]+)\.md$|\.(dll|exe|mpq|iso|cab|gpr|gzf|rep|dc6|dcc|dt1|ds1|cof|wav|log|tsv)$|^tools/(plane|spawn-plan|ledger|defects|claims-reap)\.|^test/fixtures/bnet-tos-[a-z]+\.txt$|^src/core/realm/bnclient_(key26|batch_10080)\.|(^|/)patch-113c\.patch$|^tools/(manifest-add\.mjs|manifest_lock\.py)$'
+DENY='^game(/|$)|(^|/)(\.claude|\.private|desktop|tests|third-party|scenarios|harness-out|coverage|vectors|reference|ghidra|retail|shots|iso)(/|$)|^docs/(re|agents)/|^tools/(re|capture|progress|showcase)(/|$)|(^|/)(CLAUDE|AGENTS|HANDOFF|OBJECTIVE|GOAL|GOAL_BNET|README-BUILD|goal-[a-z0-9-]+)\.md$|\.(dll|exe|mpq|iso|cab|gpr|gzf|rep|dc6|dcc|dt1|ds1|cof|wav|log|tsv)$|^tools/(plane|spawn-plan|ledger|defects|claims-reap)\.'
 # the SGD2FreeRes widescreen HUD art (third-party mod, redistributable under its AGPLv3) is the one .dc6 allowed in git
-h=$(printf '%s\n' "$files" | grep -E "$DENY" | grep -vE '^docs/screenshots/|^play/freeres/(D2MR|NeoD2MR)[A-Za-z]+\.dc6$'); [ -n "$h" ] && say "private path" <<< "$h"
+h=$(printf '%s\n' "$files" | grep -E "$DENY" | grep -vE '^docs/screenshots/|^web/freeres/(D2MR|NeoD2MR)[A-Za-z]+\.dc6$'); [ -n "$h" ] && say "private path" <<< "$h"
 h=$(printf '%s\n' "$files" | grep -iE '\.(png|jpg)$' | grep -vE '^docs/screenshots/'); [ -n "$h" ] && say "image outside docs/screenshots" <<< "$h"
 
-# one git grep per pattern over all files at once (-I skips binaries); the checker and .gitignore name
-# the private paths on purpose
+# one git grep per pattern over all files at once (-I skips binaries); the checker names the private paths on
+# purpose, and LICENSE.MIT is a notice kept as it was given
 for p in "${PATS[@]}"; do
   if [ "$mode" = --all ]; then
-    h=$(git grep "${opt[@]}" -I -nE "${p#*|}" "${src[@]}" -- . ':!tools/leak-check.sh' ':!.gitignore' 2>/dev/null)
+    h=$(git grep "${opt[@]}" -I -nE "${p#*|}" "${src[@]}" -- . ':!tools/leak-check.sh' ':!LICENSE.MIT' 2>/dev/null)
   else
-    h=$(printf '%s\0' $files | xargs -0 git grep "${opt[@]}" -I -nE "${p#*|}" "${src[@]}" -- ':!tools/leak-check.sh' ':!.gitignore' 2>/dev/null)
+    h=$(printf '%s\0' $files | xargs -0 git grep "${opt[@]}" -I -nE "${p#*|}" "${src[@]}" -- ':!tools/leak-check.sh' ':!LICENSE.MIT' 2>/dev/null)
   fi
   [ -n "$h" ] && say "${p%%|*}" <<< "$h"
 done

@@ -1,0 +1,222 @@
+#include "Source/D2Client/UI/Button/ButtonWrapper.h"
+#include "Source/D2Client/ButtonWrapper.h"
+#include "Source/D2Client/UI/Button/ButtonImplementation.h"
+#include "Source/D2Client/UI/EscMenu.h"
+#include "3rdparty/crashy/include/crashy/crashy.h"
+#include "Source/Storm/Storm.h"
+#include "Source/Storm/Source/SMem.h"
+#include "Source/Bnclient/BnSend.h"
+#include "Source/Bnclient/SRP/SRP.h"
+#include "Source/Bnclient/net_sid.h"
+#include "Source/D2CMP/D2CMP.h"
+#include "Source/D2CMP/Src/Codec.h"
+#include "Source/D2CMP/Src/LRUCache.h"
+#include "Source/D2CMP/Src/Tilecmp.h"
+#include "Source/D2Client/ClientModeInGame.h"
+#include "Source/D2Client/Engine/Cursor.h"
+#include "Source/D2Client/D2BNetGatewayAccessStr.h"
+#include "Source/D2Client/D2Client.globals.h"
+#include "Source/D2Client/D2SCmdTransactionResultsStrc.h"
+#include "Source/D2Client/D2GfxMemoryStrc.h"
+#include "Source/D2Client/D2GfxSettingsStrc.h"
+#include "Source/D2Client/D2IniConfigStrc.h"
+#include "Source/D2Client/Draw/dLightMap.h"
+#include "Source/D2Client/Game/Env.h"
+#include "Source/D2Client/Engine/Gfx.h"
+#include "Source/D2Client/Game/Draw.h"
+#include "Source/D2Client/Game/Game.h"
+#include "Source/D2Client/Game/Record.h"
+#include "Source/D2Client/Game/SCmd.h"
+#include "Source/D2Client/Game/Sound.h"
+#include "Source/D2Client/Sound/Sound.h"
+#include "Source/D2Client/UI/Automap.h"
+#include "Source/D2Client/UI/Chat.h"
+#include "Source/D2Client/UI/CmdTbl.h"
+#include "Source/D2Client/UI/EscMenu.h"
+#include "Source/D2Client/UI/Inv.h"
+#include "Source/D2Client/UI/Panel.h"
+#include "Source/D2Client/UI/Path.h"
+#include "Source/D2Client/UI/QuestLog.h"
+#include "Source/D2Client/UI/ShowItems.h"
+#include "Source/D2Client/UI/SkillDesc.h"
+#include "Source/D2Client/UI/SpellSel.h"
+#include "Source/D2Client/UI/Text.h"
+#include "Source/D2Client/UI/UseItem.h"
+#include "Source/D2Client/UI/Waypoint.h"
+#include "Source/D2Client/UI/npcmenu.h"
+#include "Source/D2Client/UI/npcmenu/Merc.h"
+#include "Source/D2Client/UI/ui.h"
+#include "Source/D2Client/Unit/Item.h"
+#include "Source/D2Client/Unit/Missile.h"
+#include "Source/D2Client/Unit/Monster.h"
+#include "Source/D2Client/Unit/Object.h"
+#include "Source/D2Client/Unit/Player.h"
+#include "Source/D2Client/Unit/PlrSkills.h"
+#include "Source/D2Client/Unit/UnitSnd.h"
+#include "Source/D2Common/D2Common.h"
+#include "Source/D2Common/Composit/Composit.h"
+#include "Source/D2Common/D2Common.globals.h"
+#include "Source/D2Common/D2SeedStrc.h"
+#include "Source/D2Common/DataTbls/ItemTbls.h"
+#include "Source/D2Common/DataTbls/MonsterTbls.h"
+#include "Source/D2Common/Dungeon/Dungeon.h"
+#include "Source/D2Common/Drlg/D2DrlgLevelDataList.h"
+#include "Source/D2Common/Drlg/D2DrlgReplaceRoomStrc.h"
+#include "Source/D2Common/Drlg/Drlg.h"
+#include "Source/D2Common/Drlg/OutSiege.h"
+#include "Source/D2Common/Inventory/Inventory.h"
+#include "Source/D2Common/Items/ItemMods.h"
+#include "Source/D2Common/Items/Items.h"
+#include "Source/D2Common/Logging/ProfCore.h"
+#include "Source/D2Common/Merc.h"
+#include "Source/D2Common/Skills/Skills.h"
+#include "Source/D2Common/Unit.h"
+#include "Source/D2Game/D2Game.h"
+#include "Source/D2Game/D2QuestDataStrc.h"
+#include "Source/D2Game/Game/Arena.h"
+#include "Source/D2Game/Game/Task.h"
+#include "Source/D2Game/Monster/Ai/AI.h"
+#include "Source/D2Game/Monster/Ai/Baal.h"
+#include "Source/D2Game/Monster/MonsterMode.h"
+#include "Source/D2Game/Objects/Objects.h"
+#include "Source/D2Game/Player/PlayerMsg.h"
+#include "Source/D2Game/Quests/QUESTS.h"
+#include "Source/D2Game/Skills/Items.h"
+#include "Source/D2Game/Skills/SkillAss.h"
+#include "Source/D2Game/Unit/SUnitDmg.h"
+#include "Source/D2Game/Unit/sunitproxy.h"
+#include "Source/D2Lang/D2Lang.h"
+#include "Source/D2Lang/D2LangRoot.h"
+#include "Source/D2Lang/StrTable/strtable.h"
+#include "Source/D2Win/D2Win.h"
+#include "Source/D2Win/D2Win.globals.h"
+#include "Source/D2Win/Src/D2Comp.h"
+#include "Source/D2Win/Src/D2WinFont.h"
+#include "Source/D2gfx/D2gfx.public.h"
+#include "Source/D2gfx/Src/D2GFX.h"
+#include "Source/Fog/Fog.h"
+#include "Source/Fog/D2MemoryManagerStrc.h"
+#include "Source/Fog/D2PoolManagerStrc.h"
+#include "Source/Fog/D2QServerStrc.h"
+#include "Source/Fog/Memory.h"
+#include "Source/Fog/Save.h"
+#include "Source/Fog/Source/SFile.h"
+#include "Source/Fog/Source/SSComp.h"
+#include "Source/Fog/Src/LogManager.h"
+#include "Source/Storm/3rdparty/zlib/deflate.h"
+#include "Source/Storm/H/stpl.h"
+#include "Source/Storm/Source/SCMD.h"
+#include "Source/Storm/Source/SComp.h"
+#include "Source/Storm/Source/SErr.h"
+#include "Source/Storm/Source/SFile.h"
+#include "Source/Storm/Source/SMem.h"
+#include "Source/Storm/Storm.globals.h"
+#include "Source/Storm/StormRoot.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Client/UI/UIWidgetClasses.h"
+#include <new>
+#include "Source/D2Client/UI/Dialog.h"
+#include "Source/D2Client/UI/UIWidget.h"
+#include "Source/Fog/Debug.h"
+
+namespace D2Client::UI::Button::ButtonWrapper {
+
+void __thiscall Destructor(::ButtonWrapper * pThis) {
+    // Frame slots -16..-4 are ONE object: &pPrevExcList is passed out and the callee reaches the rest by byte
+    // offset.
+    struct __frame0_t {
+      void* pPrevExcList;
+      PFN_CrtExceptionFilter* pfnPrevExceptionFilter;
+      int32_t nEhState;
+    };
+    struct EhState0 {
+      ::ButtonWrapper* pThis;
+      __forceinline EhState0(::ButtonWrapper* pThis_) {
+        this->pThis = pThis_;
+        pThis->pVtable = (ButtonWrapperVtable*)(void*)ButtonWrapper::vftable;
+      }
+      __forceinline ~EhState0() {
+        ((UIWidgetBase*)pThis)->~UIWidgetBase();
+      }
+    };
+    EhState0 eh0{pThis};
+    ::ButtonImplementation* this_00 = pThis->pImplementation;
+    if (this_00) {
+      this_00->pVtable->ScalarDeletingDestructor(this_00, 1);
+    }
+}
+
+::ButtonWrapper * __thiscall ScalarDeletingDestructor(::ButtonWrapper * pThis, uint32_t nFlags) {
+    ButtonWrapper::Destructor(pThis);
+    if (nFlags & 1 && pThis) {
+      Storm::Source::SMem::SMemFree(pThis, "delete", -1, 0);
+    }
+
+    return pThis;
+}
+
+int __thiscall OnMouseWheel(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnMouseWheel(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+int __thiscall OnMouseDown(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnMouseDown(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+int __thiscall OnMouseUp(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnMouseUp(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+int __thiscall OnMouseMove(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnMouseMove(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+void __thiscall Draw(::ButtonWrapper * pThis) {
+    pThis->pImplementation->pVtable->Draw(pThis->pImplementation);
+}
+
+int __thiscall OnChar(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnChar(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+int __thiscall OnDownArrow(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnDownArrow(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+int __thiscall OnUpArrow(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnUpArrow(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+int __thiscall OnRightArrow(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnRightArrow(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+int __thiscall OnLeftArrow(::ButtonWrapper * pThis, D2UIMouseMsgStrc * pMsg) {
+    int nResult = pThis->pImplementation->pVtable->OnLeftArrow(pThis->pImplementation, pMsg);
+    return nResult;
+}
+
+int __thiscall GetValue(::ButtonWrapper * pThis) {
+    int nResult = pThis->pImplementation->pVtable->GetValue(pThis->pImplementation);
+    return nResult;
+}
+
+void __thiscall SetAccelerator(::ButtonWrapper * pThis, BOOL bEnable) {
+    pThis->pImplementation->pVtable->SetAccelerator(pThis->pImplementation, bEnable);
+}
+
+} // namespace D2Client::UI::Button::ButtonWrapper
+
+ButtonWrapperClass::ButtonWrapperClass(int nPosX, int nPosY, int nButtonKind, int (*pfnOnActivate)()) {
+    pVtable = (UIWidgetVtable*)(void*)D2Client::UI::Button::ButtonWrapper::vftable;
+    pImplementation = (::ButtonImplementation*)new ButtonImplementationClass(nPosX, nPosY, nButtonKind, pfnOnActivate);
+}
+

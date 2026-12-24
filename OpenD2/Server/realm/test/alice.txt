@@ -1,0 +1,32 @@
+# expect: account alice: made
+# expect: alice on the realm
+# expect: character Conan .*made
+# expect: Conan entered
+6000 click 400 300
+8000 click 400 350
+13000 click 400 554
+17000 click 592 496
+19000 click 403 335
+19500 type alice
+20000 click 403 388
+20500 type secret1
+21000 click 403 442
+21500 type secret1
+22500 click 690 555
+25000 click 590 496
+34500 click 117 498
+37000 click 400 330
+39000 type Conan
+40000 click 690 555
+48000 click 85 470
+53000 type hello from alice
+53500 key Return
+60000 shot /shots/chat.bmp
+62000 click 592 459
+64000 click 522 155
+64500 type party
+66000 click 682 421
+87000 shot /shots/joined.bmp
+108000 shot /shots/game.bmp
+125000 shot /shots/game2.bmp
+126000 quit

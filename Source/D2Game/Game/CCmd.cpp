@@ -1,0 +1,216 @@
+#include "Source/D2Game/Game/CCmd.h"
+#include "Source/D2Client/D2BattleNetEventCallbackTable.h"
+#include "Source/D2Client/D2ClientStrc.h"
+#include "Source/D2Client/Game/Game/SGAMEDATA.h"
+#include "Source/D2Common/D2UnitStrc.h"
+#include "Source/D2Game/Game/Clients.h"
+#include "Source/D2Game/Game/Server.h"
+#include "Source/D2Game/Game/Server/ServerCmd.h"
+#include "Source/D2Game/Player/PlayerMsg.h"
+#include "Source/D2Net/D2Net.h"
+#include "Source/Fog/Fog.h"
+#include "Source/D2Headers/d2_platform.h"
+#include "Source/D2Game/Game/Server.data.h"
+#include "Source/D2Headers/D2UnitAccess.h"
+#include "Source/D2Headers/D2MaxPlayers.h"
+
+namespace D2Game::GAME::CCmd {
+
+// Checks if the given server token represents the first game in a session. Returns status code (0=success, 6=error).
+static int __stdcall sIsTokenFirstGame(int nMode, int nClientVersion, char * szCharName) {
+    int nResult = 0;
+    if (nMode != 1) {
+      return 6;
+    }
+
+    uint32_t nToken = Server::IsTokenValid(1);
+    if (!nToken) {
+      return 6;
+    }
+
+    ::SGAMEDATA* pGame = Server::QServerFindAndLockGame(nToken);
+    if (!pGame) {
+      return 6;
+    }
+    if (nClientVersion != 0xe) {
+      nResult = 0x10;
+    } else if (pGame->nClientsCount >= D2_MAX_PLAYERS) {
+      nResult = 0xf;
+    } else {
+      BOOL bNameOk = 0;
+      if (*szCharName != '\0' && szCharName[1] != '\0') {
+        char* pCursor = szCharName;
+        for (int nCharIdx = 0; nCharIdx < 0x10; nCharIdx++) {
+          if (*pCursor++ == '\0') {
+            bNameOk = 1;
+            break;
+          }
+        }
+      }
+
+      if (bNameOk) {
+        for (D2ClientStrc* pClient = Clients::GetFirstClientOfGame(pGame); pClient; pClient = Clients::GetNext(pClient)) {
+          char* szClientName = Clients::GetCharName(pClient);
+          if (szClientName && !Storm::Source::SSTR::SStrCmpI(szClientName, szCharName, 0x10)) {
+            nResult = 6;
+            break;
+          }
+        }
+      } else {
+        nResult = 6;
+      }
+    }
+
+    Server::Unlock(pGame);
+    return nResult;
+}
+
+// Whether an uploaded save chunk (0x6C) is one the server takes. The original game halts the server on
+// a total of 0x2000 or more and on a chunk past the total; here the sender is dropped instead. A realm
+// server takes no character from a client. A client that sends its own save passes unchanged.
+static bool sIsUploadChunkAcceptable(uint32_t nClientId, const D2GSMsg6CUploadSaveStrc * pMsg) {
+    if (BattleNetServerService && BattleNetServerService->fpGetDatabaseCharacter) {
+      return false;
+    }
+    // The sender's last chunk is empty when the file is a multiple of 255 bytes.
+    if (!pMsg->nChunkSize) {
+      return false;
+    }
+
+    bool bAcceptable = pMsg->nTotalSize < 0x2000;
+    if (D2ClientStrc* pClient = Clients::GetClientByToken(nClientId)) {
+      // Bit 8: the upload is complete.
+      bAcceptable = bAcceptable && !(pClient->fClientFlags & 8) && pClient->nSaveOpenSize + pMsg->nChunkSize <= pMsg->nTotalSize;
+      Clients::LeaveCriticalSectionClientById(nClientId);
+    }
+    if (!bAcceptable) {
+      D2Net::Game::Server::AddClientToHackList(nClientId, ".\\GAME\\CCmd.cpp", 0x1a8);
+    }
+
+    return bAcceptable;
+}
+
+// D2GS server-side dispatcher for the game-setup / session control packet family (opcodes 0x67..0x70, indexed
+// by pPacket[1]-0x67). Reads the client id from pPacket[0] and routes: 0=GAMELOGON_SP (single-player create
+// via CreateSingleplayerGame), 1=GAMELOGON_MULTI (token-first-game anti-cheat check, IsValidChecks then
+// SrvJoinGame), 2=LEAVEGAME, 3=REQUESTHOSTEDGAMES, 4=JOINGAME (SrvJoinAct), 5=UPLOADSAVE (halts unrecoverably
+// if save size >0x1fff), 6=PING (SendPong), 7=FINDME_6E, 9=force-disconnect (sets QServer
+// nForceTimeoutDisconnect). Most branches gate the action behind a per-command validity/allowed check.
+// Returns via Fog::Debug::GuardStack. pCritSec is the clients-list critical section (released on the
+// force-disconnect path).
+void __fastcall ProcessClientMessageGameSetup(D2GSClientMsgEnvelopeStrc * pPacket, int32_t nPacketSize) {
+    const uint32_t nClientId = pPacket->nClientId;
+    pPacket = (D2GSClientMsgEnvelopeStrc*)((char*)pPacket + 4);
+    switch (((D2GSGameSetupMsgUnion*)pPacket)->nOpcode) {
+      case 'g':
+        /* D2GS_GAMELOGON_SP */ if (Server::InitGameChecks(nClientId, &((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP)) {
+          Server::CreateSingleplayerGame(nClientId, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.szGameName, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.eHostGameType, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.ePlayerClass, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.szCharName, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.nArena, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.eArenaFlags, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.nTemplate, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.nArenaReserved1, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.nArenaReserved2, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.nDifficulty, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonSP.nLanguageCode, 0, 0);
+        }
+        break;
+
+      case 'm':
+        /* D2GS_PING */ Server::SendPong(nClientId, ((D2GSGameSetupMsgUnion*)pPacket)->sPing.nPingTime, ((D2GSGameSetupMsgUnion*)pPacket)->sPing.nSeqNum, 0);
+        break;
+
+      case 'h': {
+        /* D2GS_GAMELOGON_MULTI */ uint32_t dwCharData3 = 0;
+        uint32_t dwCharData4 = 0;
+        Server::SrvLog(6, "[JOIN 1] %d clientid - Begin", nClientId);
+        if (!BattleNetServerService) {
+          const int nReason = sIsTokenFirstGame((uint32_t)((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.nGameToken, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.dwClientVersion, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.szCharName);
+          if (nReason) {
+            Server::ServerCmd::SendConnectionRefused(nClientId, nReason);
+            D2Net::Game::Server::AddClientToHackList(nClientId, ".\\GAME\\CCmd.cpp", 0x14b);
+            // A refused client does not go on to join.
+            break;
+          }
+        }
+
+        char szCharName[52];
+        uint32_t nValidCheckResult;
+        uint32_t dwCharData1;
+        uint32_t dwCharData2;
+        szCharName[0] = '\0';
+        if (Server::IsValidChecks(nClientId, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.nGameToken, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.nCharClass, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.szCharName, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.dwGameHash, szCharName, &nValidCheckResult, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.nLanguage, &dwCharData1, &dwCharData2, &dwCharData3, &dwCharData4, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.dwClientVersion)) {
+          Server::SrvJoinGame(nClientId, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.nGameToken, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.nCharClass, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.szCharName, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.dwGameHash, szCharName, nValidCheckResult, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.nLanguage, dwCharData1, dwCharData2, dwCharData3, dwCharData4, ((D2GSGameSetupMsgUnion*)pPacket)->sGameLogonMulti.dwClientVersion);
+        }
+        break;
+      }
+
+      case 'i':
+        /* D2GS_LEAVEGAME */ if (Server::IsClientAllowedToLeave(nClientId)) {
+          Server::LeaveServer2(nClientId, 1);
+        }
+        break;
+
+      case 'j':
+        /* D2GS_REQUESTHOSTEDGAMES */ if (Server::IsHostedGamesRequestAllowed(nClientId)) {
+          Server::RequestHostedGames2(nClientId);
+        }
+        break;
+
+      case 'k':
+        /* D2GS_JOINGAME */ if (Server::IsClientAllowedToJoin(nClientId)) {
+          Server::SrvJoinAct(nClientId);
+        }
+        break;
+
+      case 'l':
+        /* D2GS_UPLOADSAVE */ if (sIsUploadChunkAcceptable(nClientId, &((D2GSGameSetupMsgUnion*)pPacket)->sUploadSave) && Server::IsUploadedSaveAllowed(nClientId)) {
+          Server::ReceiveUploadedSave(nClientId, &((D2GSGameSetupMsgUnion*)pPacket)->sUploadSave);
+        }
+        break;
+
+      case 'n':
+        /* D2GS_FINDME_6E */ if (Server::FindMe6EHandler(nClientId)) {
+          Server::QServerAlternativeDisconnect(nClientId, 0);
+        }
+        break;
+
+      case 'p': {
+        /* D2GS Unknown (might be another disconnect) */ D2ClientStrc* pClient = Clients::GetClientByToken(nClientId);
+        if (pClient) {
+          pClient->tQServerExt.nForceTimeoutDisconnect = 1;
+          Clients::LeaveCriticalSectionClientById(nClientId);
+        }
+        break;
+      }
+    }
+}
+
+// IN-GAME PACKET HANDLER: Processes player actions (movement, skills, items).
+// Packet dispatch via a table (103 opcodes):
+// - 0x01-0x05: Movement (walk, run, teleport)
+// - 0x0C: Skill cast on target
+// - 0x16-0x1A: Item actions (pickup, drop, equip, use)
+// - 0x2F-0x32: NPC interaction (buy, sell, hire)
+// - 0x49-0x4B: Portal/waypoint travel
+// Validates action → executes or queues timer → state change in next tick
+// NO client-side prediction - server is single source of truth.
+// Lag = delayed response, never desync.
+void __fastcall ProcessClientMessage(char * pBytes, uint32_t nSize) {
+    int32_t nClientId = *(int32_t*)pBytes;
+    char* pPacket = pBytes + 4;
+    ::SGAMEDATA* pGame = Server::FindGameByClientId(nClientId);
+    if (!pGame) {
+      Server::SrvLog(9, "[ProcessClientMessage] Client %d is not in any game", nClientId);
+      return;
+    }
+
+    D2ClientStrc* pClient = Clients::GetClientFromGmeByClientId(pGame, nClientId);
+    if (!pClient) {
+      Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x1f9);
+      exit(-1);
+    }
+
+    DWORD dwTick = GetTickCount();
+    pClient->dwTimeOut = dwTick;
+    D2UnitStrc* pUnit = Clients::ClientGetControlUnit(pClient, 0);
+    if (pUnit && (pUnit ? UnitGetType(pUnit) : UNIT_COUNT) == UNIT_PLAYER) {
+      PLAYER::PlayerMsg::HandleIncomingPacketAfterClientCheck(pGame, pUnit, pPacket, nSize);
+    }
+
+    Server::Unlock(pGame);
+}
+
+} // namespace D2Game::GAME::CCmd
