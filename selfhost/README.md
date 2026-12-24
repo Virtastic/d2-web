@@ -3,10 +3,10 @@
 One line installs the server on a Linux machine: the page and the Battle.net realm, from a package built beforehand.
 No source tree and no compiler on that machine. A player opens the address and plays.
 
-    curl -fsSL https://<server>/install.sh | D2_PACKAGE_URL=https://<server> bash -s -- /path/to/your/mpq-folder
+    curl -fsSL https://github.com/Virtastic/d2-web/releases/latest/download/install.sh | D2_PACKAGE_URL=https://github.com/Virtastic/d2-web/releases/latest/download bash -s -- /path/to/your/mpq-folder
 
-`<server>` stands for wherever the package is offered; there is no default. The package holds no game
-files: `selfhost/pack` refuses to put one in.
+`D2_PACKAGE_URL` is wherever the package is offered, here this project's newest release; there is no default. The
+package holds no game files: `selfhost/pack` refuses to put one in.
 
 ## What the host needs
 

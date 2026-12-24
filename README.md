@@ -13,7 +13,7 @@ WebGPU, with a dedicated game server and a Battle.net realm that anyone can host
 Diablo II with Lord of Destruction. On the page you choose the folder it is in; the files are read in your browser and
 stay on your computer.
 
-> **This is a beta.** All seven classes start and play, alone or together on a realm, with sound, music, saves and a
+> **What to expect.** All seven classes start and play, alone or together on a realm, with sound, music, saves and a
 > wide view that fits the window. Nobody has yet played it through all five acts, so expect to find bugs, and please
 > [report them](https://github.com/Virtastic/d2-web/issues). Weak graphics cards and phones are little tested.
 
@@ -27,8 +27,14 @@ stay on your computer.
 
 ## Host it
 
-Page and realm together, on a Linux machine with Docker: [selfhost/README.md](selfhost/README.md). Players make
-accounts on your realm, and their realm characters are kept on your server.
+Page and realm together, with one line on a Linux machine with Docker:
+
+```sh
+curl -fsSL https://github.com/Virtastic/d2-web/releases/latest/download/install.sh | D2_PACKAGE_URL=https://github.com/Virtastic/d2-web/releases/latest/download bash -s -- /path/to/your/mpq-folder
+```
+
+Players make accounts on your realm, and their realm characters are kept on your server. Who may come in, a public
+address, updates and backups: [selfhost/README.md](selfhost/README.md).
 
 ## Build it
 
