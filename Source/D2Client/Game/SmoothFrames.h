@@ -14,6 +14,8 @@ constexpr int kScreen = -1;  // the panels: they stay
 constexpr int kWorld = -2;   // the ground and walls: they move with the camera
 constexpr int kCursor = -3;  // follows the mouse
 
+// Whether frames are drawn between ticks at all.
+bool IsOn();
 // Around the one draw of a game tick: everything it sends the renderer is kept.
 void BeginTickFrame();
 void EndTickFrame();

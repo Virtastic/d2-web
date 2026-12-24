@@ -904,8 +904,12 @@ void Message(uint32_t uMsg) {
     }
 }
 
+bool IsOn() {
+    return GetMode() != Mode::Off && Win32Posix::gpSmoothPresenter;
+}
+
 void BeginTickFrame() {
-    if (GetMode() == Mode::Off || !Win32Posix::gpSmoothPresenter) {
+    if (!IsOn()) {
         return;
     }
     s_t.bEnded = false;

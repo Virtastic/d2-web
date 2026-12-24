@@ -12,6 +12,9 @@
 28000 timeout 400
 28100 travel 2
 28200 expect area == 2
+# Off the border: beside it, the step out of the portal can end back in the camp.
+28250 goto 5040 4260
+28260 expect area == 2
 28300 key I
 29500 use tsc inv right
 31000 expect noitem tsc

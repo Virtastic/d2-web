@@ -2202,14 +2202,23 @@ uint32_t __stdcall GameLoopFrame(uint32_t dwUnused) {
       D2Game::GAME::Server::QServerDispatchAndCleanup(0, 0);
     }
 
+    // With frames drawn between ticks (SmoothFrames.cpp) a game on a server keeps single player's
+    // beat: what the server sends waits for the tick that shows it, so the frame kept from the
+    // tick before stays good until then, and only a tick draws.
+    const bool bBetweenTicks = geGameType != GAMETYPE_SINGLEPLAYER && geGameType != GAMETYPE_SINGLEPLAYER_UNCAPPED &&
+                               ServerLoadingComplete && !didTick && SmoothFrames::IsOn();
+
     // Client side packet receiving and processing.
-    D2GSHandleAllNonVariableSizePackets();
-    UI::Chat::ProcessBattleNetMessage();
-    D2MCPClient::McpConnect::ReadAndParsePacket();
+    if (!bBetweenTicks) {
+      D2GSHandleAllNonVariableSizePackets();
+      UI::Chat::ProcessBattleNetMessage();
+      D2MCPClient::McpConnect::ReadAndParsePacket();
+    }
     CheckConnectionTimeouts();
     if (ServerLoadingComplete) {
       if (geGameType != GAMETYPE_SINGLEPLAYER && geGameType != GAMETYPE_SINGLEPLAYER_UNCAPPED) {
         if (didTick) {
+          SmoothFrames::Stale();
           ClientSideGameLoop();
           gClientGameData.uGlobalElapsed += uGlobalTickCountB - frameElapsed;
           didClientLoop = 1;
@@ -2222,7 +2231,7 @@ uint32_t __stdcall GameLoopFrame(uint32_t dwUnused) {
           if (gnFrameSkipCounter > nFrameSkipLevel) {
             gnFrameSkipCounter = 0;
           }
-        } else if ((int)gClientGameData.fps_drawn > 0x16) {
+        } else if (!bBetweenTicks && (int)gClientGameData.fps_drawn > 0x16) {
           gnFrameSkipCounter = 0;
         }
       } else if (serverTickResult) {
@@ -2252,9 +2261,8 @@ uint32_t __stdcall GameLoopFrame(uint32_t dwUnused) {
 
       if (!gnFrameSkipCounter) {
         if (UNIT::CUnit::GetCurrentRoom()) {
-          // Single player only: there a draw is a tick's, and what it draws is kept for the
-          // frames in between (SmoothFrames.cpp).
-          if (didClientLoop && (geGameType == GAMETYPE_SINGLEPLAYER || geGameType == GAMETYPE_SINGLEPLAYER_UNCAPPED)) {
+          // What a tick draws is kept for the frames in between (SmoothFrames.cpp).
+          if (didClientLoop) {
             SmoothFrames::BeginTickFrame();
           } else {
             SmoothFrames::Invalidate();
