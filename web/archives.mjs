@@ -24,6 +24,9 @@ export const ARCHIVES = [
 export const SERVER_ARCHIVES = ['d2data.mpq', 'd2exp.mpq', 'patch_d2.mpq'];
 
 const DCC = 'data\\global\\chars\\AI\\LG\\AILGlitTNhth.dcc';
+// In the expansion's 1.14d patch and not in its 1.13c one. The size says nothing: the 1.14d file is
+// 2 MB as the patcher packs it and 20 MB unpacked.
+const SINCE_114 = 'data\\local\\MacUI\\DEU\\d2resources.rsrc';
 
 // only: the names to look for, every archive without it.
 // { files: Map of lower-case name to { path, size, mtimeMs }, errors: [], warnings: [] }
@@ -64,8 +67,8 @@ export function checkArchives(folder, only) {
           : `${found} is not the right archive: it does not hold what ${name} holds (was another file renamed to it?).`);
         continue;
       }
-      if (name === 'patch_d2.mpq' && info.size < 16e6) {
-        warnings.push(`${found} is smaller than the 1.14d patch: if it is from an older version, the game may fail.`);
+      if (name === 'patch_d2.mpq' && !archive.has(SINCE_114)) {
+        warnings.push(`${found} looks older than 1.14d: with an older patch the game may fail.`);
       }
       files.set(name, { path, size: info.size, mtimeMs: info.mtimeMs });
     } catch (e) {
