@@ -216,5 +216,5 @@ printf '%s\n' "$log" | tail -n 6 | sed "s|selfhost/d2-host|$me|g"
 if grep -q '^d2-host: access: invited only' <<<"$log"; then
   echo "d2-host: only the invited get in. $me invite <name> prints a person's link."
 else
-  echo "d2-host: play at http://localhost:${D2_PORT:-8080}/"
+  echo "d2-host: play at ${D2_URL:-http://localhost:${D2_PORT:-8080}/}"
 fi
