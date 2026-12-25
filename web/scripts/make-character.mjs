@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Makes a test character: takes a character the game itself saved (a new Amazon, Sorceress or
-// Necromancer) and rewrites it so it stands in the town of an act, strong enough to finish it. The
+// Makes a test character: takes a character the game itself saved (a new one of any class but the
+// Druid and the Assassin) and rewrites it so it stands in the town of an act, strong enough to finish it. The
 // game loads the file through its normal load; nothing else is changed.
 //
 //   node web/scripts/make-character.mjs <base.d2s> <out.d2s> --act <1..5> [--name <name>]
@@ -24,9 +24,11 @@ const save = readFileSync(from);
 const HEADER = 0x14f; const QUESTS = HEADER; const WAYPOINTS = QUESTS + 0x12a; const NPCS = WAYPOINTS + 0x50; const STATS = NPCS + 0x34;
 if (save.readUInt32LE(0) !== 0xaa55aa55 || save.readUInt32LE(4) !== 0x60) fail('not a 1.14d character file');
 if (save.readUInt32LE(QUESTS) !== 0x216f6f57 || save.readUInt16LE(WAYPOINTS) !== 0x5357 || save.readUInt16LE(STATS) !== 0x6667) fail('unexpected sections');
-// Amazon, Sorceress or Necromancer: 30 skills each, in that order from id 6.
+// Amazon, Sorceress, Necromancer, Paladin or Barbarian: 30 skills each, in that order from id 6.
+// (The Druid and the Assassin are numbered from 221, not after the Barbarian.)
+const CLASSES = ['Amazon', 'Sorceress', 'Necromancer', 'Paladin', 'Barbarian'];
 const kind = save[0x28];
-if (kind > 2) fail('the base character has to be an Amazon, a Sorceress or a Necromancer');
+if (kind >= CLASSES.length) fail(`the base character has to be one of: ${CLASSES.join(', ')}`);
 const FIRST_SKILL = 6 + 30 * kind;
 
 // ---- bits, least significant first, as Fog's bit buffer writes them ----
@@ -62,8 +64,9 @@ const set = [[STR, 200], [ENE, 600], [DEX, 100], [VIT, 600], [HP, fixed(4000)], 
   [GOLD, Number(option('gold', 10000))]];
 for (const [id, v] of set) stats.set(id, v);
 stats.delete(STATPTS); stats.delete(NEWSKILLS); stats.delete(EXP);
-// Level 60's experience (Experience.txt); any more would level on at once.
-stats.set(EXP, 83_000_000);
+// The least experience of level 60 (Experience.txt, the row of level 59): with less, the game takes the
+// level down to what the experience says at the character's first kill.
+stats.set(EXP, 117_772_849);
 
 const statBytes = Buffer.alloc(128);
 let out = 0;
@@ -164,4 +167,4 @@ let sum = 0;
 for (const byte of result) sum = (byte + (sum & 0x80000000 ? 1 : 0) + sum * 2) >>> 0;
 result.writeUInt32LE(sum, 12);
 writeFileSync(to, result);
-console.log(`make-character: ${to}: a made character, level ${LEVEL} ${['Amazon', 'Sorceress', 'Necromancer'][kind]} in act ${act}, ${result.length} bytes`);
+console.log(`make-character: ${to}: a made character, level ${LEVEL} ${CLASSES[kind]} in act ${act}, ${result.length} bytes`);

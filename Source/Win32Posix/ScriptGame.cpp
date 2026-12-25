@@ -5,7 +5,9 @@
 // is done; the steps after it keep their spacing from its own time. One that fails ends the run's
 // script with a "script: FAIL" line and a frame in /shots/fail.bmp.
 //
-//   <ms> waitfor ingame | ui <n> | noui <n> | level <n> | area <levelid>   (n: eD2UIvars)
+//   <ms> waitfor ingame | ui <n> | noui <n> | level <n> | area <levelid> | dead | alive   (n: eD2UIvars)
+//   <ms> corpse                 walk to the player's own body and click it, until it is gone
+//   <ms> strike <count>         <count> single clicks on a monster; prints what each one did
 //   <ms> timeout <sec>          the limit for the verbs after this one (default 120)
 //   <ms> state [label]          area, position, life, level, experience, points, gold, items
 //   <ms> look [radius]          the units around: class, position, screen position
@@ -29,7 +31,7 @@
 //   <ms> mark                   remember the numbers below, for "expect ... mark"
 //   <ms> expect <field> <==|!=|>=|<=|>|<> <value>
 //                               field: area life maxlife mana level exp gold bank statpts skillpts str
-//                               vit belt items merc lskill rskill cursor shop unid damaged, or
+//                               vit belt items merc lskill rskill cursor shop unid damaged corpses, or
 //                               n:<code>:<where> dur:<code>:<where> maxdur:<code>:<where>
 //                               value: a number, a field, mark, price, mark-price or mark+price
 //   <ms> expect ui|noui <n> | item|noitem <code> [inv|belt|body|shop|stash]
@@ -69,6 +71,7 @@
 #include "Source/D2Common/Dungeon/Dungeon.h"
 #include "Source/D2Common/Inventory/Inventory.h"
 #include "Source/D2Common/Items/Items.h"
+#include "Source/D2Common/DataTbls/ItemStats.h"
 #include "Source/D2Common/Stats/StatsEx.h"
 #include "Source/D2Common/Unit.h"
 #include "Source/D2Common/Units/Units.h"
@@ -338,6 +341,17 @@ D2UnitStrc* FindOwnedItem(const char* szCode, const char* szWhere) {
     return pFound;
 }
 
+// " states=<id>,..." (States.txt's ids) as the client has them on the unit.
+void States(D2UnitStrc* pUnit) {
+    fprintf(stderr, " states=");
+    // Past the table's end the game answers no.
+    for (int i = 0, n = 0; i < 256; i++) {
+        if (D2Common::DATATBLS::ItemStats::StatsGetState(pUnit, (eD2States)i)) {
+            fprintf(stderr, "%s%d", n++ ? "," : "", i);
+        }
+    }
+}
+
 void State(const char* szLabel) {
     D2UnitStrc* pPlayer = Player();
     if (!pPlayer) {
@@ -365,6 +379,9 @@ void State(const char* szLabel) {
         }
     }
     fprintf(stderr, "\n");
+    fprintf(stderr, "script: STATES %s", szLabel);
+    States(pPlayer);
+    fputc('\n', stderr);
 }
 
 void Items() {
@@ -416,9 +433,14 @@ void Look(int nRadius) {
             D2ObjectsTxt* pTxt = D2Common::DATATBLS::ObjectTbls::ObjectsGetLine(pUnit->nClassId);
             szName = pTxt ? pTxt->Name : "";
         }
-        fprintf(stderr, "script: UNIT type=%d class=%d %s%s guid=%u mode=%d pos=%d,%d screen=%d,%d%s\n",
+        fprintf(stderr, "script: UNIT type=%d class=%d %s%s guid=%u mode=%d pos=%d,%d screen=%d,%d%s",
                 (int)pUnit->eUnitType, pUnit->nClassId, szCode, szName, pUnit->nUnitGUID, (int)pUnit->eAnimMode.eMonsterMode,
                 t.nX, t.nY, s.nX, s.nY, IsEnemy(pUnit) ? " enemy" : "");
+        if (pUnit->eUnitType == UNIT_MONSTER) {
+            fprintf(stderr, " life=%d/%d", Stat(pUnit, UNITSTAT_hitpoints), Stat(pUnit, UNITSTAT_maxhp));
+            States(pUnit);
+        }
+        fputc('\n', stderr);
     });
 }
 
@@ -1197,9 +1219,26 @@ D2UnitStrc* Merc() {
 int gnMercAttacks;
 // Spells the player was seen to begin (player mode 10). Mana does not show one: it is back at once.
 int gnCasts;
+// Attacks the player was seen to begin (player modes 7 and 8).
+int gnSwings;
+
+// The player's own body, lying where she died: a dead player unit that is not the player.
+D2UnitStrc* Corpse() {
+    D2UnitStrc* pFound = nullptr;
+    ForUnits([&](D2UnitStrc* pUnit) {
+        if (pUnit->eUnitType == UNIT_PLAYER && pUnit != Player() && IsDead(pUnit)) {
+            pFound = pUnit;
+        }
+    });
+    return pFound;
+}
 
 void Track() {
-    static bool bAttacking, bCasting;
+    static bool bAttacking, bCasting, bSwinging;
+    const int nPlayerMode = Player() ? (int)Player()->eAnimMode.ePlayerMode : 0;
+    const bool bSwing = nPlayerMode == 7 || nPlayerMode == 8;
+    gnSwings += bSwing && !bSwinging;
+    bSwinging = bSwing;
     bool bCast = Player() && (int)Player()->eAnimMode.ePlayerMode == 10;
     gnCasts += bCast && !bCasting;
     bCasting = bCast;
@@ -1435,6 +1474,8 @@ int Field(D2UnitStrc* pPlayer, const char* szField) {
     if (strchr(szField, ':')) return ItemField(szField);
     if (!strcmp(szField, "mercattacks")) return gnMercAttacks;
     if (!strcmp(szField, "casts")) return gnCasts;
+    if (!strcmp(szField, "swings")) return gnSwings;
+    if (!strcmp(szField, "corpses")) return Corpse() ? 1 : 0;
     if (!strcmp(szField, "mercdist")) {
         D2UnitStrc* pMerc = Merc();
         return pMerc ? Dist(Pos(pPlayer), Pos(pMerc)) : INT32_MIN;
@@ -1729,7 +1770,7 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
     static const char* const aVerbs[] = {"waitfor", "timeout", "state", "look", "items", "presets", "goto",
                                          "npc", "object", "travel", "kill", "clear", "pickup", "use", "end",
                                          "mark", "expect", "equip", "loot", "trade", "pick", "price", "put",
-                                         "menu", "hurt"};
+                                         "menu", "hurt", "corpse", "strike"};
     bool bOurs = false;
     for (const char* sz : aVerbs) {
         bOurs = bOurs || !strcmp(sz, szVerb);
@@ -1789,6 +1830,8 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
                     : !strcmp(szA, "noui") ? !Ui(n)
                     : !strcmp(szA, "level") ? pPlayer && Stat(pPlayer, UNITSTAT_level) >= n
                     : !strcmp(szA, "area") ? Area() == n
+                    : !strcmp(szA, "dead") ? pPlayer && IsDead(pPlayer)
+                    : !strcmp(szA, "alive") ? pPlayer && !IsDead(pPlayer)
                                            : false;
         eStatus = bMet ? kDone : kRunning;
     } else if (!pPlayer) {
@@ -1859,6 +1902,126 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
             }
         } else {
             WalkToward(gtVerb.tRoam);
+        }
+    } else if (!strcmp(szVerb, "corpse")) {
+        D2UnitStrc* pBody = Corpse();
+        if (!pBody) {
+            // Gone after a click: taken. Not there at the start: nothing to take.
+            eStatus = gtVerb.nClicks ? kDone : kFailed;
+        } else {
+            Point s = ScreenOfUnit(pBody);
+            if (!OnPlayfield(s) || Dist(Pos(pPlayer), Pos(pBody)) > 15) {
+                WalkToward(Pos(pBody));
+            } else if (gnNow >= gtVerb.nNext && !ClosePanels()) {
+                // A body lies flat, as an item does.
+                static const int aOffset[][2] = {{0, 0}, {0, -10}, {10, -5}, {-10, -5}, {0, 8}, {20, -10}, {-20, -10}, {0, -20}};
+                Point t = {s.nX + aOffset[gtVerb.nHover % 8][0], s.nY + aOffset[gtVerb.nHover % 8][1]};
+                if (D2Client::GAME::Select::GetSelectedUnit() == pBody) {
+                    fprintf(stderr, "script: corpse selected at %d,%d, body at %d,%d\n", t.nX, t.nY, Pos(pBody).nX, Pos(pBody).nY);
+                    Click(t);
+                    gtVerb.nClicks++;
+                    gtVerb.nNext = gnNow + 2000;
+                } else {
+                    gtVerb.nHover++;
+                    Queue(0, 0, t);
+                    gtVerb.nNext = gnNow + 80;
+                }
+            }
+        }
+    } else if (!strcmp(szVerb, "strike")) {
+        // nRounds: 0 looking for a monster and the pointer onto it, 1 clicked and watching.
+        if (bFirst) {
+            gtVerb.nWant = atoi(szA);
+        }
+        Heal();
+        const Point tMe = Pos(pPlayer);
+        D2UnitStrc* pTarget = gtVerb.nTarget ? FindUnit(UNIT_MONSTER, gtVerb.nTarget, gtVerb.nTargetClass) : nullptr;
+        if (IsDead(pPlayer)) {
+            fprintf(stderr, "script: the player died\n");
+            eStatus = kFailed;
+        } else if (gtVerb.nRounds == 1) {
+            if (gnNow >= gtVerb.nNext) {
+                const bool bGone = !pTarget || !IsEnemy(pTarget);
+                const int nLife = bGone ? 0 : Stat(pTarget, UNITSTAT_hitpoints);
+                gtVerb.nKilled++;
+                fprintf(stderr, "script: STRIKE %d target=%u dist=%d..%d swings=%d life=%d..%d pmode=%d tmode=%d me=%d,%d %s\n",
+                        gtVerb.nKilled, gtVerb.nTarget, gtVerb.nTargetDist, pTarget ? Dist(tMe, Pos(pTarget)) : -1,
+                        gnSwings - gtVerb.nLevel, gtVerb.nTargetLife, nLife, (int)pPlayer->eAnimMode.ePlayerMode,
+                        pTarget ? (int)pTarget->eAnimMode.eMonsterMode : -1, tMe.nX, tMe.nY,
+                        gnSwings == gtVerb.nLevel ? "NOSWING" : nLife < gtVerb.nTargetLife ? "hit" : "miss");
+                if (gnSwings == gtVerb.nLevel && pTarget) {
+                    // What stands between: how near a full search gets, and the blocked subtiles of the straight line.
+                    const Point tAt = Pos(pTarget);
+                    const int nNearest = FindPath(tMe, tAt, false);
+                    int nBlocked = 0;
+                    const int nLine = Dist(tMe, tAt);
+                    for (int i = 1; i < nLine; i++) {
+                        nBlocked += !Free(tMe.nX + (tAt.nX - tMe.nX) * i / nLine - gtOrigin.nX,
+                                          tMe.nY + (tAt.nY - tMe.nY) * i / nLine - gtOrigin.nY, false);
+                    }
+                    fprintf(stderr, "script: NOSWING at %d,%d: a search gets within %d (path %d); straight line %d blocked of %d\n",
+                            tAt.nX, tAt.nY, nNearest, gnPath, nBlocked, nLine);
+                }
+                gtVerb.nRounds = 0;
+                gtVerb.nTarget = 0;
+                gtVerb.nHover = 0;
+                if (gtVerb.nKilled >= gtVerb.nWant) {
+                    eStatus = kDone;
+                }
+            }
+        } else if (!pTarget || !IsEnemy(pTarget) || Skipped(gtVerb.nTarget)) {
+            gtVerb.nTarget = 0;
+            int nBest = 45;
+            ForUnits([&](D2UnitStrc* pUnit) {
+                if (IsEnemy(pUnit) && !Skipped(pUnit->nUnitGUID) && RoomLevel(UnitGetRoom(pUnit)) == Area() && Dist(tMe, Pos(pUnit)) < nBest) {
+                    nBest = Dist(tMe, Pos(pUnit));
+                    gtVerb.nTarget = pUnit->nUnitGUID;
+                    gtVerb.nTargetClass = pUnit->nClassId;
+                    gtVerb.nTargetSince = gnNow;
+                }
+            });
+            if (!gtVerb.nTarget) {
+                if (!gtVerb.tRoam.nX || Dist(tMe, gtVerb.tRoam) < 12 || gnNow > gtVerb.nRoamSince + 25000) {
+                    if (gtVerb.tRoam.nX) {
+                        Visit(gtVerb.tRoam);
+                    }
+                    gtVerb.nRoamSince = gnNow;
+                    if (!NextRoom(&gtVerb.tRoam)) {
+                        eStatus = kFailed;
+                    }
+                } else {
+                    WalkToward(gtVerb.tRoam);
+                }
+            }
+        } else if (gnNow > gtVerb.nTargetSince + 15000) {
+            if (gtVerb.nSkip < 256) gtVerb.aSkip[gtVerb.nSkip++] = gtVerb.nTarget;
+        } else {
+            const Point s = ScreenOfUnit(pTarget);
+            if (!OnPlayfield({s.nX, s.nY - 20}) || Dist(tMe, Pos(pTarget)) > 20) {
+                WalkToward(Pos(pTarget));
+            } else if (gnNow >= gtVerb.nNext && !ClosePanels()) {
+                static const int aOffset[][2] = {{0, -20}, {0, -40}, {0, -5}, {-15, -30}, {15, -30}, {0, -65}};
+                D2UnitStrc* pSelected = D2Client::GAME::Select::GetSelectedUnit();
+                const bool bSelected = pSelected && IsEnemy(pSelected);
+                const int nTry = (bSelected && gtVerb.nHover ? gtVerb.nHover - 1 : gtVerb.nHover) % 6;
+                const Point t = {s.nX + aOffset[nTry][0], s.nY + aOffset[nTry][1]};
+                if (bSelected) {
+                    gtVerb.nTarget = pSelected->nUnitGUID;
+                    gtVerb.nTargetClass = pSelected->nClassId;
+                    gtVerb.nTargetLife = Stat(pSelected, UNITSTAT_hitpoints);
+                    gtVerb.nTargetDist = Dist(tMe, Pos(pSelected));
+                    gtVerb.nLevel = gnSwings;
+                    // Pressed where the pointer already rests: a move first would give the monster time to leave it.
+                    Queue(0, 1, t);
+                    Queue(130, 2, t);
+                    gtVerb.nRounds = 1;
+                    gtVerb.nNext = gnNow + 4000;
+                } else {
+                    gtVerb.nHover++;
+                    Queue(0, 0, t);
+                    gtVerb.nNext = gnNow + 80;
+                }
+            }
         }
     } else if (!strcmp(szVerb, "pickup")) {
         if (bFirst) {
