@@ -134,7 +134,7 @@ the realm tells clients to dial is never used, and there is none to set.
 
 Passwords are stored as hashes. Anyone who can open the page can make an account; there is no administrator account.
 An account is logged on once at a time: a second logon is refused until the first leaves. A browser whose network
-vanished without closing is noticed by the web server's ping and dropped after about 40 seconds, with its character
+vanished without closing is noticed by the web server's ping and dropped after about 25 seconds, with its character
 saved. Players can change their own password (*Account Settings*).
 
 ### A forgotten password

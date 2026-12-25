@@ -17,8 +17,10 @@ const STALL_MS = 15000;
 // that left. Ending the silent one is preferred to letting a new logon push an old one out: it
 // needs no password to be trusted to kick anyone, and it frees the chat logon, the realm
 // connection and the seat in a game by the ordinary leave, which saves the character first.
-const PING_MS = 10000;
-const DEAD_MS = 40000;
+// Four pings in a row have to stay unanswered: a network that is away for some ten seconds, as one
+// that changes its access point, still finds its game.
+const PING_MS = 5000;
+const DEAD_MS = 20000;
 
 function frame(payload, opcode = 0x2) {
   const n = payload.length;
