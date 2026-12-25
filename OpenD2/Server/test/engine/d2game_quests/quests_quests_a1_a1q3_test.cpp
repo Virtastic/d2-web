@@ -207,11 +207,11 @@ TEST_CASE("quests: A1Q3 using the Malus stand") {
     CHECK(Has(pRecord, QUEST_ToolsOfTheTrade, QUESTSTATE_Step0x03));
     CHECK(pQuest->nStateFlagPrev == 1);
 
-    // The Malus lost again (CallbackUnknown1, slot 6): count 0 at mode 2 runs MallusHandler: mode 0,
+    // The Malus lost again (DecrementMalusCountCallback, slot 6): count 0 at mode 2 runs MallusHandler: mode 0,
     // state 3, prev 1, and the stand back to neutral so it can be used again.
     pQuest->nStateFlagPrev = 0;
     D2QuestArgStrc tLost = MakeArg(tPlayer.pGame, 6, tPlayer.pUnit, nullptr);
-    A1Q3::CallbackUnknown1(pQuest, &tLost);
+    A1Q3::DecrementMalusCountCallback(pQuest, &tLost);
     CHECK(pBlock->nQuestItemCount == 0);
     CHECK(pBlock->nMalusMode == 0);
     CHECK(pQuest->nStateFlag == 3);
@@ -221,22 +221,22 @@ TEST_CASE("quests: A1Q3 using the Malus stand") {
     pBlock->nQuestItemCount = 1;
     pBlock->nMalusMode = 2;
     pBlock->nMalusGUID = 0x7fff0000;
-    A1Q3::CallbackUnknown1(pQuest, &tLost);
+    A1Q3::DecrementMalusCountCallback(pQuest, &tLost);
     CHECK(pBlock->bMalusTaken == 0);
     // Not taken: MallusHandler stops after clearing the mode.
     pBlock->nQuestItemCount = 1;
     pBlock->nMalusMode = 2;
     pQuest->nStateFlag = 4;
-    A1Q3::CallbackUnknown1(pQuest, &tLost);
+    A1Q3::DecrementMalusCountCallback(pQuest, &tLost);
     CHECK(pBlock->nMalusMode == 0);
     CHECK(pQuest->nStateFlag == 4);
     // Count not at 0, or a closed quest: no handler.
     pBlock->nQuestItemCount = 2;
     pBlock->nMalusMode = 2;
-    A1Q3::CallbackUnknown1(pQuest, &tLost);
+    A1Q3::DecrementMalusCountCallback(pQuest, &tLost);
     CHECK(pBlock->nMalusMode == 2);
     pQuest->bIsNotIntroduction = 0;
-    A1Q3::CallbackUnknown1(pQuest, &tLost);
+    A1Q3::DecrementMalusCountCallback(pQuest, &tLost);
     CHECK(pBlock->nQuestItemCount == 1);
 }
 

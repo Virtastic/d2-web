@@ -534,7 +534,7 @@ void __stdcall FreeSoundEffectBuffers() {
     DeleteCriticalSection(&gSoundEffectCritSect);
 }
 
-void Unknown1() {
+void NoOp() {
 
 }
 

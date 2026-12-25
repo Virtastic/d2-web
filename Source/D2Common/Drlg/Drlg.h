@@ -306,7 +306,7 @@ void __fastcall GetMinAndMaxCoordinatesFromLevel(struct D2DrlgLevelStrc * pLevel
 void __fastcall AdjustRoomCoordinates(struct D2DrlgLevelStrc * pLevel);
 struct D2RoomExStrc * __fastcall GetRoomOfCoord(struct D2DrlgLevelStrc * pLevel, int32_t nX, int32_t nY);
 BOOL __fastcall LevelCheckIfLevelIsTown(eD2LevelId eLevel);
-BOOL __fastcall Unknown1(eD2LevelId eLevelId);
+BOOL __fastcall ReturnFalseForLevel(eD2LevelId eLevelId);
 int __fastcall GetDrlgTypeFromLevelId(eD2LevelId eLevel);
 int __fastcall GetRoomByCoordsByLevel(struct D2DrlgStrc * pDrlg, int32_t nX, int32_t nY);
 struct D2DrlgActWarpsInfoStrc * __fastcall AllocWarpsInfo(struct D2DrlgStrc * pDrlg, eD2LevelId eLevel);
@@ -326,7 +326,7 @@ void __fastcall ChangeActiveRoomBetweenLevels(struct D2RoomExStrc * pRoomEx, str
 // Frees room tile data and near-room arrays for neighboring level rooms.
 BOOL __stdcall FreeAdjacentLevelRoomData(struct D2DrlgLevelStrc * pLevel);
 void __fastcall FreeInactiveLevelData(struct D2DrlgStrc * pDrlg);
-BOOL __stdcall Unknown3();
+BOOL __stdcall ReturnFalse();
 void __fastcall PropagateAnimationData(struct D2RoomExStrc * pRoomExSrc, struct D2RoomExStrc * pRoomExDst);
 // Looks up tile library entry by type/index/subindex, randomly selects variant.
 struct D2TileLibraryEntryStrc * __fastcall FindHTile(struct D2RoomExStrc * pRoomEx, int nTileType, uint32_t nGridFlags);

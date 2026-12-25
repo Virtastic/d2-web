@@ -207,7 +207,7 @@ static D2ClientTimerStrc gLoadTimerDurationMs = {};
 
 namespace D2Client::GAME::Game {
 
-int __fastcall Unknown1(int * pPair) {
+int __fastcall SumPair(int * pPair) {
     return pPair[1] + *pPair;
 }
 
@@ -573,7 +573,7 @@ void __stdcall HandleMouseButtonEvent(D2UIMouseMsgStrc * pMouseEvent) {
     pMouseEvent->bHandled = 0;
 }
 
-void __fastcall Unknown2(D2IniConfigStrc * pIni) {
+void __fastcall NoOpIniConfig1(D2IniConfigStrc * pIni) {
 
 }
 
@@ -784,7 +784,7 @@ void __fastcall InGameDraw(int32_t bSkipCursor) {
 
     UI::Draw::DrawUI(D2GameView);
     D2Win::Src::D2WinMain::RendererDrawOutOfGameScene();
-    UI::ui::Unknown4(10, 10);
+    UI::ui::NoOpTwoArgs(10, 10);
     if (!bSkipCursor) {
       SmoothFrames::LayerScope tCursorLayer(SmoothFrames::kCursor);
       Cursor::DrawCursor();
@@ -2612,7 +2612,7 @@ void __stdcall FreeLanguage() {
     Lng::ghLngLibrary = (HMODULE)0x0;
 }
 
-void __fastcall Unknown10(D2IniConfigStrc * pIni) {
+void __fastcall NoOpIniConfig2(D2IniConfigStrc * pIni) {
 
 }
 

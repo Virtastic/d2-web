@@ -126,8 +126,8 @@ int32_t __fastcall CalcMaxSpriteHeight(struct D2UnitStrc * pUnit, uint8_t * pbyL
 int32_t __fastcall GetOverlayFrameDelay(struct D2UnitStrc * pUnit, struct D2GfxUnknown_0xa8 * pOverlayEntry);
 void __fastcall GetOverlayDimensions(struct D2UnitStrc * pUnit, int nPaletteShift, uint32_t nAnimMode, uint32_t * pOutWidth, uint32_t * pOutHeight);
 uint32_t __fastcall IsUnitSpriteOnScreen(struct D2UnitStrc * pUnit, int32_t nWorldX, int32_t nWorldY);
-void * __fastcall Unknown1(void * pData);
-void * __fastcall Unknown2(void * pData);
+void * __fastcall ReturnArgument(void * pData);
+void * __fastcall ReturnArgument2(void * pData);
 // 10 internal functions (defined in .cpp)
 
 } // namespace D2Client::Engine::GfxUtil

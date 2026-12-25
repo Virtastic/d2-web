@@ -32,7 +32,7 @@ void __fastcall ItemPickedUpCallback(struct D2QuestDataStrc * pQuestData, struct
 void __fastcall PlayerJoinedGameCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 void __fastcall PlayerDroppedWithQuestItemCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 void __fastcall PlayerLeavesGameCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
-void __fastcall CallbackUnknown1(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
+void __fastcall DecrementMalusCountCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 // Already documented.
 BOOL __fastcall OperateFuncUseMalus(struct D2ObjectOperateFnArg * pOperation);
 bool __fastcall ActiveFilter(struct D2QuestDataStrc * pQuestData, int32_t nTargetClassId, struct D2UnitStrc * pUnit, struct D2BitBufferStrc * pBitBuffer, struct D2UnitStrc * pUnitEx);

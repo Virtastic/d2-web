@@ -121,17 +121,17 @@ TEST_CASE("fog: the bounded printf always terminates") {
 
 TEST_CASE("fog: the small SFile record helpers") {
     uint32_t aData[5] = {1, 2, 3, 4, 5};
-    CHECK(SFile::Unknown1(aData) == aData);
+    CHECK(SFile::ClearFourDwords(aData) == aData);
     CHECK(aData[0] == 0);
     CHECK(aData[3] == 0);
     CHECK(aData[4] == 5);
     char aPath[16];
-    CHECK(SFile::Unknown2(aPath) == aPath + 8);
-    CHECK(SFile::Unknown3(0x100) == 0x508);
+    CHECK(SFile::AddEightBytes(aPath) == aPath + 8);
+    CHECK(SFile::Add0x408(0x100) == 0x508);
     uint8_t aRecord[0x80c];
     const int32_t nValue = 0x1234567;
     memcpy(aRecord + 0x808, &nValue, sizeof(nValue));
-    CHECK(SFile::Unknown4((intptr_t)aRecord) == 0x1234567);
+    CHECK(SFile::ReadDwordAt0x808((intptr_t)aRecord) == 0x1234567);
 }
 
 TEST_CASE("fog: SFile reads a known txt from the MPQs") {

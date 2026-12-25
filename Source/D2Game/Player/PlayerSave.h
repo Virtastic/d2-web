@@ -117,7 +117,7 @@ int __fastcall PlrSaveRestoreItemsFromStream(::SGAMEDATA * pGame, struct D2UnitS
 int __fastcall PlrSaveLoadItemListFromStream(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, uint8_t * pItem, uint32_t eItemFormat, int32_t nStreamEnd, int32_t bUsePageHandler, uint32_t * ppnBytesConsumed);
 int __fastcall PlrSaveDispatchItemLoadByFormat(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, void * pItemData, uint32_t eFormat, int32_t nStreamEnd, int32_t bUsePageHandler, uint32_t * ppnShort);
 int32_t __fastcall OldSaveGameLoadingPart7(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, uint8_t * pSection, uint32_t nFormat, int32_t nRemainingSize, uint32_t * pnBytesConsumed);
-int __fastcall Unknown2(int nBase, int nMultiplier);
+int __fastcall CalcThreeNNPlus1Times(int nBase, int nMultiplier);
 int32_t __fastcall OldSaveGameLoadingPart8Part1Part1(uint16_t wHirelingId, int32_t nLevel);
 uint32_t __fastcall OldSaveGameLoadingPart8Part1(::SGAMEDATA * pGame, uint16_t wHirelingId, uint32_t dwExperience);
 int __stdcall OldSaveGameLoadingPart9(struct D2UnitStrc * pUnit, uint8_t * pData, uint32_t nDataSize, int * pnBytesConsumed);

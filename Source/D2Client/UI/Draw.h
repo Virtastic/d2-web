@@ -38,7 +38,7 @@ void __stdcall FreeDraw();
 void __fastcall DrawUI(struct D2GameViewStrc * pGameView);
 void __fastcall AdjustMemoryBudget(struct D2PoolManagerStrc * pMemory, int32_t bInitSpriteCache);
 void __fastcall GfxShutdownSpriteCacheAndCofSystem(int32_t nMemoryPoolHandle);
-void __fastcall Unknown1(int32_t nScreenMode);
+void __fastcall NoOpScreenMode(int32_t nScreenMode);
 void __stdcall PfHandlerCallbackCloseActivePanels(struct D2UIMouseMsgStrc * pMsg);
 
 } // namespace D2Client::UI::Draw

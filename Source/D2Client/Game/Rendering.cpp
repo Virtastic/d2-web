@@ -165,7 +165,7 @@ void __stdcall DrawUIFPSStats() {
     D2gfx::D2GFX::DrawString(10, 0x9c, "Async Files->%i", nAsyncFiles);
     nCelCacheCurrent = D2CMP::SRC::SpriteCache::CelDataCacheGetMemLimit();
     D2gfx::D2GFX::DrawString(10, 0xa8, "CelData Cache Memory->%i of %i", D2CMP::SRC::SpriteCache::CelDataCacheGetMemUsage(), nCelCacheCurrent);
-    D2Client::Sound::SoundHdr::Unknown1();
+    D2Client::Sound::SoundHdr::NoOp();
     DrawRenderStats();
     return;
 }

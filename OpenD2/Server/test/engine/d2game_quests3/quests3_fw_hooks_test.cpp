@@ -1,7 +1,7 @@
 // The quest framework hooks in QUESTS.cpp the earlier framework cases leave open: CheckNearbyPrisoners,
 // OnMonsterKilled's single-player killer, minion owner and superunique force rules, DispatchObjectEvent's
 // Spider Forest marker, the Act II/V portal timers and its no-quest returns, the Golden Bird drop and council
-// hooks in Act III, HandleClientQuestMessage's Tal Rasha tomb answer and Unknown2.
+// hooks in Act III, HandleClientQuestMessage's Tal Rasha tomb answer and HasItemWithBitfield1Flag0x02.
 #include "OpenD2/Server/test/engine/d2game_quests3/quests3_fixture.h"
 #include "OpenD2/Server/test/engine/d2game_quests/quests_fw_fixture.h"
 
@@ -326,11 +326,11 @@ TEST_CASE("quests: QUESTS HandleClientQuestMessage answers the stone order for a
     REQUIRE(tPlayer.Ok());
     ::SGAMEDATA * pGame = tPlayer.pGame;
     QuestScope tScope(pGame);
-    CHECK(Q::Unknown2(tPlayer.pUnit) == 0);  // a new character carries no quest item
+    CHECK(Q::HasItemWithBitfield1Flag0x02(tPlayer.pUnit) == 0);  // a new character carries no quest item
     D2UnitStrc * pItem = GiveItem(tPlayer, Code4('b', 'k', 'd', ' '));
     REQUIRE(pItem);
-    // Unknown2: 1 when a carried item's ItemsTxt dwBitfield1 has bit 1 (the table decides for 'bkd ')
-    CHECK(Q::Unknown2(tPlayer.pUnit) == (D2Common::ITEMS::Items::GetBitFieldAnd0x02(pItem->nClassId) ? 1u : 0u));
+    // HasItemWithBitfield1Flag0x02: 1 when a carried item's ItemsTxt dwBitfield1 has bit 1 (the table decides for 'bkd ')
+    CHECK(Q::HasItemWithBitfield1Flag0x02(tPlayer.pUnit) == (D2Common::ITEMS::Items::GetBitFieldAnd0x02(pItem->nClassId) ? 1u : 0u));
     tPlayer.Drain();
 
     // 'bkd ' -> A1Q4::SendStonesOrderToClient: 0x50, type 4, five stone indices (stone class - 0x11)

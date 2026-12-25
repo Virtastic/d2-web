@@ -102,7 +102,7 @@ TEST_CASE("quests: A4Q3 InitData wires the Hell's Forge slot") {
     CHECK(tQuest.pQuestSpecificData.pA4Q3->nHammerStrikeCount == 0);
     CHECK(GossipStrings(&tQuest, 0, kCain) == std::vector<int>{0x2a6});
     CHECK(GossipStrings(&tQuest, 2, kCain) == std::vector<int>{0x2a8});
-    A4Q3::Unknown1(pGame, 1);
+    A4Q3::NoOpSoulstoneCount(pGame, 1);
 }
 
 TEST_CASE("quests: A4Q3 Cain's lines accept the quest, hand over the soulstone and take the turn-in") {

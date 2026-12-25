@@ -174,7 +174,7 @@ void __fastcall GetStoredPosition(D2MonsterPathParamStrc * pMonData, int32_t * p
     *pOutStoredFlags = pMonData->nStepsOverride;
 }
 
-int __fastcall Unknown1(int nValue) {
+int __fastcall Add0x14(int nValue) {
     return nValue + 0x14;
 }
 

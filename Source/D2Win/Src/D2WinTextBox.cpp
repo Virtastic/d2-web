@@ -529,7 +529,7 @@ int32_t __fastcall GetLastLineIndex(::D2WinTextBox * pTextBox) {
     }
 }
 
-void __stdcall Unknown1() {
+void __stdcall HaltAlways() {
     Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x32e);
     exit(-1);
 }

@@ -437,12 +437,12 @@ uint32_t __fastcall EnqueueLocalClientPacket(char * pPacket, uint16_t nSize) {
     return (uint32_t)(nSendResult != 0);
 }
 
-void __stdcall Unknown7() {
-    Fog::Src::Unknown3(gpQServer);
+void __stdcall NoOpQServer() {
+    Fog::Src::NoOpQServer(gpQServer);
 }
 
-void __stdcall Unknown6(uint32_t dwUnused) {
-    Fog::Src::Unknown6(gpQServer, dwUnused);
+void __stdcall NoOpQServerDword(uint32_t dwUnused) {
+    Fog::Src::NoOpQServerDword2(gpQServer, dwUnused);
 }
 
 int32_t __fastcall SendStartLogonCompressed(D2QServerStrc * pQServer, uint32_t nClientId, char * pszSourceFile, int nLine) {

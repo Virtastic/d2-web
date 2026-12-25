@@ -244,7 +244,7 @@ void __stdcall TcGenerateAutoItemTypeTreasureClasses();
 void __stdcall AllocTxtTreasureClassEx(struct D2PoolManagerStrc * pMemory);
 void __stdcall FreeParsedTC();
 struct D2ParsedTreasureClassStrc * __stdcall TcFindTreasureClassByName(char * szText);
-void __stdcall Unknown1();
+void __stdcall HaltAlways();
 // Compile body locations txt - monster hit location armor percentages
 void __fastcall LoadMonItemPercentTxt(struct D2PoolManagerStrc * pMemory);
 void __stdcall UnloadMonItemPercentTxt();

@@ -40,7 +40,7 @@ void __fastcall MonsterKilledCallback(struct D2QuestDataStrc * pQuestData, struc
 void __fastcall ChangedLevelCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 bool __fastcall ActiveFilter(struct D2QuestDataStrc * pQuestData, int32_t nTargetClassId, struct D2UnitStrc * pUnit, struct D2BitBufferStrc * pBitBuffer, struct D2UnitStrc * pUnitEx);
 bool __fastcall SequenceFilter(struct D2QuestDataStrc * pQuestData);
-void __fastcall Unknown1(struct D2QuestDataStrc * pQuestData);
+void __fastcall AdvanceStateFromZeroToOne(struct D2QuestDataStrc * pQuestData);
 void __fastcall PlayerStartedGameCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 void __fastcall InitData(struct D2QuestDataStrc * pQuestData);
 void __fastcall ClaimReward(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);

@@ -130,7 +130,7 @@ void __stdcall SendPing();
 // Takes no parameter.
 void __stdcall SendLeaveGame();
 void __fastcall SendGameLogon(int16_t nGameToken, int32_t nGameHash);
-void __stdcall SendUnknown1();
+void __stdcall SendPacket0x6A();
 void __fastcall LoadingSetProgressRatio(int32_t nProgress, int32_t nTotal);
 int __stdcall LoadingGetProgressRatio();
 void __fastcall LoadingAnimateProgressBar(int32_t nCurrentChunk, int32_t nTotalChunks);

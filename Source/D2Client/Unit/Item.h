@@ -169,7 +169,7 @@ void __fastcall HandleStatUpdatePacket(DWORD nUnitGUID, char bSetStat, eD2UnitSt
 void __fastcall HandleItemFlagEditPacket(struct D2SCmdItemSetFlagStrc * pbPacket);
 void __fastcall HandleCursorItemRemoval(struct D2SCmdDestroyHandItemStrc * pbPacket);
 void __fastcall HandleItemToCursor(uint8_t * pBytes);
-int __fastcall Unknown1(int nInvType);
+int __fastcall GetAutoOpenCodeForInvType(int nInvType);
 void __fastcall RemoveUninterruptableState(struct D2UnitStrc * pUnit);
 void __fastcall ClearUnitState(struct D2UnitStrc * pUnit, eD2States eState, struct D2StatListExStrc * pStatList);
 void __fastcall RemoveClientSide(struct D2UnitStrc * pUnit);

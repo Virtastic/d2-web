@@ -296,7 +296,7 @@ static uint8_t gaBnetCdKeyCharDecodeTable[256] = {
 };
 static uint32_t gnCurrentChannelContextId = -0x1;
 static pfnComCallback gaComCallbackDispatch[24] = {
-    &D2Multi::ComCallback::CallbackUnknown1,
+    &D2Multi::ComCallback::ReturnTrueCallback,
     (pfnComCallback)&D2Multi::ComCallback::AddChannelUser,
     (pfnComCallback)&D2Multi::ComCallback::OnChannelUserJoinedCallback,
     (pfnComCallback)&D2Multi::ComCallback::HandleChannelUserLeave,
@@ -378,7 +378,7 @@ char * __stdcall GetCurrentChannelName() {
     return gszCurrentChannelName;
 }
 
-BOOL __fastcall CallbackUnknown1(uint32_t dwUserFlags, uint32_t dwPing, char * szText1, char * szText2) {
+BOOL __fastcall ReturnTrueCallback(uint32_t dwUserFlags, uint32_t dwPing, char * szText1, char * szText2) {
     return 1;
 }
 

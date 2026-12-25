@@ -136,7 +136,7 @@ int32_t __stdcall GetGoldButtonY();
 BOOL __fastcall IsInteractiveMode();
 BOOL __stdcall IsInteractiveModeEx();
 int __stdcall CheckActionThrottle();
-int Unknown1();
+int IsInventoryPageNot0x0B();
 void __stdcall HandleInventoryRightClick(struct D2UIMouseMsgStrc * pMsg);
 void __stdcall HandleMouseMove(struct D2UIMouseMsgStrc * pMsg);
 // Resets the shop/inventory panel UI state.

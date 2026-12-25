@@ -251,15 +251,15 @@ TEST_CASE("storm: the four-dword helpers and the null-link fallbacks") {
     F::TSListConstruct4(&l);
     StormLinkStrc * pHead = &l.head;
     StormLinkStrc ** ppHead = &pHead;
-    CHECK(F::Unknown3(&ppHead) == 0);
-    CHECK(F::Unknown6(&ppHead) == 0);
+    CHECK(F::TSLinkNextOfHandle(&ppHead) == 0);
+    CHECK(F::TSLinkNextOfHandle2(&ppHead) == 0);
     StormLinkStrc node;
     node.pPrevLink = &l.head;
     node.pNext = ~(intptr_t)&l.head;
     l.head.pNext = (intptr_t)&node;
     l.head.pPrevLink = &node;
-    CHECK(F::Unknown3(&ppHead) == (intptr_t)&node);
-    CHECK(F::Unknown6(&ppHead) == (intptr_t)&node);
+    CHECK(F::TSLinkNextOfHandle(&ppHead) == (intptr_t)&node);
+    CHECK(F::TSLinkNextOfHandle2(&ppHead) == (intptr_t)&node);
 }
 
 TEST_CASE("storm: the async cancels refuse a null handle and find no request for an idle buffer") {

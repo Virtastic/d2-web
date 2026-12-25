@@ -1211,7 +1211,7 @@ D2ParsedTreasureClassStrc * __stdcall GetChestTreasureClass(int32_t nDifficulty,
     return sgtDataTable.pParsedTreasureClassDiffActChestABC.Difficulty[nClampedDiff].Act[nClampedAct].Chest[nClampedChest];
 }
 
-void __stdcall Unknown1() {
+void __stdcall HaltAlways() {
     Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x6ae);
     exit(-1);
 }

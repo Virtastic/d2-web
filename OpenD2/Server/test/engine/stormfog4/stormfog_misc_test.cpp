@@ -119,7 +119,7 @@ TEST_CASE("storm: WindowHandle's list-node copies and WndGetWndProc") {
     CHECK(WH::WndGetWndProc(7) == nullptr);
     CHECK(WH::SErrGetLastError() == 0x57u);
     uint32_t aTriple[3] = {1, 2, 3};
-    CHECK(WH::Unknown1(aTriple) == 0);
+    CHECK(WH::ClearThreeDwords(aTriple) == 0);
     CHECK(aTriple[0] == 0u);
     CHECK(aTriple[2] == 0u);
 }

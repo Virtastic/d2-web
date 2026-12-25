@@ -746,15 +746,15 @@ void __fastcall ToggleDefaultActiveFlag(int32_t bSet) {
     CLIENT_ArenaFlags |= ARENAFLAG_DefaultActive;
 }
 
-int Unknown1() {
+int GetArenaFlag0x40() {
     return CLIENT_ArenaFlags & 0x40;
 }
 
-int Unknown2() {
+int GetArenaFlag0x80() {
     return CLIENT_ArenaFlags & 0x80;
 }
 
-int Unknown3() {
+int GetArenaFlag0x200() {
     return CLIENT_ArenaFlags & 0x200;
 }
 
@@ -927,7 +927,7 @@ void __stdcall TextInitTextSystem() {
     } while (nCount);
 }
 
-void __stdcall TextSetUnknownFlag(D2UIMouseMsgStrc * pMsg) {
+void __stdcall InputBeltAndInventoryMouseMove(D2UIMouseMsgStrc * pMsg) {
     D2Win::Src::D2WinFont::TextTooltipSetAttributes(nullptr, -1, -1, 0, 0);
     UI::Panel::CalcBeltSlotIndex(pMsg);
     if (UI::ui::gnPlayerCashDisplay != 1) {

@@ -1227,8 +1227,8 @@ BOOL __stdcall DrlgRoomIsRoomInTown(D2RoomStrc * pRoom) {
     return bIsTown;
 }
 
-int32_t __stdcall Unknown1(D2RoomStrc * pRoom) {
-    return Drlg::Unknown1(!pRoom ? LEVEL_None : Drlg::DrlgRoom::GetLevelId(pRoom->pRoomEx));
+int32_t __stdcall ReturnFalseForRoom(D2RoomStrc * pRoom) {
+    return Drlg::ReturnFalseForLevel(!pRoom ? LEVEL_None : Drlg::DrlgRoom::GetLevelId(pRoom->pRoomEx));
 }
 
 BOOL __stdcall DrlgRoomIsUpdateLocked(D2RoomStrc * pRoom) {

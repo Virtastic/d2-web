@@ -381,8 +381,8 @@ TEST_CASE("unitgame: the trivial server getters return their constants") {
     CHECK(Srv::ParamIsOne(1) == 1u);
     CHECK(Srv::ParamIsOne(2) == 0u);
     CHECK(Srv::ParamIsOne(0) == 0u);
-    CHECK(Srv::Unknown16() == 0u);
-    CHECK(Srv::Unknown17() == 0u);
+    CHECK(Srv::ReturnZero4() == 0u);
+    CHECK(Srv::ReturnZero5() == 0u);
     CHECK(Srv::IsHostedGamesRequestAllowed(5) == 1);
     CHECK(Srv::IsUploadedSaveAllowed(5) == 1);
     uint8_t aObj[0x28];

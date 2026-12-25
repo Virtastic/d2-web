@@ -239,7 +239,7 @@ void __stdcall SoundChaosDebug();
 BOOL __stdcall IsDirectSoundAvailable();
 BOOL __stdcall IsEaxAvailable();
 int32_t __fastcall PlayFootstepSound(uint32_t nFrame, uint32_t nFootstepFrame, int nModulus);
-int Unknown1();
+int IsCycleIndexOutside1To3();
 void __stdcall TogglePauseAll();
 void __fastcall UpdateEnvironmentAmbience(int32_t nTick);
 // 7 internal functions (defined in .cpp)

@@ -7,11 +7,11 @@ template<> TSExplicitList<::StringEntryNode, -572662307>* TSGrowableArray<TSExpl
     return this->m_data + nIndex;
 }
 
-int __fastcall Unknown11() {
+int __fastcall ReturnFourStringEntry1() {
     return 4;
 }
 
-int __fastcall Unknown12() {
+int __fastcall ReturnFourStringEntry2() {
     return 4;
 }
 
@@ -45,7 +45,7 @@ template<> uint32_t TSHashTable<StringEntryNode, HASHKEY_STRI>::CalcSlot(uint32_
 }
 
 // A base pointer plus a byte offset, as the list templates address a node's link.
-uint8_t * __fastcall Unknown13(uint8_t * pBase, intptr_t nOffset) {
+uint8_t * __fastcall AddByteOffsetStringEntry(uint8_t * pBase, intptr_t nOffset) {
     return pBase + nOffset;
 }
 

@@ -110,8 +110,8 @@ TEST_CASE("d2common: item data setters and getters round trip on a hand-built it
 
     int nRealm0 = -1;
     int nRealm1 = -1;
-    CItems::SetUnknown1(pItem, 11, 22);
-    CItems::GetUnknown1(pItem, &nRealm0, &nRealm1);
+    CItems::SetRealmData(pItem, 11, 22);
+    CItems::GetRealmData(pItem, &nRealm0, &nRealm1);
     CHECK(nRealm0 == 11);
     CHECK(nRealm1 == 22);
 
@@ -208,7 +208,7 @@ TEST_CASE("d2common: item data getters give their defaults for a non-item or a n
         CHECK(CItems::CheckIfItemIsNotBrokenAndNotDisabled(p) == (p ? 1 : 0));
         int n0 = 5;
         int n1 = 5;
-        CItems::GetUnknown1(p, &n0, &n1);
+        CItems::GetRealmData(p, &n0, &n1);
         CHECK(n0 == 0);
         CHECK(n1 == 0);
         // The setters leave a non-item alone.
@@ -229,7 +229,7 @@ TEST_CASE("d2common: item data getters give their defaults for a non-item or a n
         CItems::SetPlayerName(p, szName);
         CItems::SetItemDataEarLevel(p, 9);
         CItems::SetItemDataVariant(p, 9);
-        CItems::SetUnknown1(p, 1, 2);
+        CItems::SetRealmData(p, 1, 2);
         CItems::ResetItemSeed(p);
     }
     CHECK(pMon->pUnitData.pUnitDataItem == nullptr);   // no item data appeared
@@ -249,10 +249,10 @@ TEST_CASE("d2common: an item without item data reads as the non-item defaults") 
     CHECK(CItems::CheckItemDataItemQualityIsMagicOrBetter(p) == 0);
     int n0 = 5;
     int n1 = 5;
-    CItems::GetUnknown1(p, &n0, &n1);
+    CItems::GetRealmData(p, &n0, &n1);
     CHECK(n0 == 0);
     CHECK(n1 == 0);
-    CItems::SetUnknown1(p, 1, 2);
+    CItems::SetRealmData(p, 1, 2);
     CItems::EditItemDataItemFlag(p, ITEMFLAG_IDENTIFIED, TRUE);
     CItems::EditItemDataD2ItemCmd(p, ITEMCMD_DELETE, TRUE);
     CHECK(p->pUnitData.pUnitDataItem == nullptr);

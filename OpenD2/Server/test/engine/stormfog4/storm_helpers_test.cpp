@@ -147,7 +147,7 @@ TEST_CASE("storm: SCOMP's swap, stored-copy and link helpers") {
     CHECK(C::TSLinkNext2(&tNode) == (intptr_t)&tEnd);
     StormLinkStrc * pNode = &tNode;
     StormLinkStrc ** ppNode = &pNode;
-    CHECK(C::Unknown2(&ppNode) == (intptr_t)&tEnd);
+    CHECK(C::TSLinkNextOfHandle(&ppNode) == (intptr_t)&tEnd);
     // Unlinking a node or the list head that is not linked does nothing.
     StormLinkedListStrc tList;
     memset(&tList, 0, sizeof(tList));

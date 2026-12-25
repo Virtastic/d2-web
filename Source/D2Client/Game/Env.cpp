@@ -978,15 +978,15 @@ void __fastcall SetGlobalFlag(int nValue) {
 
 }
 
-void __fastcall ReceiveUnknown1(char * pBytes) {
+void __fastcall ReceiveIgnored1(char * pBytes) {
 
 }
 
-void __fastcall ReceiveUnknown2(char * pBytes) {
+void __fastcall ReceiveIgnored2(char * pBytes) {
 
 }
 
-void __fastcall ReceiveUnknown3(char * pBytes) {
+void __fastcall ReceiveIgnored3(char * pBytes) {
 
 }
 

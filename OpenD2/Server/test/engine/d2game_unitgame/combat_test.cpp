@@ -13,7 +13,7 @@ using namespace d2game_units;
 
 namespace D2Game::UNIT::SUnitDmg {
 // Defined in SUnitDmg.cpp, not declared in its header.
-uint16_t __fastcall Unknown1(D2UnitStrc * pUnit, D2UnitStrc * pUnit2);
+uint16_t __fastcall GetCombatResultFlagsByte(D2UnitStrc * pUnit, D2UnitStrc * pUnit2);
 }  // namespace D2Game::UNIT::SUnitDmg
 
 namespace unitgame_combat {
@@ -391,7 +391,7 @@ TEST_CASE("unitgame: a queued melee hit is resolved from the combat list and the
     D2DamageStrc * pEntry = Dmg::DamageFindCombatEntry(t.pAttacker, t.pVictim);
     REQUIRE(pEntry != nullptr);
     CHECK(pEntry->dwDmgTotal == 12 << 8);
-    CHECK(Dmg::Unknown1(t.pAttacker, t.pVictim) == 1);
+    CHECK(Dmg::GetCombatResultFlagsByte(t.pAttacker, t.pVictim) == 1);
     CHECK(Dmg::DamageFindCombatEntry(t.pVictim, t.pAttacker) == nullptr);
     CHECK(Stat(t.pVictim, UNITSTAT_hitpoints) == 50 << 8);
 

@@ -105,7 +105,7 @@ static uint8_t gnSpellSelTabHighlightColor = 0;
 namespace D2Client::UI::SpellSel {
 
 // Returns 7.
-int Unknown1() {
+int ReturnSeven() {
     return 7;
 }
 

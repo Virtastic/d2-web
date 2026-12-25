@@ -927,7 +927,7 @@ D2TextLineStrc * __fastcall WordWrapString(uint16_t * wszText, int * pnLineCount
     return pHead;
 }
 
-intptr_t __fastcall Unknown1(intptr_t pBuffer) {
+intptr_t __fastcall Clear0x200Dwords(intptr_t pBuffer) {
     int nCount;
     uint32_t* puCursor = (uint32_t*)pBuffer;
     for (nCount = 0x200; nCount; nCount--) {

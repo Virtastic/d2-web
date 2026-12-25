@@ -693,7 +693,7 @@ BOOL __fastcall LevelCheckIfLevelIsTown(eD2LevelId eLevel) {
     return 0;
 }
 
-BOOL __fastcall Unknown1(eD2LevelId eLevelId) {
+BOOL __fastcall ReturnFalseForLevel(eD2LevelId eLevelId) {
     return 0;
 }
 
@@ -1211,7 +1211,7 @@ void __fastcall FreeInactiveLevelData(D2DrlgStrc * pDrlg) {
     }
 }
 
-BOOL __stdcall Unknown3() {
+BOOL __stdcall ReturnFalse() {
     return 0;
 }
 

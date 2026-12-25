@@ -21,7 +21,7 @@ typedef uint32_t eD2UnitStat;
 typedef uint8_t eD2BodyLoc;
 
 D2_PACKED_BEGIN struct __attribute__((packed)) D2WeaponSwapSlotStrc {
-    eD2BodyLocDWORD eSourceBodyLoc; // Slot the item is moved OUT of. Passed to GetItemByGridOffset and Unknown5.
+    eD2BodyLocDWORD eSourceBodyLoc; // Slot the item is moved OUT of. Passed to GetItemByGridOffset and NoOpBodyLoc.
     struct D2UnitStrc * pItem; // The item found in eSourceBodyLoc, filled in by the first loop.
     eD2BodyLocDWORD eTargetBodyLoc; // Slot the item is moved INTO. Passed to GetItemAtBodyLoc and SetBodyLoc.
     int32_t nPutItemParam; // Fourth dword, passed to PutItemInInventory (4 on the outbound pair, 3 on the return pair).
@@ -32,7 +32,7 @@ namespace D2Game::ITEMS::ItemMode {
 int32_t __fastcall GetSaveChecksum(struct D2ClientStrc * pClient);
 // A setter had been given the getter's name.
 void __fastcall SetSaveChecksum(struct D2ClientStrc * pClient, int32_t nSaveChecksum);
-void __fastcall Unknown1(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
+void __fastcall NoOpGameUnit1(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
 struct D2MonStatsTxt * __fastcall GetMonsterData(struct D2UnitStrc * pUnit);
 void __fastcall StatsListExFuncCallback(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2UnitStrc * pItemOwner, eD2Skills eSkill, int nOldValue, int nNewValue);
 void __fastcall SendDropItemPacket(struct D2UnitStrc * pUnit, struct D2ClientStrc * pClient);
@@ -48,8 +48,8 @@ BOOL __fastcall CheckIfPickable(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, 
 void __fastcall PickToCursor(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, DWORD nItemGUID, uint32_t * pbResult);
 BOOL __stdcall CheckAutoStack(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2UnitStrc * pUnit2);
 BOOL __fastcall FindBestBodyLocForItem(struct D2UnitStrc * pUnit, struct D2UnitStrc * pUnit2, uint32_t * pnBodyLoc, uint32_t bAutoEquip);
-void __fastcall Unknown2(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
-void __fastcall Unknown3(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem, int32_t nUnused);
+void __fastcall NoOpGameUnit2(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
+void __fastcall NoOpUnitItem(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem, int32_t nUnused);
 int32_t __fastcall CheckItemRequirements(struct D2UnitStrc * pUnit, struct D2UnitStrc * pUnit2);
 struct D2ClientStrc * __fastcall GetPlayerOrOwnerClient(struct D2UnitStrc * pUnit);
 void __fastcall RecalcEquippedItemStates(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, int32_t bSendPacket);
@@ -130,7 +130,7 @@ void __fastcall DropItemFromPlayer(::SGAMEDATA * pGame, struct D2UnitStrc * pUni
 BOOL __fastcall EquipItemToSwapBodyLoc(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, DWORD nItemGUID, eD2BodyLoc eTargetBodyLoc, int32_t bSkipRequirementsCheck, BOOL * pbBadParams);
 // Explicit GuardStack(0)/GuardStack(1) tails on the two normal-completion paths; all error paths tail into a noreturn halt.
 BOOL __fastcall Transmorgify(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
-void __fastcall Unknown4(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, uint32_t dwUnused);
+void __fastcall NoOpGameUnitDword(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, uint32_t dwUnused);
 // 30 internal functions (defined in .cpp)
 
 } // namespace D2Game::ITEMS::ItemMode

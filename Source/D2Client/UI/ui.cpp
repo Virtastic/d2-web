@@ -2824,7 +2824,7 @@ DC6 * gpUIStatLevelUpButtonImages = 0;
 
 namespace D2Client::UI::ui {
 
-uint32_t * __fastcall Unknown1(uint32_t * pObject) {
+uint32_t * __fastcall Clear0x80Dwords(uint32_t * pObject) {
     for (int i = 0; i < 0x80; i++) {
         pObject[i] = 0;
     }
@@ -2832,7 +2832,7 @@ uint32_t * __fastcall Unknown1(uint32_t * pObject) {
     return pObject;
 }
 
-int Unknown5() {
+int ReturnZero() {
     return 0;
 }
 
@@ -4323,7 +4323,7 @@ uint32_t __stdcall DrawIsDialogActive() {
     return (uint32_t)(Dialog::gpDialog != 0);
 }
 
-uint32_t * __fastcall Unknown2(uint32_t * pData) {
+uint32_t * __fastcall Clear0x50Words(uint32_t * pData) {
     uint16_t* pChars = (uint16_t*)pData;
     for (int i = 0; i < 0x50; i++) {
       pChars[i] = 0;
@@ -6029,15 +6029,15 @@ void __fastcall DrawUI(D2GameViewStrc * pGameView) {
 
 namespace D2Client::UI::ui {
 
-void __stdcall Unknown3() {
+void __stdcall NoOp() {
 
 }
 
-void __fastcall Unknown4(int32_t nUnused, int32_t nUnused2) {
+void __fastcall NoOpTwoArgs(int32_t nUnused, int32_t nUnused2) {
 
 }
 
-void StaticInitUnknown1() {
+void StaticInitStoredTooltipText() {
     int nCount;
     for (nCount = 0; nCount < (int)_countof(gwszStoredTooltipText); nCount++) {
       gwszStoredTooltipText[nCount] = L'\0';

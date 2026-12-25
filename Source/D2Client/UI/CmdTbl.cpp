@@ -2098,7 +2098,7 @@ void __fastcall InitKeyConfigUI(int32_t nFadeInDuration, int32_t nHoldDuration, 
     gRoomLightPulse.eLevelId = eLevelId;
 }
 
-void StaticInitUnknown1() {
+void StaticInitEmpty() {
 
 }
 

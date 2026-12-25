@@ -277,7 +277,7 @@ TEST_CASE("d2common: a personalized rare shield keeps its names, affixes, realm 
     D2cItemFlag(pShield, ITEMFLAG_PLAYERNAME);
     char szName[] = "Gheed";
     CItems::SetPlayerName(pShield, szName);
-    CItems::SetUnknown1(pShield, 0x11223344, 0x55667788);
+    CItems::SetRealmData(pShield, 0x11223344, 0x55667788);
     CItems::SetRarePrefix(pShield, 12);
     CItems::SetRareSuffix(pShield, 34);
     D2MagicAffixTableStrc * pAffixes = ItemTbls::MagicAffixesGetTableInfo();
@@ -304,7 +304,7 @@ TEST_CASE("d2common: a personalized rare shield keeps its names, affixes, realm 
     CHECK(strcmp(CItems::GetItemDataPlayerName(pCopy), "Gheed") == 0);
     int n0 = 0;
     int n1 = 0;
-    CItems::GetUnknown1(pCopy, &n0, &n1);
+    CItems::GetRealmData(pCopy, &n0, &n1);
     CHECK(n0 == 0x11223344);
     CHECK(n1 == 0x55667788);
     const D2ItemsTxt * pTxt = D2cItemTxt("buc");
@@ -606,11 +606,11 @@ TEST_CASE("d2common: a compact item keeps its realm data and quest difficulty") 
     Blob b;
     D2UnitStrc * pGem = D2cNewItemOfCode("gcv");   // misc.txt Chipped Amethyst: compact
     REQUIRE(D2cItemTxt("gcv")->bCompactSave != 0);
-    CItems::SetUnknown1(pGem, 7, 9);
+    CItems::SetRealmData(pGem, 7, 9);
     D2UnitStrc * pCopy = RoundTrip(pGem, b);
     int n0 = 0;
     int n1 = 0;
-    CItems::GetUnknown1(pCopy, &n0, &n1);
+    CItems::GetRealmData(pCopy, &n0, &n1);
     CHECK(n0 == 7);
     CHECK(n1 == 9);
     D2cFreeItem(pCopy);
@@ -779,7 +779,7 @@ TEST_CASE("d2common: a version 0x5c stream maps the old class-skill and skill st
     CHECK(CItems::GetMagicSuffix(pItem, 0) == 8);
     int n0 = 0;
     int n1 = 0;
-    CItems::GetUnknown1(pItem, &n0, &n1);
+    CItems::GetRealmData(pItem, &n0, &n1);
     CHECK((uint32_t)n0 == 0xaabbccddu);
     CHECK((uint32_t)n1 == 0x0badf00du);
     CHECK(Base(pItem, UNITSTAT_maxdurability) == 28);

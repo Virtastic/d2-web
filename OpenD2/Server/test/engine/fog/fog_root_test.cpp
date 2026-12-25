@@ -52,13 +52,13 @@ TEST_CASE("fog: the offset sine table read is the cosine") {
 TEST_CASE("fog: the FogRoot stubs") {
     // No asynchronous file is ever counted.
     CHECK(Fog::GetAsyncFileCount() == 0);
-    CHECK(Fog::Unknown8() == 0);
-    Fog::Unknown1();
-    Fog::Unknown2();
-    Fog::Unknown3();
-    Fog::Unknown4();
-    Fog::Unknown5();
-    Fog::Unknown7();
+    CHECK(Fog::ReturnZero() == 0);
+    Fog::NoOp1();
+    Fog::NoOp2();
+    Fog::NoOp3();
+    Fog::NoOp4();
+    Fog::NoOp5();
+    Fog::NoOp6();
     CHECK(Fog::GetAsyncFileCount() == 0);
 }
 

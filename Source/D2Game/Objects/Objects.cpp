@@ -504,7 +504,7 @@ void __fastcall InitObject(::SGAMEDATA * pGame, D2UnitStrc * pUnit, int32_t nUni
     &D2Game::Quests::QUESTS::InitFuncCainGibbet,
     &D2Game::Objects::InitFuncTorch,
     &D2Game::Quests::QUESTS::A1Q4::InitFuncInifussTree,
-    &D2Game::Objects::InitFuncUnknown1,
+    &D2Game::Objects::InitFuncScheduleEventByLevel,
     &D2Game::Objects::InitFuncTownPortal,
     &D2Game::Objects::InitFuncPermanentPortal,
     &D2Game::Quests::QUESTS::A1Q4::InitFuncInvisibleObject,
@@ -690,7 +690,7 @@ static int32_t __stdcall sSelectRandomShrineType(::SGAMEDATA * pGame, uint32_t n
     exit(-1);
 }
 
-void __fastcall InitFuncUnknown1(D2ObjectInitFnArg * pInitArg) {
+void __fastcall InitFuncScheduleEventByLevel(D2ObjectInitFnArg * pInitArg) {
     eD2LevelId eLevelId = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pInitArg->pRoom);
     if (eLevelId == LEVEL_RogueEncampment) {
       GAME::Event::SetEvent(pInitArg->pGame, pInitArg->pObject, 8, pInitArg->pGame->dwGameFrame + 0x3c, 0, 0);

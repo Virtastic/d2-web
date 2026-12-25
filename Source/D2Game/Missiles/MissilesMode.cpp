@@ -230,7 +230,7 @@ static D2MissileSrvHitFunc MISSILESSRVHITFUNCS[71] = {
     &D2Game::MISSILES::MissilesMode::SrvHitFuncAreaPhysicalDamageExplosion,
     &D2Game::MISSILES::MissilesMode::SrvHitFuncSpawnDirectionalSubMissiles,
     &D2Game::MISSILES::MissilesMode::SrvHitFuncSpawnStationarySubMissileAtPos,
-    &D2Game::MISSILES::MissilesMode::SrvHitFuncUnknown1,
+    &D2Game::MISSILES::MissilesMode::SrvHitFuncReturnTrue,
     &D2Game::MISSILES::MissilesMode::SrvHitFuncApplyTerrorNearMinion,
     &D2Game::MISSILES::MissilesMode::SrvHitFuncSpawnSpreadSubMissilesOnFirstFrame,
     nullptr,
@@ -2437,7 +2437,7 @@ BOOL __fastcall SrvHitFuncSpawnStationarySubMissileAtPos(::SGAMEDATA * pGame, D2
     return 1;
 }
 
-BOOL __fastcall SrvHitFuncUnknown1(::SGAMEDATA * pGame, D2UnitStrc * pMissile, D2UnitStrc * pTarget) {
+BOOL __fastcall SrvHitFuncReturnTrue(::SGAMEDATA * pGame, D2UnitStrc * pMissile, D2UnitStrc * pTarget) {
     return 1;
 }
 

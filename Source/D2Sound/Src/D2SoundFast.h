@@ -35,7 +35,7 @@ void __stdcall ResetAmbientSoundFlags();
 BOOL __stdcall GetMusicEnabled();
 int __stdcall PlayNextAmbientSound();
 void __stdcall LoadRegistrySettings();
-void Unknown1();
+void NoOp();
 // 1 internal function (defined in .cpp)
 
 } // namespace D2Sound::Src::D2SoundFast

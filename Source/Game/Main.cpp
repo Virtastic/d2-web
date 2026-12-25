@@ -922,7 +922,7 @@ int __fastcall ApplicationMain(HINSTANCE hInstance, D2IniConfigStrc * pD2IniData
     BOOL bWindowCreated = 0;
     Fog::Source::SFile::InitFileSystem((uint32_t)pD2IniData->bDIRECT, 0);
     Fog::Src::AsyncData::AllocAsyncData(1, 0);
-    Fog::Unknown7();
+    Fog::NoOp6();
     Fog::Src::D2Net::SentPacketLogClear();
     if (geModState != APPMODE_server) {
 #if D2_TARGET_CLIENT

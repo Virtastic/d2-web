@@ -30,7 +30,7 @@ namespace D2Game::Monster::MonsterMode {
 struct D2MonsterPathParamStrc * __fastcall GetAiParamFromUnit(struct D2UnitStrc * pUnit);
 void __fastcall ResetEngagedCombatAndStats(struct D2UnitStrc * pUnit);
 void __fastcall GetStoredPosition(struct D2MonsterPathParamStrc * pMonData, int32_t * pOutStoredX, int32_t * pOutStoredY, uint8_t * pOutStoredFlags);
-int __fastcall Unknown1(int nValue);
+int __fastcall Add0x14(int nValue);
 void __fastcall SetPathOverrides(struct D2MonsterPathParamStrc * pPathParam, int32_t nPathType, int32_t nVelocity, uint8_t nSteps);
 struct D2MonsterPathParamStrc * __fastcall AllocAiParam(::SGAMEDATA * pGame);
 void __fastcall FreeMonsterMode(::SGAMEDATA * pGame, struct D2MonsterPathParamStrc * pPathParam);

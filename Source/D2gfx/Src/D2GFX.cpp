@@ -86,7 +86,7 @@ void ResetViewportThunk() {
     ::D2gfx::D2GFX::ResetViewport();
 }
 
-int __stdcall Unknown1(int nUnused, int nUnused2, int nUnused3) {
+int __stdcall ReturnZero(int nUnused, int nUnused2, int nUnused3) {
     return 0;
 }
 
@@ -2101,7 +2101,7 @@ void __stdcall InitRenderFuncs() {
     pRenderSurfaceBuffer = 0;
 }
 
-void Unknown1() {
+void NoOp() {
 
 }
 

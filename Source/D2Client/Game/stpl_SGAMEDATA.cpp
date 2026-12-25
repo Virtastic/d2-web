@@ -45,7 +45,7 @@ template<> TSExplicitList<::SGAMEDATA, -572662307>* TSGrowableArray<TSExplicitLi
     return pLink->m_next <= 0 ? 0 : (::SGAMEDATA*)pLink->m_next;
 }
 
-template<> int TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::Unknown1() {
+template<> int TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::ReturnFour() {
     return 4;
 }
 
@@ -62,11 +62,11 @@ TSLink<::SGAMEDATA>* __thiscall NextLink2(TSLink<::SGAMEDATA>* pThis, intptr_t n
 }
 
 // A base pointer plus a byte offset, as the list templates address a node's link.
-uint8_t * __fastcall Unknown1(uint8_t * pBase, intptr_t nOffset) {
+uint8_t * __fastcall AddByteOffsetSGameData1(uint8_t * pBase, intptr_t nOffset) {
     return pBase + nOffset;
 }
 
-uint8_t * __fastcall Unknown2(uint8_t * pBase, intptr_t nOffset) {
+uint8_t * __fastcall AddByteOffsetSGameData2(uint8_t * pBase, intptr_t nOffset) {
     return pBase + nOffset;
 }
 
@@ -322,7 +322,7 @@ template<> void TSGrowableArray<SGAMEDATA>::Reserve(uint32_t nCount, int32_t bRo
 }
 
 // The TSGrowableArray constructor: an empty array.
-TSGrowableArray<::SGAMEDATA> * __fastcall Unknown6(TSGrowableArray<::SGAMEDATA> * pArray) {
+TSGrowableArray<::SGAMEDATA> * __fastcall ConstructSGameDataGrowableArray(TSGrowableArray<::SGAMEDATA> * pArray) {
     memset(pArray, 0, sizeof(*pArray));
     return pArray;
 }
@@ -366,7 +366,7 @@ template<> void TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::Destruct
 }
 
 // The TSHashObjectChunk<SGAMEDATA> constructor: an empty array and an unlinked chunk link.
-TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE> * __fastcall Unknown7(TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE> * pChunk) {
+TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE> * __fastcall ConstructSGameDataHashObjectChunk(TSHashObjectChunk<::SGAMEDATA, HASHKEY_NONE> * pChunk) {
     memset(pChunk, 0, sizeof(*pChunk));
     return pChunk;
 }

@@ -98,12 +98,12 @@ void __fastcall DataTblsLinkerItemStatCost(char * pszStatName, int32_t * pnStatI
 void __fastcall LoadCubeMainTable(struct D2PoolManagerStrc * pMemory);
 // Frees the CubMain.txt table from memory. Called during game shutdown to clean up cube recipe data.
 void __stdcall FreeCubeMainTable();
-void __stdcall Unknown1(struct D2UnitStrc * pUnit, uint32_t dwUnused);
+void __stdcall NoOpUnitDword(struct D2UnitStrc * pUnit, uint32_t dwUnused);
 void __stdcall FieldTblsAllocPlayerData2(struct D2UnitStrc * dwUnused);
 void __fastcall FieldTblsFreePlayerData8(struct D2UnitStrc * pUnit);
 void __fastcall FieldTblsInitTxtFiles(struct D2PoolManagerStrc * pMemory);
 void __stdcall FieldTblsFreeTables();
-void __stdcall Unknown2();
+void __stdcall HaltAlways();
 // 5 internal functions (defined in .cpp)
 
 } // namespace D2Common::Txt::Cube

@@ -68,7 +68,7 @@ template<> TSExplicitList<::CELLIST, -572662307>* TSGrowableArray<TSExplicitList
     return pLink->m_next <= 0 ? 0 : (::CELLIST*)pLink->m_next;
 }
 
-template<> TSGrowableArray<TSExplicitList<CELLIST, -572662307>> * TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::Unknown2() {
+template<> TSGrowableArray<TSExplicitList<CELLIST, -572662307>> * TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::ReturnThis() {
     return this;
 }
 
@@ -77,7 +77,7 @@ template<> uint32_t TSHashTable<CELLIST, HASHKEY_NONE>::CalcSlot(uint32_t dwHash
 }
 
 // Returns 4.
-int Unknown8() {
+int ReturnFourCellList() {
     return 4;
 }
 
@@ -796,7 +796,7 @@ template<> TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::~TSHashTableReuse() {
     this->tReuseList.Clear();
 }
 
-template<> uint8_t TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::Unknown1() {
+template<> uint8_t TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::SubtractFirstTwoWordsLowByte() {
     const int* pFields = (const int*)this;
     return (uint8_t)(pFields[0] - pFields[1]);
 }
@@ -827,7 +827,7 @@ template<> void TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CH
     this->m_terminator.m_next = ~(uintptr_t)pTerminator;
 }
 
-template<> void* __fastcall TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::Unknown3(void* pBlock, int nUnused, int nUnused2) {
+template<> void* __fastcall TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::ClearFourWordsAfterFirst3(void* pBlock, int nUnused, int nUnused2) {
     uint32_t* pWords = (uint32_t*)pBlock;
     pWords[1] = 0;
     pWords[2] = 0;
@@ -837,7 +837,7 @@ template<> void* __fastcall TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NO
 }
 
 // Zeroes the four words after the first.
-uint32_t * __fastcall Unknown9(uint32_t * pdwBlock) {
+uint32_t * __fastcall ClearFourWordsAfterFirstCellList(uint32_t * pdwBlock) {
     memset(pdwBlock + 1, 0, sizeof(uint32_t[4]));
     return pdwBlock;
 }

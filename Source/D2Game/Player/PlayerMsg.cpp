@@ -503,7 +503,7 @@ D2NET_SERVER_D2GS_ClientToServer NET_D2GS_SERVER_INCOMING[] = {
         /* .field1_0x4 = */ 0x0
     },
     /* [0x52] */ {
-        /* .fpHandler = */ (D2NET_SERVER_CLTtoD2GS)&D2Game::PLAYER::PlayerMsg::ReceiveUnknown1,
+        /* .fpHandler = */ (D2NET_SERVER_CLTtoD2GS)&D2Game::PLAYER::PlayerMsg::ReceivePacket0x52,
         /* .field1_0x4 = */ 0x1
     },
     /* [0x53] CCMD_WALKTORUN */ {
@@ -4103,7 +4103,7 @@ eD2ServerIncomingStatus __fastcall ReceiveSetHotkey(::SGAMEDATA * pGame, D2UnitS
     return SERVERSTATUS_BAD_PARAMS;
 }
 
-eD2ServerIncomingStatus __fastcall ReceiveUnknown1(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2GSPacketClt0x52_Unused * pPacket, uint32_t nSize) {
+eD2ServerIncomingStatus __fastcall ReceivePacket0x52(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2GSPacketClt0x52_Unused * pPacket, uint32_t nSize) {
     return SERVERSTATUS_BAD_PARAMS;
 }
 
@@ -4453,7 +4453,7 @@ static BOOL __stdcall sMercSwapEquippedItem(D2UnitStrc * pUnit, D2UnitStrc * pUn
         return 0;
       }
 
-      D2Common::INVENTORY::Inventory::Unknown5(pMercInventory, nBodyLoc);
+      D2Common::INVENTORY::Inventory::NoOpBodyLoc(pMercInventory, nBodyLoc);
       ITEMS::ItemMode::UnequipItemStats(pGame, pOldItem, pUnit2, 0, 0);
       ITEMS::ItemMode::RecalcAndRefreshInventory(pGame, pUnit2, 0, 0);
       if (!D2Common::ITEMS::Items::CheckEquipRequirements(pUnit1, pUnit2, 0, nullptr, nullptr, nullptr)) {
@@ -4517,7 +4517,7 @@ static eD2ServerIncomingStatus __stdcall sEquipOrUnequipMercItem(D2UnitStrc * pU
       return SERVERSTATUS_BAD_DATA;
     }
 
-    D2Common::INVENTORY::Inventory::Unknown5(pUnit2->pInventory, eBodyLoc);
+    D2Common::INVENTORY::Inventory::NoOpBodyLoc(pUnit2->pInventory, eBodyLoc);
     ITEMS::ItemMode::UnequipItemStats(pGame, pEquippedItem, pUnit2, 0, 0);
     D2Common::ITEMS::Items::EditItemDataD2ItemCmd(pEquippedItem, ITEMCMD_BODYLOC_TAKE_ITEM, 1);
     D2Common::INVENTORY::Inventory::UpsertToUpdateList(pUnit2->pInventory, pEquippedItem);

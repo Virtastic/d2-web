@@ -115,7 +115,7 @@ TEST_CASE("d2lang: CalcCRC is CRC-16/CCITT-FALSE") {
     CHECK(wTail == wTailStep);
     CHECK(wTail != 0x29b1);
 
-    CHECK(S::Unknown1(0x1234) == 0x1234);
+    CHECK(S::ReturnArgument(0x1234) == 0x1234);
 }
 
 TEST_CASE("d2lang: GetLanguageId and NormalizeLanguageCode read the language table") {

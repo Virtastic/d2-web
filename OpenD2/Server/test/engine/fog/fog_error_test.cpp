@@ -26,7 +26,7 @@ TEST_CASE("fog: the error state is clear outside an error") {
     CHECK(Err::GetErrorState() == 0u);
     // No error is being handled, so this is not an error during an error.
     CHECK(Err::CheckErrorDuringError((char *)".\\Src\\Test.cpp", 12, (char *)"reason") == 0);
-    CHECK(Err::Unknown10() == 0);
+    CHECK(Err::ReturnZero() == 0);
     CHECK(Err::GetErrorState() == 0u);
 }
 
@@ -34,19 +34,19 @@ TEST_CASE("fog: the thread hooks and the silent debug formatter leave the error 
     // The registration hooks read none of their registers.
     Err::RegisterThread(1234, nullptr);
     Err::UnregisterThread(0);
-    Err::Unknown3(1, nullptr);
-    Err::Unknown4(1, nullptr);
-    Err::Unknown5(1, nullptr);
-    Err::Unknown6(1, nullptr);
-    Err::Unknown7(1, nullptr);
-    Err::Unknown8(1, nullptr);
-    Err::Unknown9(1, nullptr);
-    Err::Unknown11(0);
-    Err::Unknown12(0);
-    Err::Unknown13(0);
-    Err::Unknown14(0);
-    Err::Unknown15(0);
-    Err::Unknown16(0);
+    Err::NoOpThread1(1, nullptr);
+    Err::NoOpThread2(1, nullptr);
+    Err::NoOpThread3(1, nullptr);
+    Err::NoOpThread4(1, nullptr);
+    Err::NoOpThread5(1, nullptr);
+    Err::NoOpThread6(1, nullptr);
+    Err::NoOpThread7(1, nullptr);
+    Err::NoOpReserved1(0);
+    Err::NoOpReserved2(0);
+    Err::NoOpReserved3(0);
+    Err::NoOpReserved4(0);
+    Err::NoOpReserved5(0);
+    Err::NoOpReserved6(0);
     // Flags 2 (no debugger output), 4 (time stamp) and 8 (reads Caps Lock); without flag 1 nothing
     // is logged.
     Err::FormatDebugOutputVariadic(2 | 4 | 8, (char *)"%s %d", "silent", 7);

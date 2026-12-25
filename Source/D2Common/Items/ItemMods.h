@@ -138,7 +138,7 @@ int32_t __fastcall PropertyFuncElemSkillBonus(int32_t nType, struct D2UnitStrc *
 int32_t __fastcall PropertyFuncClassSkillsBonus(int32_t nType, struct D2UnitStrc * pUnit, struct D2UnitStrc * pItemUnit, struct D2SetsTxtFStrc * pProperty, eD2UnitStat eStatCode, int32_t bClearStat, int32_t nState, uint32_t dwStatListFlags, struct D2UnitStrc * pContextUnit);
 int32_t __fastcall PropertyFuncNoStat(int32_t nType, struct D2UnitStrc * pUnit, struct D2UnitStrc * pItemUnit, struct D2SetsTxtFStrc * pProperty, eD2UnitStat eStatCode, int32_t bClearStat, int32_t nState, uint32_t dwStatListFlags, struct D2UnitStrc * pContextUnit);
 int32_t __fastcall PropertyFuncSimpleStatWithRoll(int32_t nType, struct D2UnitStrc * pUnit, struct D2UnitStrc * pItemUnit, struct D2SetsTxtFStrc * pProperty, eD2UnitStat eStatCode, int32_t bClearStat, int32_t nState, uint32_t dwStatListFlags, struct D2UnitStrc * pContextUnit);
-void __stdcall Unknown1(int32_t nUnused1, int32_t nUnused2, int32_t nUnused3);
+void __stdcall NoOpThreeArgs(int32_t nUnused1, int32_t nUnused2, int32_t nUnused3);
 struct D2ItemsTxt * __fastcall GetItemsTxtLineWithFallback(struct D2UnitStrc * pUnit, struct D2UnitStrc * pFallback);
 int32_t __fastcall RollRandomValue(struct D2UnitStrc * pUnit, int32_t nMin, int32_t nMax);
 int32_t __fastcall AddStatToItem(struct D2UnitStrc * pUnit2, uint32_t dwFlags, struct D2UnitStrc * pUnit, struct D2SetsTxtFStrc * pProperty, int32_t bSet, int16_t nStatId, int16_t nSubIndex, int32_t nValue, int32_t nState);

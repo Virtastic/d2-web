@@ -408,7 +408,7 @@ void __fastcall PlayerLeavesGameCallback(D2QuestDataStrc * pQuestData, D2QuestAr
 // Q03_Callback_06 (A1Q3) — handler slot 6; another Malus-count decrement path. If in-progress: decrement
 // nQuestItemCount; when it reaches 0 and nMalusMode==2, call MallusHandler (which advances nStateFlag to 3
 // and broadcasts RewardAwaits). No direct quest-record writes.
-void __fastcall CallbackUnknown1(D2QuestDataStrc * pQuestData, D2QuestArgStrc * pQuestArgs) {
+void __fastcall DecrementMalusCountCallback(D2QuestDataStrc * pQuestData, D2QuestArgStrc * pQuestArgs) {
     if (pQuestData->bIsNotIntroduction == '\0') {
       return;
     }
@@ -708,7 +708,7 @@ void __fastcall InitData(D2QuestDataStrc * pQuestData) {
     pQuestData->sStateFunctions.fpQuestStateHandler[9] = PlayerDroppedWithQuestItemCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[0xe] = PlayerJoinedGameCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[4] = ItemPickedUpCallback;
-    pQuestData->sStateFunctions.fpQuestStateHandler[6] = CallbackUnknown1;
+    pQuestData->sStateFunctions.fpQuestStateHandler[6] = DecrementMalusCountCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[0] = NpcActivateCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[0xb] = ScrollMessageCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[2] = NpcDeactivateCallback;

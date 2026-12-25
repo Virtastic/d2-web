@@ -2338,7 +2338,7 @@ D2DamageStrc * __fastcall DamageFindCombatEntry(D2UnitStrc * pUnit, D2UnitStrc *
 }
 
 // The low byte of the result flags of pUnit's queued combat entry against pUnit2, or 0 when there is none.
-uint16_t __fastcall Unknown1(D2UnitStrc * pUnit, D2UnitStrc * pUnit2) {
+uint16_t __fastcall GetCombatResultFlagsByte(D2UnitStrc * pUnit, D2UnitStrc * pUnit2) {
     if (!pUnit2 || !pUnit) {
       return 0;
     }

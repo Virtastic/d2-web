@@ -530,7 +530,7 @@ D2UnitStrc * __stdcall CallCollisionFunc(D2RoomStrc * pRoom, int32_t nX, int32_t
     return nullptr;
 }
 
-uint32_t Unknown1() {
+uint32_t ReturnZero() {
     return 0;
 }
 

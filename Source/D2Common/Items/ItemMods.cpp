@@ -1343,7 +1343,7 @@ static inline int CountEquippedSetPieces(uint32_t nEquipMask) {
     return gnSetPieceCountByMask[nEquipMask];
 }
 
-void __stdcall Unknown1(int32_t nUnused1, int32_t nUnused2, int32_t nUnused3) {
+void __stdcall NoOpThreeArgs(int32_t nUnused1, int32_t nUnused2, int32_t nUnused3) {
 
 }
 

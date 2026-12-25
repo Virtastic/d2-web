@@ -723,7 +723,7 @@ void __fastcall MonsterKilledCallback(D2QuestDataStrc * pQuestData, D2QuestArgSt
                   UNIT::Party::ExecuteFuncForEveryPartyMember(pQuestArgs->pGame, nPartyId, (::fpPartyMemberFunction)SetTombEntryOnPartyMember, nullptr);
                 }
 
-                Unknown4(pQuestData, pQuestArgs, 0x3d);
+                NoOpQuestArgs(pQuestData, pQuestArgs, 0x3d);
               }
             }
           }

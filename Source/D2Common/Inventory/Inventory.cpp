@@ -44,11 +44,11 @@ static uint32_t gaItemTypeBaseIdTable[510] = {};
 
 namespace D2Common::INVENTORY::Inventory {
 
-void __stdcall Unknown1(D2InventoryStrc * pInventory) {
+void __stdcall NoOpInventory1(D2InventoryStrc * pInventory) {
 
 }
 
-void __stdcall Unknown2(D2InventoryStrc * pInventory) {
+void __stdcall NoOpInventory2(D2InventoryStrc * pInventory) {
 
 }
 
@@ -1075,7 +1075,7 @@ BOOL __stdcall CheckGridOccupancy(D2InventoryStrc * pInventory, D2UnitStrc * pUn
     return 1;
 }
 
-int __stdcall Unknown3(int nUnused, int nUnused2, int nUnused3, int nUnused4) {
+int __stdcall ReturnOne(int nUnused, int nUnused2, int nUnused3, int nUnused4) {
     return 1;
 }
 
@@ -1158,7 +1158,7 @@ D2UnitStrc * __stdcall GetItemByGridOffset(D2InventoryStrc * pInventory, int32_t
     return pItem;
 }
 
-void __stdcall Unknown5(D2InventoryStrc * pInventory, uint32_t nBodyLoc) {
+void __stdcall NoOpBodyLoc(D2InventoryStrc * pInventory, uint32_t nBodyLoc) {
 
 }
 
@@ -4611,15 +4611,15 @@ void __stdcall SaveCharAppearance(D2UnitStrc * pUnit, char * pArray1, char * pAr
     } while ((pItem = GetNextItem(pItem)) != nullptr);
 }
 
-void __stdcall Unknown6(D2InventoryStrc * pInventory) {
+void __stdcall NoOpInventory3(D2InventoryStrc * pInventory) {
 
 }
 
-void __stdcall Unknown7(D2InventoryStrc * pInventory) {
+void __stdcall NoOpInventory4(D2InventoryStrc * pInventory) {
 
 }
 
-void __stdcall Unknown8(D2InventoryStrc * pInventory) {
+void __stdcall NoOpInventory5(D2InventoryStrc * pInventory) {
 
 }
 

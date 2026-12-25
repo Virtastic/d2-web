@@ -1510,7 +1510,7 @@ void __fastcall SCmdUnitCtrl(char * pBytes) {
       UNIT::Player::HandshakeSetClientPlayerUnit(pUnit);
     }
 
-    SRC::CelCmp::Unknown1();
+    SRC::CelCmp::NoOp1();
 }
 
 void __fastcall SCmdUnitChange(D2UnitStrc * pUnit, D2SCmdUnitChangeStrc * pBytes) {
@@ -1768,7 +1768,7 @@ void __fastcall SCmdWarpXY(D2SCmdWarpXYStrc * pBytes) {
 
       pRoom = D2Common::Units::UnitGetRoom(pUnit);
       // Departs from the original game, here and below, which halts: the server names the place.
-      int32_t nResult = D2Common::DUNGEON::Dungeon::Unknown1(pRoom);
+      int32_t nResult = D2Common::DUNGEON::Dungeon::ReturnFalseForRoom(pRoom);
       if (nResult) {
         return;
       }
@@ -2550,7 +2550,7 @@ void __fastcall SCmdQuestSpecial(D2SCmdQuestDataStrc * pBytes) {
 }
 
 void __fastcall SCmdIgnore5(char * pBytes) {
-    ::D2Client::Draw::Weather::ReceiveUnknown1(pBytes);
+    ::D2Client::Draw::Weather::ReceiveIgnored1(pBytes);
 }
 
 void __fastcall SCmdInitMercenaryList(char * pBytes) {

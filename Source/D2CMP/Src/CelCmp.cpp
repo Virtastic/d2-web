@@ -2209,7 +2209,7 @@ uint8_t * __stdcall GetDC6BlockPixelData(DC6Block * pDC6Block) {
     return (uint8_t*)pDC6Block->nNextBlock;
 }
 
-void Unknown1() {
+void NoOp() {
 
 }
 

@@ -421,12 +421,12 @@ void __stdcall FreeAllSlots() {
     LeaveCriticalSection(&gTaskQueueListCritSect);
 }
 
-void __fastcall Unknown1(D2UnitStrc * pItem) {
+void __fastcall NoOpItem(D2UnitStrc * pItem) {
 
 }
 
 // Clears the dword at pValue; the first argument is not read.
-void __fastcall Unknown2(void * pUnused, uint32_t * pValue) {
+void __fastcall ClearDword(void * pUnused, uint32_t * pValue) {
     *pValue = 0;
 }
 
@@ -572,7 +572,7 @@ BOOL __fastcall CanSaveItem(D2UnitStrc * pItem) {
     return 1;
 }
 
-void __fastcall Unknown3(D2UnitStrc * pItem) {
+void __fastcall NoOpLoadedItem(D2UnitStrc * pItem) {
 
 }
 

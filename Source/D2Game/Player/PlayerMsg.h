@@ -730,7 +730,7 @@ eD2ServerIncomingStatus __fastcall ReceiveTransmogrifyItem2(::SGAMEDATA * pGame,
 eD2ServerIncomingStatus __fastcall ReceiveClickButton(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2CCmdClickButtonStrc * pPacket, uint32_t nSize);
 eD2ServerIncomingStatus __fastcall ReceiveDropGold(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2CCmdPlayerDropGoldStrc * pPacket, uint32_t nSize);
 eD2ServerIncomingStatus __fastcall ReceiveSetHotkey(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2CCmdSetHotkeyStrc * pPacket, uint32_t nSize);
-eD2ServerIncomingStatus __fastcall ReceiveUnknown1(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2GSPacketClt0x52_Unused * pPacket, uint32_t nSize);
+eD2ServerIncomingStatus __fastcall ReceivePacket0x52(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2GSPacketClt0x52_Unused * pPacket, uint32_t nSize);
 eD2ServerIncomingStatus __fastcall ReceiveStartRunning(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2CCmdWalkToRunStrc * pPacket, uint32_t nSize);
 // C->S 0x54 Stop Running (1B). Packet: [op:1]. If the player is in mode 3 (Run), sets mode 2 (Walk). Sent by the client's CmdStopRun.
 eD2ServerIncomingStatus __fastcall ReceiveStopRunning(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2CCmdRunToWalkStrc * pPacket, uint32_t nSize);

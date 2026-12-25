@@ -365,7 +365,7 @@ void __fastcall SendMissilePacket(D2ClientStrc * pClient, ::SGAMEDATA * pGame, D
 }
 
 // Returns the low word of its argument.
-uint16_t __fastcall Unknown1(uint16_t nValue) {
+uint16_t __fastcall ReturnLowWord(uint16_t nValue) {
     return nValue;
 }
 

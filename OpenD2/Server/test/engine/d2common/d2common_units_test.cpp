@@ -486,7 +486,7 @@ TEST_CASE("d2common: small unit getters and setters") {
     pl->u.uSideData.pClientSide.pLight = pLight;
     CHECK(Units::GetLightMap(&pl->u) == pLight);
     CHECK(Units::GetLightMap(&pl->u) == nullptr);   // handed over once
-    Units::Unknown1(&pl->u, 0);
+    Units::NoOpUnitValue1(&pl->u, 0);
 
     D2cTestUnit * it = D2cMakeUnitAt(UNIT_ITEM, 0, 0);
     it->u.pPath.pStaticPath = nullptr;
@@ -583,7 +583,7 @@ TEST_CASE("d2common: the distance between units uses the near table and the far 
     CHECK(Col::IsUnitInRange(&a->u, aPos, 5) == 1);
     CHECK(Col::IsUnitInRange(&a->u, aPos, 4) == 0);
     CHECK(Col::IsUnitInRange(&i1->u, aPos, 5) == 1);
-    CHECK(Col::Unknown1() == 0);
+    CHECK(Col::ReturnZero() == 0);
     free(a);
     free(b);
     free(i1);

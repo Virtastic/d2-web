@@ -4385,7 +4385,7 @@ D2StatListStrc * __fastcall CreateTimedAuraStatList(::SGAMEDATA * pGame, D2UnitS
 }
 
 // Returns 5.
-int Unknown1() {
+int ReturnFive() {
     return 5;
 }
 

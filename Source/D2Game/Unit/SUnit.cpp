@@ -247,7 +247,7 @@ uint32_t __fastcall IncrementUnitGUIDCounter(::SGAMEDATA * pGame, eD2UnitType eU
     return nNextGUID_lcl;
 }
 
-uint32_t __fastcall Unknown1(uint32_t nValue) {
+uint32_t __fastcall MaskLow7Bits(uint32_t nValue) {
     return nValue & 0x7f;
 }
 
@@ -2503,7 +2503,7 @@ void __fastcall FreeInventoryItems(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
         nTemp = D2Common::INVENTORY::Inventory::ItemGetItemDataD2InventoryGridType(pCurItem);
         if (nTemp == 3) {
           nInvValidResult = D2Common::INVENTORY::Inventory::IsItemLocationValid(pInventory, pCarriedItem);
-          D2Common::INVENTORY::Inventory::Unknown5(pInventory, nInvValidResult);
+          D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, nInvValidResult);
         } else {
           bIsActiveCharmResult = D2Common::ITEMS::Items::IsActiveCharm(pCarriedItem, pUnit);
           if (bIsActiveCharmResult) {

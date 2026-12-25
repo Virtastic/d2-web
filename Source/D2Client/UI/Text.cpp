@@ -2378,7 +2378,7 @@ void __fastcall SetTextDisplayMode(int32_t nDisplayMode) {
     Storm::Source::SReg::SRegSaveValue("Diablo II", "Text Display Beta", 0, nDisplayMode);
 }
 
-int __fastcall Unknown1(int nValue) {
+int __fastcall GetScrollTextLineY(int nValue) {
     return 0x70 - ((uint32_t)nValue >> 10);
 }
 
@@ -2442,7 +2442,7 @@ static BOOL sDrawScrollingTextBox(D2TextBoxStrc * pTextBox) {
     if (nPos && pLine) {
       do {
         if (nPos < 0x17800) {
-          int nY = Unknown1(nPos);
+          int nY = GetScrollTextLineY(nPos);
           if (gTextState.nTextDisplayMode || gTextState.bTextScrollBoxVisible) {
             D2Win::Src::D2WinFont::D2WinFontDrawText(pLine->wszLine, gnTextBoxExclusionX + 0x10, gnScrollingTextBoxTopY + nY, 0, 0);
           }
@@ -2472,7 +2472,7 @@ static BOOL sDrawScrollingTextBox(D2TextBoxStrc * pTextBox) {
         }
 
         if (pPrevLine) {
-          int nY = Unknown1(nFirstPos) - 0x12;
+          int nY = GetScrollTextLineY(nFirstPos) - 0x12;
           int nHeight = nY < 0x12 ? nY : 0x12;
           TEXT_DrawCroppedScrollLine(pPrevLine, nY, 3, 0, nHeight);
         }
@@ -2481,7 +2481,7 @@ static BOOL sDrawScrollingTextBox(D2TextBoxStrc * pTextBox) {
       if (pLastLine) {
         D2TextLineStrc* pNextLine = pLastLine->pNext;
         if (pNextLine) {
-          int nY = Unknown1(nLastPos + 0x400);
+          int nY = GetScrollTextLineY(nLastPos + 0x400);
           int nCropStart = nY - 0x5e;
           int nFontHeight = D2Win::Src::D2WinFont::GetCurrentFontHeight();
           if (nCropStart < nFontHeight) {
@@ -2502,7 +2502,7 @@ static BOOL sDrawScrollingTextBox(D2TextBoxStrc * pTextBox) {
       }
 
       if (nTailPos < 0x1c000) {
-        int nY = Unknown1(nTailPos + 0x400);
+        int nY = GetScrollTextLineY(nTailPos + 0x400);
         int nHeight = nY < 0x12 ? nY : 0x12;
         if (nHeight && (gTextState.nTextDisplayMode || gTextState.bTextScrollBoxVisible)) {
           D2Win::Src::D2WinFont::DrawVerticalCroppedText(pTailLine->wszLine, gnTextBoxExclusionX + 0x10, gnScrollingTextBoxTopY + nY, 3, 0, nHeight);
@@ -2603,7 +2603,7 @@ void __stdcall ClearNpcMenuSelection() {
     gTextState.bTextNpcMenuSelection = 0;
 }
 
-int __fastcall Unknown2(uint8_t * pData) {
+int __fastcall IsDwordAt0x16ZeroOrOne(uint8_t * pData) {
     if (!pData) {
       return 0;
     }

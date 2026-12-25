@@ -164,7 +164,7 @@ BOOL __stdcall SCompDecompress(uint32_t * pDst, uint32_t * pnDstSize, uint32_t *
 BOOL __stdcall FreeTempBuffer();
 struct StormLinkStrc * __thiscall HuffmanGetDecodedOffset(struct StormLinkStrc * pNode, intptr_t pBase);
 intptr_t __fastcall TSLinkNext(struct StormLinkStrc * pLink);
-intptr_t __fastcall Unknown2(void * pHandle);
+intptr_t __fastcall TSLinkNextOfHandle(void * pHandle);
 void __fastcall LinkedListNodeDestructor2(struct StormLinkStrc * pNode);
 void __fastcall TSListInitTerminator(struct StormLinkedListStrc * pList);
 int __fastcall Swap(int * pValueA, int * pValueB);

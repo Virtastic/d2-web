@@ -1,6 +1,6 @@
 // Skill do- and start-functions no skills.txt row of a spawning caster reaches: the perpendicular missile
 // line (SkillEMonst), the venom area pulse (SkillAss), Jump's charge-leap states (SkillMonst), Unsummon on an
-// owned pet, the curse and stun expiry callbacks and SkillNec's Unknown1 lookup.
+// owned pet, the curse and stun expiry callbacks and SkillNec's MapThreeValuesToSmallCodes lookup.
 #include "OpenD2/Server/test/engine/d2game_skills/skills_fixture.h"
 #include "OpenD2/Server/test/engine/engine_world.h"
 
@@ -69,15 +69,15 @@ D2SkillStrc * GiveCurrent(D2UnitStrc * pUnit, int nSkill) {
 
 using namespace skills4_dofunc;
 
-TEST_CASE("skills4: SkillNec Unknown1 maps 0x17, 0x1b and 0x38 and nothing else") {
+TEST_CASE("skills4: SkillNec MapThreeValuesToSmallCodes maps 0x17, 0x1b and 0x38 and nothing else") {
     // a three-way switch.
     namespace Nec = D2Game::SKILLS::SkillNec;
-    CHECK(Nec::Unknown1(0x17) == 10);
-    CHECK(Nec::Unknown1(0x1b) == 0xc);
-    CHECK(Nec::Unknown1(0x38) == 0xb);
-    CHECK(Nec::Unknown1(0) == 0);
-    CHECK(Nec::Unknown1(0x18) == 0);
-    CHECK(Nec::Unknown1(-1) == 0);
+    CHECK(Nec::MapThreeValuesToSmallCodes(0x17) == 10);
+    CHECK(Nec::MapThreeValuesToSmallCodes(0x1b) == 0xc);
+    CHECK(Nec::MapThreeValuesToSmallCodes(0x38) == 0xb);
+    CHECK(Nec::MapThreeValuesToSmallCodes(0) == 0);
+    CHECK(Nec::MapThreeValuesToSmallCodes(0x18) == 0);
+    CHECK(Nec::MapThreeValuesToSmallCodes(-1) == 0);
 }
 
 TEST_CASE("skills4: the perpendicular missile line fires calc1 missiles across the aim for calc2 frames") {

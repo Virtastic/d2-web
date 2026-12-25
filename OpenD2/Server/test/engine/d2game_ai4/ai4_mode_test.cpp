@@ -61,8 +61,8 @@ TEST_CASE("ai4 mode: the stored path overrides keep the nonzero parts and reset 
     // A missile or no unit has no path parameters.
     CHECK(MM::GetAiParamFromUnit(nullptr) == nullptr);
     CHECK(MM::GetAiParamFromUnit(f.Player()) == nullptr);
-    CHECK(MM::Unknown1(5) == 0x19);
-    CHECK(MM::Unknown1(-0x14) == 0);
+    CHECK(MM::Add0x14(5) == 0x19);
+    CHECK(MM::Add0x14(-0x14) == 0);
     f.Free(pMon);
 }
 

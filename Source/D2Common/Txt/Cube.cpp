@@ -621,7 +621,7 @@ int32_t __stdcall GetRecipeCount() {
     return nTxtCubeMainSize;
 }
 
-void __stdcall Unknown1(D2UnitStrc * pUnit, uint32_t dwUnused) {
+void __stdcall NoOpUnitDword(D2UnitStrc * pUnit, uint32_t dwUnused) {
 
 }
 
@@ -645,7 +645,7 @@ void __stdcall FieldTblsFreeTables() {
 
 }
 
-void __stdcall Unknown2() {
+void __stdcall HaltAlways() {
     Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x65);
     exit(-1);
 }

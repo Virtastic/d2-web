@@ -2094,7 +2094,7 @@ void __fastcall SpawnZooDummyMonsters(int32_t nSpawnX, int32_t nSpawnY) {
     } while (i < nZooMonsterCount);
 }
 
-uint8_t * __fastcall Unknown1(uint8_t * pData) {
+uint8_t * __fastcall Clear0x96DwordsAt0x07(uint8_t * pData) {
     int nIndex;
     uint8_t* puCursor = pData + 7;
     for (nIndex = 0x96; nIndex; nIndex--) {

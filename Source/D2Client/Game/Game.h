@@ -108,7 +108,7 @@ extern D2ClientGameDataStrc gClientGameData;
 
 namespace D2Client::GAME::Game {
 
-int __fastcall Unknown1(int * pPair);
+int __fastcall SumPair(int * pPair);
 // Setter for gRunKeyDown (run modifier).
 void __fastcall SetRunKeyDown(BOOL bRunKeyDown);
 void __fastcall SetGlobalAlwaysRun(int32_t nValue);
@@ -142,7 +142,7 @@ void __stdcall InputHandleSysCommand(struct D2UIMouseMsgStrc * pMsg);
 void __stdcall InputHandlePassthrough(struct D2UIMouseMsgStrc * pMsg);
 // Handle mouse button event: clear selection/UI, update run key, and normalize queued click state.
 void __stdcall HandleMouseButtonEvent(struct D2UIMouseMsgStrc * pMouseEvent);
-void __fastcall Unknown2(struct D2IniConfigStrc * pIni);
+void __fastcall NoOpIniConfig1(struct D2IniConfigStrc * pIni);
 void __stdcall CheckAutomapCenterOnLoad();
 void __stdcall D2GSHandleAllNonVariableSizePackets();
 // Client-side world tick: init room, missiles, and DenOfEvil lighting for current act.
@@ -278,7 +278,7 @@ eD2ClientAppMode __stdcall PfModesEnterGame();
 // Register -lng command-line option handler (language file) via SCMD::SCmdRegisterArgument.
 BOOL __stdcall RegisterCmdLineLngOption();
 void __stdcall FreeLanguage();
-void __fastcall Unknown10(struct D2IniConfigStrc * pIni);
+void __fastcall NoOpIniConfig2(struct D2IniConfigStrc * pIni);
 void __stdcall CheckAutomapCenterOnLoadThunk();
 ::CELLIST * __fastcall ConstructCelList(::CELLIST * pCellList);
 // 1 internal function (defined in .cpp)

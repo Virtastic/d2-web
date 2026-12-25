@@ -25,16 +25,16 @@ namespace Fog {
 
 BOOL __stdcall D2CheckExpansionGame();
 int32_t __stdcall GetAsyncFileCount();
-void __stdcall Unknown7();
+void __stdcall NoOp6();
 float __stdcall MathSinTableF32GetOffset(int32_t findex);
 float __stdcall MathSinTableF32Get(uint32_t findex);
 void __fastcall ThreadingDeleteCriticalSectionThunk(void * pElement);
-void __stdcall Unknown1();
-void __stdcall Unknown2();
-int32_t __stdcall Unknown8();
-void __stdcall Unknown3();
-void __stdcall Unknown4();
-void __stdcall Unknown5();
+void __stdcall NoOp1();
+void __stdcall NoOp2();
+int32_t __stdcall ReturnZero();
+void __stdcall NoOp3();
+void __stdcall NoOp4();
+void __stdcall NoOp5();
 void __fastcall ThreadingEnterCriticalSectionThunk(void * pElement);
 void __fastcall ThreadingLeaveCriticalSectionThunk(void * pElement);
 

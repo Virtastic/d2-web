@@ -129,17 +129,17 @@ uint32_t * HostFramesTimeBetweenFrames() {
     return &Frames_TimeBetweenFrames;
 }
 
-void * __fastcall Unknown1(uint32_t * pObject) {
+void * __fastcall ClearTwoDwords(uint32_t * pObject) {
     pObject[0] = 0;
     pObject[1] = 0;
     return pObject;
 }
 
-void __stdcall Unknown2() {
+void __stdcall NoOp1() {
 
 }
 
-void __stdcall Unknown3() {
+void __stdcall NoOp2() {
 
 }
 
@@ -151,15 +151,15 @@ void __stdcall ShutdownServer() {
 
 }
 
-bool __stdcall Unknown4(int nUnused) {
+bool __stdcall ReturnTrue(int nUnused) {
     return true;
 }
 
-int __fastcall Unknown5(int nValue) {
+int __fastcall GetBits12To14(int nValue) {
     return (uint32_t)nValue >> 0xc & 7;
 }
 
-int __fastcall Unknown6(int nValue) {
+int __fastcall Add0xD0(int nValue) {
     return nValue + 0xd0;
 }
 
@@ -167,43 +167,43 @@ void SrvLog(int32_t nLogCategory, char * szText, ...) {
 
 }
 
-void __stdcall Unknown7(uint32_t dwUnused, uint32_t dwUnused2) {
+void __stdcall NoOpTwoArgs1(uint32_t dwUnused, uint32_t dwUnused2) {
 
 }
 
-void __stdcall Unknown8(uint32_t dwUnused, uint32_t dwUnused2) {
+void __stdcall NoOpTwoArgs2(uint32_t dwUnused, uint32_t dwUnused2) {
 
 }
 
-void __stdcall Unknown9(uint32_t dwUnused, uint32_t dwUnused2, uint32_t dwUnused3, uint32_t dwUnused4) {
+void __stdcall NoOpFourArgs1(uint32_t dwUnused, uint32_t dwUnused2, uint32_t dwUnused3, uint32_t dwUnused4) {
 
 }
 
-uint32_t __stdcall Unknown10() {
+uint32_t __stdcall ReturnZero1() {
     return 0;
 }
 
-uint32_t __stdcall Unknown11() {
+uint32_t __stdcall ReturnZero2() {
     return 0;
 }
 
-uint32_t __stdcall Unknown12() {
+uint32_t __stdcall ReturnZero3() {
     return 0;
 }
 
-uint8_t * __stdcall Unknown13() {
+uint8_t * __stdcall GetZeroByte1() {
     static uint8_t gaTableNullSub22_Data = 0x0;
 
     return &gaTableNullSub22_Data;
 }
 
-uint8_t * __stdcall Unknown14() {
+uint8_t * __stdcall GetZeroByte2() {
     static uint8_t gaTableNullSub23_Data = 0x0;
 
     return &gaTableNullSub23_Data;
 }
 
-void __stdcall Unknown15(uint32_t dwUnused, uint32_t dwUnused2, uint32_t dwUnused3, uint32_t dwUnused4) {
+void __stdcall NoOpFourArgs2(uint32_t dwUnused, uint32_t dwUnused2, uint32_t dwUnused3, uint32_t dwUnused4) {
 
 }
 
@@ -1671,11 +1671,11 @@ void __fastcall RemoveObjects(D2UnitStrc * pUnit, ::SGAMEDATA * pGame) {
     UNIT::SUnit::FreeServerUnit(pGame, pUnit);
 }
 
-uint32_t __stdcall Unknown16() {
+uint32_t __stdcall ReturnZero4() {
     return 0;
 }
 
-uint32_t __stdcall Unknown17() {
+uint32_t __stdcall ReturnZero5() {
     return 0;
 }
 

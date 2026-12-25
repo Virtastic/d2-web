@@ -85,7 +85,7 @@ int32_t __fastcall AppModeMultiplayerReturnAppModeCaller(struct D2IniConfigStrc 
 int __stdcall ChatSendOutOfGameMessage();
 BOOL __stdcall OnPressChatWarningOk(struct D2ControlMsg * pControlMsg);
 int __stdcall SendChatMessageWide(uint16_t * wszText);
-int __fastcall Unknown1(uint32_t * pFlags, int nValue);
+int __fastcall SetBits12To14(uint32_t * pFlags, int nValue);
 char * __fastcall GetStringEnd(char * szText);
 uint32_t __fastcall CheckCharacterLevel(uint8_t * pszLevelChars);
 void __fastcall AddGameToCache(struct D2McpGameInfoStrc * pGameInfo);

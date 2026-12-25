@@ -1318,7 +1318,7 @@ void __stdcall EvaluateMissileFormula(D2MissileDamageDataStrc * pMissileDamageDa
       UpdateDualWieldStats(pUnit, 1);
       sAddStatsToDamage(pMissileDamageData, pUnit, 8);
       sCalcFinalDamage(pMissileDamageData, nSourceDamage);
-      D2Common::Units::Unknown7(pUnit, 1);
+      D2Common::Units::NoOpUnitValue2(pUnit, 1);
     } else if (nSrcMissDmg && pUnit2) {
       sAddStatsToDamage(pMissileDamageData, pUnit2, 0);
       sCalcFinalDamage(pMissileDamageData, nSrcMissDmg);

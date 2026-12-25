@@ -42,7 +42,7 @@ int32_t __fastcall FindEndOfString(char * szString, int32_t nMaxSize) {
     return szString - pStart;
 }
 
-int __fastcall Unknown1(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
+int __fastcall ReturnZero(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
     return 0;
 }
 
@@ -692,7 +692,7 @@ static int32_t __stdcall sCreateNewCharacter(::SGAMEDATA * pGameStrc, D2ClientSt
     uint32_t nClassId = GAME::Clients::GetPlayerClassId(pSaveContext);
     D2UnitStrc* pUnit = UNIT::SUnit::CreateUnit(UNIT_PLAYER, nClassId, 0, 0, pGameStrc, nullptr, 0, 0, 0);
     LinkPlayerToUnit(pGameStrc, pUnit, pSaveContext);
-    GAME::Clients::Unknown1(pSaveContext, 0, 1);
+    GAME::Clients::NoOpClient(pSaveContext, 0, 1);
     UNIT::SUnitMsg::SendInitUnitPacket(pGameStrc, pUnit, pSaveContext);
     uint8_t byAct = GAME::Clients::GetAct(pSaveContext);
     UNIT::SUnitMsg::PlayerInitBaseStats(pGameStrc, pUnit, byAct);
@@ -1281,7 +1281,7 @@ BOOL __fastcall CreateItemIronGolemItem(::SGAMEDATA * pGame, D2UnitStrc * pUnit,
     }
 
     pReadPos += nSize;
-    GAME::Task::Unknown3(pItem);
+    GAME::Task::NoOpLoadedItem(pItem);
     int nUsedSockets = sItemDetails.usedSockets;
     D2UnitStrc* pGolemItem = pItem;
     for (int i = 0; i < nUsedSockets; ++i) {
@@ -1294,7 +1294,7 @@ BOOL __fastcall CreateItemIronGolemItem(::SGAMEDATA * pGame, D2UnitStrc * pUnit,
       }
 
       pReadPos += nSize;
-      GAME::Task::Unknown3(pItem);
+      GAME::Task::NoOpLoadedItem(pItem);
       D2Common::Units::ChangeAnimMode(pItem, eD2ItemAnimMode_ns::Cursor);
       DWORD dwSocketedGUID = UnitGetId(pItem);
       int32_t nPutResult;

@@ -331,7 +331,7 @@ void __fastcall JoinRoomSetup(D2UnitStrc * pUnit, D2RoomStrc * pRoom, int32_t nX
     }
 
     D2UnitStrc* pPlayerUnit_lcl = GetPlayerUnitUI();
-    int32_t nTmp = D2Common::DUNGEON::Dungeon::Unknown1(pRoom);
+    int32_t nTmp = D2Common::DUNGEON::Dungeon::ReturnFalseForRoom(pRoom);
     if (!nTmp) {
       D2LightMapStrc* pLightMap;
       if (!pPlayerUnit_lcl || pUnit == pPlayerUnit_lcl) {
@@ -2015,7 +2015,7 @@ void __fastcall HandlePlayerDeath(D2SCmdSynchDeadBodyStrc * pDeathMsg) {
 
         RemoveItemStatsFromOwner(pItem, pUnit, 0, 0);
         eBodyLoc = D2Common::ITEMS::Items::GetBodyLocation(pItem);
-        D2Common::INVENTORY::Inventory::Unknown5(pInventory, (uint32_t)eBodyLoc);
+        D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, (uint32_t)eBodyLoc);
         Engine::Gfx::LoadUnitModeCof(pUnit, 0);
         if (!pItem) {
           eUnitType = UNIT_COUNT;

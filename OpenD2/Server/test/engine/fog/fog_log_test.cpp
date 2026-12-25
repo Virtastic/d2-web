@@ -222,9 +222,9 @@ TEST_CASE("fog: the small list and record helpers") {
     // A null node stands for the list's own link at +4.
     CHECK(Log::NormalizeListNodePointer(0x1000, 0) == 0x1004);
     CHECK(Log::NormalizeListNodePointer(0x1000, 0x2468) == 0x2468);
-    CHECK(Log::Unknown1(0x20) == 0x28);
-    CHECK(Log::Unknown1(-8) == 0);
-    CHECK(Log::Unknown2(11, 22) == 22u);
+    CHECK(Log::AddEight(0x20) == 0x28);
+    CHECK(Log::AddEight(-8) == 0);
+    CHECK(Log::ReturnSecondArgument(11, 22) == 22u);
     CHECK(Log::GetLoggerState() == 0);
     Log::UnwindDestructor();
     Log::UnwindDestructor2();

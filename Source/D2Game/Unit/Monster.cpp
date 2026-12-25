@@ -14,7 +14,7 @@ D2AiGeneralStrc * __fastcall GetAiGeneral(D2UnitStrc * pUnit) {
     return nullptr;
 }
 
-void __fastcall Unknown1(uint8_t * pObject, uint32_t dwValue) {
+void __fastcall SetDwordAt0x24OfPointerAt0x14(uint8_t * pObject, uint32_t dwValue) {
     *(uint32_t*)(*(uint8_t**)(pObject + 0x14) + 0x24) = dwValue;
 }
 

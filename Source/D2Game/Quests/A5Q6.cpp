@@ -480,7 +480,7 @@ void __fastcall CompleteQuestCallback(D2QuestDataStrc * pQuestData, D2QuestArgSt
           }
 
           for (i = 0; i < pA5Q6Data->nPlayersInWorldstone; i++) {
-            Unknown4(pQuestData, pQuestArgs, 0x5f);
+            NoOpQuestArgs(pQuestData, pQuestArgs, 0x5f);
             ITEMS::Items::Drop::SpawnGoldOnGround(pQuestData->pGame, pQuestArgs->pTarget, Seed::RollRange(GetQuestControlSeed(pQuestData->pGame), nMinGold, nGoldCap));
           }
         }

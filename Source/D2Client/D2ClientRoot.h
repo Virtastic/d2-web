@@ -90,9 +90,9 @@ eD2ArenaFlags __stdcall GetArenaFlags();
 void __fastcall SetArenaFlags(eD2ArenaFlags eArenaFlags);
 // Sets or clears the ARENAFLAG_DefaultActive bit in CLIENT_ArenaFlags. bSet!=0 clears the bit (marks client as not default-active); bSet==0 sets the bit.
 void __fastcall ToggleDefaultActiveFlag(int32_t bSet);
-int Unknown1();
-int Unknown2();
-int Unknown3();
+int GetArenaFlag0x40();
+int GetArenaFlag0x80();
+int GetArenaFlag0x200();
 // Stores the default player class id (global) that GetDefaultCharClass returns.
 void __fastcall SetDefaultCharClass(eD2PlayerClassIDDWORD dwValue);
 eD2PlayerClassIDDWORD __stdcall GetDefaultCharClass();
@@ -125,7 +125,7 @@ void __fastcall ExitGamePlayCutSceneThunk(uint8_t * pPacket);
 void __fastcall SCmdQuestEventTrigger(char * pBytes);
 int __stdcall TextEmptyCallback();
 void __stdcall TextInitTextSystem();
-void __stdcall TextSetUnknownFlag(struct D2UIMouseMsgStrc * pMsg);
+void __stdcall InputBeltAndInventoryMouseMove(struct D2UIMouseMsgStrc * pMsg);
 void __stdcall SoundClearGlobalState();
 void __fastcall MissilesStatExpireCallbackClearState(struct D2UnitStrc * pUnit, eD2States eState, struct D2StatListExStrc * pStatList);
 void __stdcall DrawWorldSetWarpFadeTimer();

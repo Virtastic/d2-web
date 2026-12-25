@@ -77,7 +77,7 @@ void __stdcall LoadUserKeyBindings();
 void __stdcall InitKeyBindings();
 void __stdcall ExitKeyConfigMode();
 void __fastcall InitKeyConfigUI(int32_t nFadeInDuration, int32_t nHoldDuration, int32_t nFadeOutDuration, eD2LevelId eLevelId, int32_t bForce);
-void StaticInitUnknown1();
+void StaticInitEmpty();
 void StaticInitGwKeyNameBuffer();
 // 2 internal functions (defined in .cpp)
 

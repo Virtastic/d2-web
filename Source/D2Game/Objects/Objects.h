@@ -186,7 +186,7 @@ void __fastcall FrreeTimer(::SGAMEDATA * pGame, void * * ppTimerList);
 // update, and allocates+attaches a timer arg. Inputs: pGame, pUnit, nAnimModeOrGUID (used as GUID), pRoom,
 // nX, nY.
 void __fastcall InitObject(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, int32_t nAnimModeOrGUID, struct D2RoomStrc * pRoom, int32_t nX, int32_t nY);
-void __fastcall InitFuncUnknown1(struct D2ObjectInitFnArg * pInitArg);
+void __fastcall InitFuncScheduleEventByLevel(struct D2ObjectInitFnArg * pInitArg);
 void __fastcall InitFuncGoldPlaceholder(struct D2ObjectInitFnArg * pInitArg);
 void __fastcall InitFuncShrine(struct D2ObjectInitFnArg * pInitArg);
 void __fastcall InitFuncFire(struct D2ObjectInitFnArg * pInitArg);

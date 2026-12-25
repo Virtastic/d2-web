@@ -180,7 +180,7 @@ TEST_CASE("items4: the Act II and III random chests come from their own class li
     }
 }
 
-TEST_CASE("items4: InitFuncUnknown1 times a town object and opens one in the field") {
+TEST_CASE("items4: InitFuncScheduleEventByLevel times a town object and opens one in the field") {
     OBJECTS_TEST_REQUIRE_TOWN();
     TestPlayer tPlayer(4, "I4InitFn1");
     REQUIRE(tPlayer.Ok());
@@ -196,7 +196,7 @@ TEST_CASE("items4: InitFuncUnknown1 times a town object and opens one in the fie
     tArg.pObject = pTown;
     tArg.pRoom = D2Common::Units::UnitGetRoom(pTown);
     // in the Rogue Encampment, timer 8 at frame + 0x3c and no mode change.
-    D2Game::Objects::InitFuncUnknown1(&tArg);
+    D2Game::Objects::InitFuncScheduleEventByLevel(&tArg);
     CHECK(d2game_objects::ModeOf(pTown) == 0u);
     CHECK(D2Game::GAME::Event::GetTimerFrame(tPlayer.pGame, pTown, (eD2TimerTypeDWORD)8) == tPlayer.pGame->dwGameFrame + 0x3c);
     EngineTest::WildernessScope tField(tPlayer, LEVEL_ColdPlains);
@@ -207,7 +207,7 @@ TEST_CASE("items4: InitFuncUnknown1 times a town object and opens one in the fie
     tArg.pObject = pField;
     tArg.pRoom = D2Common::Units::UnitGetRoom(pField);
     // Elsewhere: mode 2 and timer 0 at frame + 0x19.
-    D2Game::Objects::InitFuncUnknown1(&tArg);
+    D2Game::Objects::InitFuncScheduleEventByLevel(&tArg);
     CHECK(d2game_objects::ModeOf(pField) == 2u);
     CHECK(D2Game::GAME::Event::GetTimerFrame(tPlayer.pGame, pField, (eD2TimerTypeDWORD)0) == tPlayer.pGame->dwGameFrame + 0x19);
 }

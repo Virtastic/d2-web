@@ -119,7 +119,7 @@ void __fastcall SetScreenResolution(DWORD RequestedScreenModeMaybe) {
     uint32_t nBorderType = UI::Path::DrawGetTypeOfBorder();
     UI::Path::TypeOfUiOverlayOverWorld(nBorderType);
     UI::Automap::CenterOnPlayer(1);
-    UI::Draw::Unknown1(RequestedScreenModeMaybe);
+    UI::Draw::NoOpScreenMode(RequestedScreenModeMaybe);
     UI::ui::DrawRefreshNpcDialog(RequestedScreenModeMaybe);
 }
 

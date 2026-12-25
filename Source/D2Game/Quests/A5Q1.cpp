@@ -492,7 +492,7 @@ bool __fastcall SequenceFilter(D2QuestDataStrc * pQuestData) {
     return false;
 }
 
-void __fastcall Unknown1(D2QuestDataStrc * pQuestData) {
+void __fastcall AdvanceStateFromZeroToOne(D2QuestDataStrc * pQuestData) {
     if (!(pQuestData->nStateFlag == '\0' && pQuestData->bIsNotIntroduction != '\0')) {
       return;
     }

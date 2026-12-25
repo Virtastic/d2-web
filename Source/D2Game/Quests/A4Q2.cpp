@@ -902,7 +902,7 @@ void __fastcall KillHandlerCallback(D2QuestDataStrc * pQuestData, D2QuestArgStrc
             iNotify = 0;
             if (pQuestSpecificData->nPlayerCompletionCount > 0) {
               do {
-                Unknown4(pQuestData, pQuestArgs, 0x40);
+                NoOpQuestArgs(pQuestData, pQuestArgs, 0x40);
                 iNotify++;
               } while (iNotify < pQuestSpecificData->nPlayerCompletionCount);
             }

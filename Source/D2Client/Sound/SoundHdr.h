@@ -22,7 +22,7 @@ int * __stdcall GetGlobal2();
 uint32_t __stdcall GetGlobal3();
 void __stdcall Shutdown();
 void __fastcall SetGlobal4(uint32_t nMaxBytes);
-void __stdcall Unknown1();
+void __stdcall NoOp();
 struct D2SoundsTxt * __fastcall SoundsGetLineBySoundId(int32_t nSoundId);
 int __fastcall GetSoundGroupStartIndex(int32_t nSoundId);
 uint8_t __fastcall GetSoundGroupSize(int32_t nSoundId);

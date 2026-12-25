@@ -432,7 +432,7 @@ TEST_CASE("d2common: sequence mode, direction and moving checks") {
     CHECK(Units::GetOverlayHeight(&pl->u) == 1);
     CHECK(Units::GetOverlayHeight(&ob->u) == 0);
     CHECK(Units::GetOverlayHeight(nullptr) == 0);
-    Units::Unknown7(&pl->u, 0);
+    Units::NoOpUnitValue2(&pl->u, 0);
     free(pl);
     free(ob);
 }

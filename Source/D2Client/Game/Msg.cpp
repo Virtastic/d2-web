@@ -171,7 +171,7 @@ void __fastcall SendGameLogon(int16_t nGameToken, int32_t nGameHash) {
     D2Net::SRC::Client::SendPacketAfterChecks(0x25, 0, (char*)&packet);
 }
 
-void __stdcall SendUnknown1() {
+void __stdcall SendPacket0x6A() {
     char nOpcode = 0x6a;
     D2Net::SRC::Client::SendPacketAfterChecks(sizeof(nOpcode), 0, &nOpcode);
 }

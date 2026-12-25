@@ -264,7 +264,7 @@ static BOOL __stdcall sSpawnCornerFillPreset(D2DrlgLevelStrc * pLevel, int nX, i
     return 1;
 }
 
-int __fastcall Unknown1(D2DrlgLevelStrc * pLevel) {
+int __fastcall Get0x34ForLevel2Else0x33(D2DrlgLevelStrc * pLevel) {
     return pLevel->eD2LevelId == 2 ? 0x34 : 0x33;
 }
 

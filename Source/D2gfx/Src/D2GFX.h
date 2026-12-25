@@ -183,7 +183,7 @@ BOOL __stdcall DrawWallTile(struct D2TileLibraryEntryStrc * pTile, int32_t nPosX
 BOOL __stdcall DrawTransWallTile(struct D2TileLibraryEntryStrc * pTile, int32_t nPosX, int32_t nPosY, struct D2GfxLightStrc * pLight, int32_t nScreenPanels, BYTE nAlpha);
 BOOL __stdcall DrawShadowTile(struct D2TileLibraryEntryStrc * pTile, int32_t nPosX, int32_t nPosY, int32_t nDrawMode, int32_t nScreenPanels);
 void ResetViewportThunk();
-int __stdcall Unknown1(int nUnused, int nUnused2, int nUnused3);
+int __stdcall ReturnZero(int nUnused, int nUnused2, int nUnused3);
 void __stdcall HideOSCursor();
 void __stdcall ShowOSCursor();
 void __stdcall DrawHideTaskbarAppBars();

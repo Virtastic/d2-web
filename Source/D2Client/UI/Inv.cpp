@@ -2758,7 +2758,7 @@ int __stdcall CheckActionThrottle() {
     }
 }
 
-int Unknown1() {
+int IsInventoryPageNot0x0B() {
     return (uint32_t)(g_nCurrentInventoryPage != 0xb);
 }
 

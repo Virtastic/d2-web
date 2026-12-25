@@ -908,7 +908,7 @@ D2UIFlagInitStrc gUIFlagMapInit[8] = {
     {
         /* .eEventType = */ 0x0,
         /* .nMessageOrKeyCode = */ 0x200,
-        /* .pfHandler = */ &D2Client::TextSetUnknownFlag
+        /* .pfHandler = */ &D2Client::InputBeltAndInventoryMouseMove
     },
     {
         /* .eEventType = */ 0x3,

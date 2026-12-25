@@ -114,7 +114,7 @@ void __stdcall FreeEntry(struct D2TileLibraryEntryStrc * pTile);
 int __fastcall LoadFromFile(char * szFilename);
 void __fastcall TouchEntry(struct D2TileLibraryHeaderStrc * pTileLibrary);
 void __fastcall ReleaseHashEntry(struct D2GfxHashEntryStrc * pHashEntry);
-int __fastcall Unknown1(void * pEntry);
+int __fastcall IsDwordAt0x2CSet(void * pEntry);
 void __fastcall GfxAllocSpriteCache(struct D2GfxMemoryStrc * pGfxMemory, struct D2PoolManagerStrc * pMemory, uint32_t pMaxMemory, fnSpriteCacheEntryRelease pfnReleaseEntry);
 struct D2SpriteCacheEntryStrc * __fastcall EvictEntry(struct D2GfxMemoryStrc * pGfxMemory, struct D2SpriteCacheEntryStrc * pCandidate, uint32_t bPreferOld);
 void __fastcall SpriteCacheAllocMemory(struct D2GfxMemoryStrc * pCache, struct D2SpriteCacheEntryStrc * pEntry);

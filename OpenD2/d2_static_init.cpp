@@ -61,13 +61,13 @@ extern "C" __attribute__((constructor(200))) void D2RunCppStaticInitializers() {
     D2Multi::ChatDlg::StaticInitGbChatLobbyInitialize();
     D2Client::ClientModeInGame::StaticInitGpszCmdLineCaptionStr();
     D2Client::ClientModeInGame::StaticInitGpszDiabloIICaptionCopy();
-    D2Client::UI::ui::StaticInitUnknown1();
+    D2Client::UI::ui::StaticInitStoredTooltipText();
     D2Client::UI::ui::StaticInitGU16ImmunityStringBuffer1();
     D2Client::UI::ui::StaticInitGU16ImmunityStringBuffer2();
     D2Client::UI::ui::StaticInitGnMonsterHealthBarValue();
     D2Client::UI::ui::StaticInitWindowSizeX();
     D2Client::UI::ui::StaticInitWindowSizeY();
-    D2Client::UI::CmdTbl::StaticInitUnknown1();
+    D2Client::UI::CmdTbl::StaticInitEmpty();
     D2Client::UI::CmdTbl::StaticInitGwKeyNameBuffer();
     D2Client::UI::Chat::StaticInitGwszChatInputText();
     D2Client::UI::Chat::StaticInitGaChatHistoryBuffer();
@@ -82,7 +82,7 @@ extern "C" __attribute__((constructor(200))) void D2RunCppStaticInitializers() {
     D2Client::UI::npcmenu::StaticInitGNpcMenuConfirmDialogStrings();
     D2Client::UI::Trade::StaticInitGwszTradePartnerName();
     D2Client::UI::ShowItems::StaticInitGaGroundItemLabels();
-    D2Client::UI::ShowItems::StaticInitUnknown1();
+    D2Client::UI::ShowItems::StaticInitRegisterEmptyFini();
     D2gfx::D2GFX::StaticInitGpszWindowClassName();
     D2gfx::D2GFX::StaticInitWindowClassName();
     D2gfx::D2GFX::StaticInitGpszWindowTitle();

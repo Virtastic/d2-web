@@ -37,7 +37,7 @@ void __fastcall PlayerDroppedWithQuestItemCallback(struct D2QuestDataStrc * pQue
 void __fastcall PlayerLeavesGameCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 uint8_t __fastcall SpawnTristramPortal(::SGAMEDATA * pGame, struct D2QuestDataStrc * pQuestData);
 void __fastcall ItemPickedUpCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
-void __fastcall CallbackUnknown1(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
+void __fastcall DeactivateCairnStonesCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 void __fastcall RollStonesOrder(struct D2QuestDataStrc * pQuestData);
 void __fastcall SetRescueTrigger(::SGAMEDATA * pGame, struct D2QuestDataStrc * pQuestData, struct D2UnitStrc * pUnit);
 bool __fastcall ActiveFilter(struct D2QuestDataStrc * pQuestData, int32_t nTargetClassId, struct D2UnitStrc * pUnit, struct D2BitBufferStrc * pBitBuffer, struct D2UnitStrc * pUnitEx);

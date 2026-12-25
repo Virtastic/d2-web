@@ -51,7 +51,7 @@ BOOL __stdcall CopyCelDataToBuffer(struct DC6 * pDC6, int32_t nDirection, int32_
 uint32_t __stdcall CheckGfxDataIndexInRange(struct D2GfxDataStrc * pGfxData);
 intptr_t __stdcall GetDC6BlockDataPointer(intptr_t pFrameBlock);
 int32_t __stdcall GetDC6DirectionCount(struct DC6 * pDC6);
-void Unknown1();
+void NoOp();
 uint32_t __stdcall RoundUpToMultiple(uint32_t nValue, uint32_t nMultiple);
 void __stdcall FreeCelFileAndData(struct DC6 * pDC6);
 void __stdcall AddCelFrameToCache(uint32_t nCelListKey, uint32_t * pSrcPixels, uint32_t dwImageByteStride, uint32_t nHeight, uint32_t dwPixelWidth, uint32_t nOffsetX, uint32_t nOffsetY, uint32_t nFlip);

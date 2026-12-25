@@ -486,7 +486,7 @@ int32_t __stdcall CheckItemDataItemQualityIsMagicOrBetter(struct D2UnitStrc * pU
 BOOL __stdcall CheckItemDataD2ItemFlagMonster(struct D2UnitStrc * pUnit);
 int32_t __stdcall BarbarianCheckItemDataB1or2HandedIsTrue(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
 BOOL __stdcall CheckItemQuantity(struct D2UnitStrc * pUnit);
-BOOL __stdcall Unknown1(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
+BOOL __stdcall ReturnFalseForUnitItem1(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
 uint32_t __stdcall GetEquippedSetItemsMask(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem, int32_t bIncludeItem);
 struct D2SetItemsTxt * __stdcall GetSetItemsLine(struct D2UnitStrc * pUnit);
 BOOL __stdcall CheckIfItemIsNotBrokenAndNotDisabled(struct D2UnitStrc * pUnit);
@@ -566,8 +566,8 @@ uint8_t __stdcall GetGemSockets(uint32_t nItemClassId);
 uint32_t __stdcall GetGemApplyType(uint32_t nItemClassId);
 uint32_t __stdcall GetBitFieldAnd0x04(uint32_t nItemClassId);
 uint32_t __stdcall IsNotQuestOrHammerType(uint32_t nItemClassId);
-void __stdcall GetUnknown1(struct D2UnitStrc * pUnit, int * pnRealmData0, int * pnRealmData1);
-void __stdcall SetUnknown1(struct D2UnitStrc * pUnit, int32_t nRealmData0, int32_t nRealmData1);
+void __stdcall GetRealmData(struct D2UnitStrc * pUnit, int * pnRealmData0, int * pnRealmData1);
+void __stdcall SetRealmData(struct D2UnitStrc * pUnit, int32_t nRealmData0, int32_t nRealmData1);
 BOOL __stdcall CheckIfHasClass(uint32_t nItemClassId);
 BOOL __stdcall CheckTransmogrify(uint32_t nItemClassId);
 uint8_t __stdcall GetItemsTxtHitClass(struct D2UnitStrc * pUnit);
@@ -580,10 +580,10 @@ static int32_t __stdcall DeserializeFromBitBuffer(struct D2UnitStrc * pUnit, str
 int32_t __fastcall CalcTransactionCost(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem, int32_t nDifficulty, struct D2BitBufferStrc * pQuestBitBuffer, int32_t nNpcId, int32_t nTransactionType);
 static void __stdcall SerializeComplexItem(struct D2UnitStrc * pItemUnit, struct D2BitBufferStrc * pBitBuffer, struct D2StatListExStrc * pStatListEx, uint32_t bIncludeNorm);
 void __fastcall SerializeItemToBitBuffer(struct D2UnitStrc * pUnit, struct D2BitBufferStrc * pBitBuffer, struct D2StatListExStrc * pStatListEx, BOOL bAllItems, BOOL bIsCrude);
-BOOL __stdcall Unknown2(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
-BOOL __stdcall Unknown3(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
-BOOL __stdcall Unknown4(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
-BOOL __stdcall Unknown5(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
+BOOL __stdcall ReturnFalseForUnitItem2(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
+BOOL __stdcall ReturnFalseForUnitItem3(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
+BOOL __stdcall ReturnFalseForUnitItem4(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
+BOOL __stdcall ReturnFalseForUnitItem5(struct D2UnitStrc * pUnit, struct D2UnitStrc * pItem);
 // 15 internal functions (defined in .cpp)
 
 } // namespace D2Common::ITEMS::Items

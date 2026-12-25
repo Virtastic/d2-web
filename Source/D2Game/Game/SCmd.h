@@ -423,7 +423,7 @@ void __fastcall SendUpdateItemSkill(struct D2ClientStrc * pClient, uint8_t eUnit
 void __fastcall SendSetSkill(struct D2ClientStrc * pClient, uint8_t nUnitType, uint32_t dwUnitGUID, uint8_t nSkillSlot, uint16_t wSkill, uint32_t dwReserved);
 void __fastcall SendSetAllSkills(struct D2ClientStrc * pClient, struct D2UnitStrc * pUnit);
 void __fastcall SendSkillTabBonusDelta(struct D2ClientStrc * pClient, uint32_t dwPlayerGUID, int8_t nBonusDelta, uint8_t neSkillEType, int32_t bAllPages, uint8_t nSkillPage);
-void __stdcall Unknown1(int32_t nUnused1, int32_t nUnused2, int32_t nUnused3);
+void __stdcall NoOpThreeArgs(int32_t nUnused1, int32_t nUnused2, int32_t nUnused3);
 void __fastcall SendChatStart(struct D2ClientStrc * pClient, struct D2SCmdChatStartStrc * pPacket);
 void __fastcall SendSystemMsg(struct D2ClientStrc * pClient, struct D2SCmdSystemMsgStrc * pEventPacket);
 void __fastcall SendNpcInfo(struct D2ClientStrc * pClient, struct D2SCmdPresetTalkStrc * pPacket);
@@ -478,15 +478,15 @@ void __fastcall SendSetWarpDest(struct D2ClientStrc * pClient, struct D2UnitStrc
 void __fastcall SendCanGoToAct(struct D2ClientStrc * pClient, uint8_t nAct);
 void __fastcall SendWaypointList(struct D2ClientStrc * pClient, struct D2SCmdWaypointListStrc * pWaypointData);
 void __fastcall SendScoreUpdate(struct D2ClientStrc * pClient, uint32_t nUnitGUID, uint16_t wKillCountArg);
-void __stdcall Unknown2();
+void __stdcall HaltAlways();
 void __fastcall SendMissileData(struct D2ClientStrc * pClient, struct D2SCmdCreateMissileStrc * pMissileData);
 void __fastcall SendSynchDeadBody(struct D2ClientStrc * pClient, struct D2UnitStrc * pOwnerUnit, struct D2UnitStrc * pCorpseUnit, uint8_t byCorpseFlagArg);
 void __fastcall SendUpdateRoster(struct D2UnitStrc * pUnit, struct D2UnitStrc * pTargetUnit);
 void __fastcall SendSyncHotkeys(struct D2ClientStrc * pClient, uint8_t nHotkeySlot, int32_t nSkillId, int32_t bIsLeftSkill, uint32_t dwHotkeyArg);
 void __fastcall SendLoadMonsterCof(struct D2ClientStrc * pClient, uint32_t dwMonSeed);
 void __fastcall SendPortalOwnership(::SGAMEDATA * pGame, struct D2ClientStrc * pClient, uint32_t dwPortalObjGUID, uint32_t dwPortalGUIDArg);
-void __fastcall SendUnknown1(struct D2ClientStrc * pClient, char * szText, uint16_t wDataLen, uint16_t wExtraFlag, uint16_t wParam, void * pData);
-void __fastcall SendUnknown3(struct D2ClientStrc * pClient, char * szText, uint16_t wDataLen, uint16_t wExtraFlag, uint16_t wParam, void * pData);
+void __fastcall SendTextPacket0x83(struct D2ClientStrc * pClient, char * szText, uint16_t wDataLen, uint16_t wExtraFlag, uint16_t wParam, void * pData);
+void __fastcall SendTextPacket0x88(struct D2ClientStrc * pClient, char * szText, uint16_t wDataLen, uint16_t wExtraFlag, uint16_t wParam, void * pData);
 void __fastcall SendPlayerRelationship(struct D2ClientStrc * pClient, uint32_t dwTargetArg, uint8_t byTypeArg);
 void __fastcall SendPlayerFlagsArgument(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2SCmdPlayerFlagsStrc * pPacket);
 void __fastcall SendRelationshipUpdateSender(::SGAMEDATA * pGame, uint32_t nUnitGUID, uint32_t nOtherUnitGUID, uint16_t wRelationFlags);

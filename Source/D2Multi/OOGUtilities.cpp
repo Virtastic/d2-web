@@ -173,7 +173,7 @@ int __stdcall SendChatMessageWide(uint16_t * wszText) {
     return ChatDlg::SendChatMessage(szMultiByte, 0);
 }
 
-int __fastcall Unknown1(uint32_t * pFlags, int nValue) {
+int __fastcall SetBits12To14(uint32_t * pFlags, int nValue) {
     uint32_t dwFlags = *pFlags & -28673 | nValue << 0xc;
     *pFlags = dwFlags;
     return dwFlags;

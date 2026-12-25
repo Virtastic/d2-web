@@ -108,7 +108,7 @@ void __stdcall ClearGlobalFlagThunk() {
 }
 
 // Empties the string at szText and returns it; the first argument is not read.
-char * __fastcall Unknown1(void * pUnused, char * szText) {
+char * __fastcall ClearString(void * pUnused, char * szText) {
     *szText = 0;
     return szText;
 }
@@ -130,7 +130,7 @@ void __fastcall DebugTraceElementalAbsorb(::SGAMEDATA * pGame, D2UnitStrc * pAtt
 
 }
 
-void __fastcall Unknown2(uint8_t * pObject, uint32_t dwValue) {
+void __fastcall SetDwordAt0x0C(uint8_t * pObject, uint32_t dwValue) {
     if (pObject) {
         *(uint32_t*)(pObject + 0xc) = dwValue;
     }

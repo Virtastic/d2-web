@@ -44,7 +44,7 @@ void __fastcall SetSeed(struct D2UnitStrc * pUnit, struct D2SeedStrc * pSeed);
 void __fastcall SetItemSeeds(struct D2UnitStrc * pUnit, struct D2SeedStrc * pSeed);
 // Increments and returns pGame->anUnitGuidCounters[eUnitType], skipping -1.
 uint32_t __fastcall IncrementUnitGUIDCounter(::SGAMEDATA * pGame, eD2UnitType eUnitType);
-uint32_t __fastcall Unknown1(uint32_t nValue);
+uint32_t __fastcall MaskLow7Bits(uint32_t nValue);
 // Finds a unit by type and GUID in the game's unit hash tables. Walks the unit linked list (pNext) matching dwUnitId.
 struct D2UnitStrc * __fastcall FindUnitFromTable(::SGAMEDATA * pGame, eD2UnitType eUnitType, uint32_t nUnitGUID);
 // Returns the owner unit (parent) of the given unit. Checks eUnitFlagsEx bit 10 (has owner flag), then looks up eOwnerType/nOwnerGUID via FindUnitFromTable.

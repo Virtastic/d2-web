@@ -186,7 +186,7 @@ void __fastcall SetGlobal4(uint32_t nMaxBytes) {
     gnSoundBufferMaxBytes = nMaxBytes;
 }
 
-void __stdcall Unknown1() {
+void __stdcall NoOp() {
 
 }
 

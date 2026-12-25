@@ -187,7 +187,7 @@ D2QuestDataStrc * __fastcall GetQuestDataByQuestNoInternal(::SGAMEDATA * pGame, 
     return nullptr;
 }
 
-int * __fastcall Unknown1(intptr_t pQuestGUID, int nGuid) {
+int * __fastcall FindNodeByGuid(intptr_t pQuestGUID, int nGuid) {
     for (int** ppNode = *(int***)(pQuestGUID + 0x74); ppNode; ppNode = (int**)ppNode[1]) {
       if (!ppNode[0]) {
         break;
@@ -1423,7 +1423,7 @@ void __fastcall IntroNPCFillInPacketWithIntroNpcIdsInAct(::SGAMEDATA * pGame, D2
     }
 }
 
-uint32_t __fastcall Unknown2(D2UnitStrc * pUnit) {
+uint32_t __fastcall HasItemWithBitfield1Flag0x02(D2UnitStrc * pUnit) {
     uint32_t nItemClassId;
     D2ItemsTxt* pItemsTxt;
     D2UnitStrc* pInvItem = D2Common::INVENTORY::Inventory::GetFirstItem(pUnit->pInventory);
@@ -1503,7 +1503,7 @@ BOOL __fastcall HasPlayerParticipated(D2QuestDataStrc * pQuestData, int32_t nPla
     return 0;
 }
 
-int __fastcall Unknown3(intptr_t pQuestGUID) {
+int __fastcall GetPlayerCount(intptr_t pQuestGUID) {
     return (uint32_t)((D2QuestGUIDStrc*)pQuestGUID)->nPlayerCount;
 }
 
@@ -1763,7 +1763,7 @@ void __fastcall SendQuestStatePacket(D2UnitStrc * pUnit, int bQuestId, uint8_t b
     GAME::SCmd::SendQuestState(pClient, &aPacketBuf);
 }
 
-void __fastcall Unknown4(D2QuestDataStrc * pQuestData, D2QuestArgStrc * pQuestArgs, uint32_t nUnused) {
+void __fastcall NoOpQuestArgs(D2QuestDataStrc * pQuestData, D2QuestArgStrc * pQuestArgs, uint32_t nUnused) {
 
 }
 

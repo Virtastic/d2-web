@@ -119,13 +119,13 @@ TEST_CASE("d2common: skill struct accessors") {
     SK::SetFlags(&tSkill, 8);
     CHECK(SK::GetFlags(&tSkill) == 8);
     CHECK(SK::GetFlags(nullptr) == 0);
-    SK::SetUnknown1(&tSkill, 100);
-    SK::SetUnknown2(&tSkill, 2);
-    CHECK(SK::GetUnknown1(&tSkill) == 100);
-    CHECK(SK::GetUnknown2(&tSkill) == 2);
-    SK::ClearUnknown1(&tSkill);
-    CHECK(SK::GetUnknown1(&tSkill) == 0);
-    CHECK(SK::GetUnknown2(&tSkill) == 0);
+    SK::SetTargetInfo(&tSkill, 100);
+    SK::SetTargetType(&tSkill, 2);
+    CHECK(SK::GetTargetInfo(&tSkill) == 100);
+    CHECK(SK::GetTargetType(&tSkill) == 2);
+    SK::ClearTargetInfoAndType(&tSkill);
+    CHECK(SK::GetTargetInfo(&tSkill) == 0);
+    CHECK(SK::GetTargetType(&tSkill) == 0);
     // Modes above 0x20 are refused.
     SK::SetSkillMode(&tSkill, 0x20);
     CHECK(SK::GetMode(&tSkill) == 0x20);

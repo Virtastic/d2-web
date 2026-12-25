@@ -262,7 +262,7 @@ void __fastcall OnCurseExpire(D2UnitStrc * pUnit, eD2States eState, D2StatListEx
     SkillsServer::DefaultExpireFunc(pUnit, eState, pStatList);
 }
 
-int __fastcall Unknown1(int nValue) {
+int __fastcall MapThreeValuesToSmallCodes(int nValue) {
     switch (nValue) {
       case 0x17:
         {

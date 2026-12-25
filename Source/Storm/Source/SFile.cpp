@@ -1376,7 +1376,7 @@ intptr_t __fastcall TSLinkNext5(StormLinkStrc * pLink) {
     return pLink->pNext <= 0 ? 0 : pLink->pNext;
 }
 
-intptr_t __fastcall Unknown3(void * pHandle) {
+intptr_t __fastcall TSLinkNextOfHandle(void * pHandle) {
     StormLinkStrc* pLink = **(StormLinkStrc***)pHandle;
     return pLink->pNext <= 0 ? 0 : pLink->pNext;
 }
@@ -1863,7 +1863,7 @@ void * __fastcall TSLinkNext7(StormLinkStrc * pLink) {
     return (void*)(pLink->pNext <= 0 ? 0 : pLink->pNext);
 }
 
-intptr_t __fastcall Unknown6(void * pHandle) {
+intptr_t __fastcall TSLinkNextOfHandle2(void * pHandle) {
     StormLinkStrc* pLink = **(StormLinkStrc***)pHandle;
     return pLink->pNext <= 0 ? 0 : pLink->pNext;
 }

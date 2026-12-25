@@ -175,7 +175,7 @@ void __fastcall SetSaveChecksum(D2ClientStrc * pClient, int32_t nSaveChecksum) {
     pClient->nSaveChecksum = nSaveChecksum;
 }
 
-void __fastcall Unknown1(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
+void __fastcall NoOpGameUnit1(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
 
 }
 
@@ -1658,11 +1658,11 @@ BOOL __fastcall FindBestBodyLocForItem(D2UnitStrc * pUnit, D2UnitStrc * pUnit2, 
     return 0;
 }
 
-void __fastcall Unknown2(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
+void __fastcall NoOpGameUnit2(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
 
 }
 
-void __fastcall Unknown3(D2UnitStrc * pUnit, D2UnitStrc * pItem, int32_t nUnused) {
+void __fastcall NoOpUnitItem(D2UnitStrc * pUnit, D2UnitStrc * pItem, int32_t nUnused) {
 
 }
 
@@ -3293,7 +3293,7 @@ void __fastcall RemoveEquippedItemsAndStats(::SGAMEDATA * pGame, D2UnitStrc * pU
 
         nErrorLine = D2Common::INVENTORY::Inventory::ItemGetItemDataD2InventoryGridType(pIterNext);
         if (nErrorLine == 3 || (nErrorLine = D2Common::INVENTORY::Inventory::ItemGetItemDataD2InventoryGridType(pIterNext) , nErrorLine == 1 && (bIsActiveCharm = D2Common::ITEMS::Items::IsActiveCharm(pCarriedItem, pUnit) , bIsActiveCharm != 0))) {
-          D2Common::ITEMS::Items::Unknown1(pUnit, pCarriedItem);
+          D2Common::ITEMS::Items::ReturnFalseForUnitItem1(pUnit, pCarriedItem);
           D2Common::INVENTORY::Inventory::SwapPrimaryWeaponOnRemoval(pInventory, pCarriedItem);
           pItemInInv = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pCarriedItem);
           if (!pItemInInv) {
@@ -3308,7 +3308,7 @@ void __fastcall RemoveEquippedItemsAndStats(::SGAMEDATA * pGame, D2UnitStrc * pU
             nErrorLine = D2Common::INVENTORY::Inventory::ItemGetItemDataD2InventoryGridType(pIterNext);
             if (nErrorLine == 3) {
               bIsActiveCharm = D2Common::INVENTORY::Inventory::IsItemLocationValid(pInventory, pCarriedItem);
-              D2Common::INVENTORY::Inventory::Unknown5(pInventory, bIsActiveCharm);
+              D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, bIsActiveCharm);
             }
 
             UnequipItemStats(pGame, pCarriedItem, pUnit, 0, 1);
@@ -4071,7 +4071,7 @@ BOOL __fastcall TakeItemFromBodyLoc(::SGAMEDATA * pGame, D2UnitStrc * pUnit, eD2
       return 0;
     }
 
-    D2Common::ITEMS::Items::Unknown1(pUnit, pEquippedItem);
+    D2Common::ITEMS::Items::ReturnFalseForUnitItem1(pUnit, pEquippedItem);
     D2Common::INVENTORY::Inventory::SwapPrimaryWeaponOnRemoval(pInventory, pEquippedItem);
     pItemInInv = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pEquippedItem);
     if (!pItemInInv) {
@@ -4083,7 +4083,7 @@ BOOL __fastcall TakeItemFromBodyLoc(::SGAMEDATA * pGame, D2UnitStrc * pUnit, eD2
         exit(-1);
       }
 
-      D2Common::INVENTORY::Inventory::Unknown5(pInventory, nBodyLoc);
+      D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, nBodyLoc);
       eItemType = D2Common::ITEMS::Items::GetItemDataType(pItemInInv);
       if (eItemType == ITEMTYPE_Belt) {
         RemoveItemFromBelt(pGame, pUnit, nullptr);
@@ -4189,7 +4189,7 @@ lFailed:
       RemoveItemFromBelt(pGame, pUnit, pItem);
     }
 
-    D2Common::ITEMS::Items::Unknown1(pUnit, pBodyLocItem);
+    D2Common::ITEMS::Items::ReturnFalseForUnitItem1(pUnit, pBodyLocItem);
     D2Common::INVENTORY::Inventory::SwapPrimaryWeaponOnRemoval(pInventory, pBodyLocItem);
     D2UnitStrc* pRemovedItem = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pBodyLocItem);
     if (!pRemovedItem) {
@@ -4201,7 +4201,7 @@ lFailed:
       exit(-1);
     }
 
-    D2Common::INVENTORY::Inventory::Unknown5(pInventory, nBodyLoc);
+    D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, nBodyLoc);
     D2Common::INVENTORY::Inventory::SetCursorItem(pInventory, pBodyLocItem);
     if (pBodyLocItem) {
       pBodyLocItem->eUnitFlags &= ~UNITFLAG_TARGETABLE;
@@ -4307,7 +4307,7 @@ BOOL __fastcall EquipItemToBodyLoc2(::SGAMEDATA * pGame, D2UnitStrc * pUnit, DWO
       return 0;
     }
 
-    D2Common::ITEMS::Items::Unknown1(pUnit, pSwapArmItem);
+    D2Common::ITEMS::Items::ReturnFalseForUnitItem1(pUnit, pSwapArmItem);
     D2Common::INVENTORY::Inventory::SwapPrimaryWeaponOnRemoval(pInventory, pSwapArmItem);
     D2UnitStrc* pRemovedItem = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pSwapArmItem);
     if (!pRemovedItem) {
@@ -4320,7 +4320,7 @@ BOOL __fastcall EquipItemToBodyLoc2(::SGAMEDATA * pGame, D2UnitStrc * pUnit, DWO
       exit(-1);
     }
 
-    D2Common::INVENTORY::Inventory::Unknown5(pInventory, nSwapBodyLoc);
+    D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, nSwapBodyLoc);
     UnequipItemStats(pGame, pRemovedItem, pUnit, 0, 1);
     if (D2Common::INVENTORY::Inventory::AutoPlaceItemInGrid(pInventory, pRemovedItem, nRecordId, 0, 0, ".\\ITEMS\\ItemMode.cpp", 0xd86)) {
       if (D2Common::INVENTORY::Inventory::PutItemInInventory(pInventory, pRemovedItem, 1)) {
@@ -4366,7 +4366,7 @@ BOOL __fastcall EquipItemToBodyLoc2(::SGAMEDATA * pGame, D2UnitStrc * pUnit, DWO
       return 0;
     }
 
-    D2Common::ITEMS::Items::Unknown1(pUnit, pEquipped);
+    D2Common::ITEMS::Items::ReturnFalseForUnitItem1(pUnit, pEquipped);
     D2Common::INVENTORY::Inventory::SwapPrimaryWeaponOnRemoval(pInventory, pEquipped);
     D2UnitStrc* pRemovedEquipped = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pEquipped);
     if (!pRemovedEquipped) {
@@ -4379,7 +4379,7 @@ BOOL __fastcall EquipItemToBodyLoc2(::SGAMEDATA * pGame, D2UnitStrc * pUnit, DWO
       exit(-1);
     }
 
-    D2Common::INVENTORY::Inventory::Unknown5(pInventory, (eD2BodyLocDWORD)eTargetBodyLoc);
+    D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, (eD2BodyLocDWORD)eTargetBodyLoc);
     D2Common::INVENTORY::Inventory::SetCursorItem(pInventory, pEquipped);
     pEquipped->eUnitFlags &= ~UNITFLAG_TARGETABLE;
     D2Common::Units::ChangeAnimMode(pEquipped, 4);
@@ -4494,7 +4494,7 @@ BOOL __fastcall WeaponSwap(::SGAMEDATA * pGame, D2UnitStrc * pUnit, BOOL * pbSwa
           return 0;
         }
 
-        D2Common::INVENTORY::Inventory::Unknown5(pInventory, aSwapSlots[i].eSourceBodyLoc);
+        D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, aSwapSlots[i].eSourceBodyLoc);
         D2Common::ITEMS::Items::SetItemDataPage(pRemovedItem, INVPAGE_None);
         D2Common::ITEMS::Items::EditItemDataD2ItemCmd(pRemovedItem, ITEMCMD_BODYLOC_SWAP_ITEMS, 1);
         D2Common::ITEMS::Items::EditItemDataItemFlag(pRemovedItem, ITEMFLAG_RELOAD, 1);
@@ -5293,7 +5293,7 @@ BOOL __fastcall EquipStoredItem(::SGAMEDATA * pGame, D2UnitStrc * pUnit, int32_t
           RecalcEquippedItemStates(pGame, pUnit, 0);
           return 1;
         } else {
-          D2Common::INVENTORY::Inventory::Unknown5(pInventory, (uint32_t)eBodyLoc);
+          D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, (uint32_t)eBodyLoc);
           Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x1534);
           exit(-1);
         }
@@ -5421,7 +5421,7 @@ BOOL __fastcall EquipItemAtBestBodyLoc(::SGAMEDATA * pGameStrc, D2UnitStrc * pUn
             return 1;
           }
 
-          D2Common::INVENTORY::Inventory::Unknown5(pInventory, eBodyLoc);
+          D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, eBodyLoc);
           Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x1671);
           exit(-1);
         }
@@ -5512,7 +5512,7 @@ int32_t __fastcall EquipCorpseItems(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2U
               Items::Drop::RefreshQuantity(pGame, pCorpseItem);
               bMoved = TRUE;
             } else {
-              D2Common::INVENTORY::Inventory::Unknown5(pInventory, eResolvedLoc);
+              D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, eResolvedLoc);
             }
           }
         }
@@ -5520,7 +5520,7 @@ int32_t __fastcall EquipCorpseItems(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2U
         if (bMoved) {
           D2Common::ITEMS::Items::EditItemDataItemFlag(pCorpseItem, ITEMFLAG_RELOAD, 1);
           D2Common::INVENTORY::Inventory::RemoveItem(pCorpseInventory, pCorpseItem);
-          D2Common::INVENTORY::Inventory::Unknown5(pCorpseInventory, nBodyLoc);
+          D2Common::INVENTORY::Inventory::NoOpBodyLoc(pCorpseInventory, nBodyLoc);
           bTookItem = TRUE;
           --nRemaining;
         }
@@ -5997,7 +5997,7 @@ BOOL __fastcall EquipItemToSwapBodyLoc(::SGAMEDATA * pGame, D2UnitStrc * pUnit, 
       D2Common::Units::SetWeaponGUID(pUnit, pWeapon);
     }
 
-    D2Common::ITEMS::Items::Unknown1(pUnit, pSwapBodyItem);
+    D2Common::ITEMS::Items::ReturnFalseForUnitItem1(pUnit, pSwapBodyItem);
     D2Common::INVENTORY::Inventory::SwapPrimaryWeaponOnRemoval(pInventory, pSwapBodyItem);
     D2UnitStrc* pRemovedItem = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pSwapBodyItem);
     if (!pRemovedItem) {
@@ -6010,7 +6010,7 @@ BOOL __fastcall EquipItemToSwapBodyLoc(::SGAMEDATA * pGame, D2UnitStrc * pUnit, 
       exit(-1);
     }
 
-    D2Common::INVENTORY::Inventory::Unknown5(pInventory, nSwapBodyLoc);
+    D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, nSwapBodyLoc);
     if (D2Common::ITEMS::Items::GetItemDataType(pRemovedItem) == ITEMTYPE_Belt) {
       RemoveItemFromBelt(pGame, pUnit, nullptr);
     }
@@ -6114,7 +6114,7 @@ BOOL __fastcall Transmorgify(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2UnitStrc
     return 0;
 }
 
-void __fastcall Unknown4(::SGAMEDATA * pGame, D2UnitStrc * pUnit, uint32_t dwUnused) {
+void __fastcall NoOpGameUnitDword(::SGAMEDATA * pGame, D2UnitStrc * pUnit, uint32_t dwUnused) {
 
 }
 

@@ -425,7 +425,7 @@ template<> void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::Destructor
 }
 
 // The TSHashObjectChunk<CELLIST> constructor: an empty array and an unlinked chunk link.
-TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * __fastcall Unknown10(TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * pChunk) {
+TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * __fastcall ConstructCellListHashObjectChunk(TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * pChunk) {
     memset(pChunk, 0, sizeof(*pChunk));
     return pChunk;
 }

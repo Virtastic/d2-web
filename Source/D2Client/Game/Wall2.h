@@ -44,7 +44,7 @@ void __fastcall ResetWall2Data(struct D2GameViewStrc * pGameView);
 void __fastcall FreeWall2(struct D2GameViewStrc * pGameView);
 BOOL __stdcall CollectRoomTilesAndUnits(struct D2RoomStrc * pRoom, struct D2Wall2DrawContextStrc * pDrawContext);
 void __fastcall BuildSceneDrawList(struct D2GameViewStrc * pGameView, uint32_t nTickCount);
-intptr_t __fastcall Unknown1(intptr_t pObject);
+intptr_t __fastcall ClearDwordsAt0x14And0x18(intptr_t pObject);
 void __fastcall OnAllocGameView2(uint8_t * * pPalPointerTable, uint8_t * pPalByteTable32x16);
 // 11 internal functions (defined in .cpp)
 

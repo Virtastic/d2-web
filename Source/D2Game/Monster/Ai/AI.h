@@ -666,7 +666,7 @@ void __fastcall ThinkSarcophagus(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit,
 void __fastcall ThinkElementalBeast(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2AiParamStrc * pAiParam);
 // AI Function1 handler for Flying Scimitar monster type. Floating weapon AI with charge attack, retreat, and proximity-based skill selection.
 void __fastcall ThinkFlyingScimitar(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2AiParamStrc * pAiParam);
-int __fastcall Unknown1(uint8_t * pData);
+int __fastcall CalcPercentOverBaseCapped120(uint8_t * pData);
 void __fastcall ThinkZakarumZealot(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2AiParamStrc * pAiParam);
 struct D2UnitStrc * __fastcall ZakarumPriestFindWoundedAllyCallback(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2UnitStrc * pCandidate, struct D2AiWoundedAllyScanStrc * pScan);
 void __fastcall ThinkZakarumPriest(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2AiParamStrc * pAiParam);

@@ -69,7 +69,7 @@ void __fastcall SetLineCellTextWDirect(::D2WinTextBox * pTextBox, uint16_t * wsz
 void __fastcall SetTextFromAnsiSimple(::D2WinTextBox * pTextBox, char * szText);
 void __fastcall SetTextFromAnsi(::D2WinTextBox * pTextBox, char * szText, int32_t nLineStyle);
 int __fastcall SetLineCellTextW(::D2WinTextBox * pnTextBox, uint16_t * wszText, int32_t nRow, int32_t nCol);
-void __stdcall Unknown1();
+void __stdcall HaltAlways();
 BOOL __fastcall FormsFreeD2WinTextBox(::D2WinTextBox * pWinTextBox);
 BOOL __fastcall WordWrapAndSetText(::D2WinTextBox * pTextBox, uint16_t * wszText, int32_t nLineStyle, int32_t nAlignment);
 // 3 internal functions (defined in .cpp)

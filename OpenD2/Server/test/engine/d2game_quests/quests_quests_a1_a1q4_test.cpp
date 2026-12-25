@@ -457,20 +457,20 @@ TEST_CASE("quests: A1Q4 dropping the last scroll puts the quest back to the ston
     CHECK(tTree.Get()->eAnimMode.eObjectMode == 0);
     CHECK(Has(pRecord, QUEST_TheSearchForCain, QUESTSTATE_Step0x03));
 
-    // CallbackUnknown1 (event 6) without the tree: state 3, prev 1, stones GUID cleared.
+    // DeactivateCairnStonesCallback (event 6) without the tree: state 3, prev 1, stones GUID cleared.
     pBlock->sSub.bTreeObjectSaved = 0;
     pBlock->sSub.nStonesUnitGUID = 1;
     pQuest->nStateFlag = 4;
     pQuest->nStateFlagPrev = 2;
     D2QuestArgStrc t6 = MakeArg(tPlayer.pGame, 6, tPlayer.pUnit, nullptr);
-    A1Q4::CallbackUnknown1(pQuest, &t6);
+    A1Q4::DeactivateCairnStonesCallback(pQuest, &t6);
     CHECK(pQuest->nStateFlag == 3);
     CHECK(pQuest->nStateFlagPrev == 1);
     CHECK(pBlock->sSub.nStonesUnitGUID == 0);
     // Once the stones are solved it does nothing.
     pBlock->sSub.bStoneSequenceComplete = 1;
     pQuest->nStateFlag = 4;
-    A1Q4::CallbackUnknown1(pQuest, &t6);
+    A1Q4::DeactivateCairnStonesCallback(pQuest, &t6);
     CHECK(pQuest->nStateFlag == 4);
 
     // ItemPickedUpCallback (event 4) on a live quest syncs the step: state 2 -> Step0x02.

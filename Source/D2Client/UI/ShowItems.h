@@ -29,7 +29,7 @@ namespace D2Client::UI::ShowItems {
 BOOL __fastcall DrawGroundItemTooltip(int * pnX, int * pnY, int * pnRight, int * pnBottom, int32_t nPlacementMode, int32_t nMaxX, int32_t nMinX);
 void __stdcall DrawAltItems();
 void StaticInitGaGroundItemLabels();
-void StaticInitUnknown1();
-void StaticFiniUnknown1();
+void StaticInitRegisterEmptyFini();
+void StaticFiniEmpty();
 
 } // namespace D2Client::UI::ShowItems

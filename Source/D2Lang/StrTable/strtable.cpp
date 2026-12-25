@@ -672,7 +672,7 @@ void UpdateCRC(uint16_t * pwCRC, uint8_t byData) {
     *pwCRC = *pwCRC << 8 ^ gwStrTableDefaultEncoding[(uint32_t)(*pwCRC >> 8) ^ (uint32_t)byData];
 }
 
-uint16_t __fastcall Unknown1(uint16_t wValue) {
+uint16_t __fastcall ReturnArgument(uint16_t wValue) {
     return wValue;
 }
 

@@ -19,8 +19,8 @@
 
 namespace D2Game {
 // Defined in D2GameRoot.cpp, not declared in its header.
-char * __fastcall Unknown1(void * pUnused, char * szText);
-void __fastcall Unknown2(uint8_t * pObject, uint32_t dwValue);
+char * __fastcall ClearString(void * pUnused, char * szText);
+void __fastcall SetDwordAt0x0C(uint8_t * pObject, uint32_t dwValue);
 }  // namespace D2Game
 
 using namespace units4;
@@ -307,14 +307,14 @@ TEST_CASE("units4: D2GameRoot's small setters and stubs") {
     gbPerformanceCounterAvailable = bQpc;
     gnPerformanceFrequency = tFreq;
 
-    // Unknown1 empties the string it is given; Unknown2 stores a dword at +0xc of a non-null object.
+    // ClearString empties the string it is given; SetDwordAt0x0C stores a dword at +0xc of a non-null object.
     char szText[4] = "abc";
-    CHECK(D2Game::Unknown1(nullptr, szText) == szText);
+    CHECK(D2Game::ClearString(nullptr, szText) == szText);
     CHECK(szText[0] == 0);
     uint8_t aObject[0x10] = {};
-    D2Game::Unknown2(aObject, 0x11223344u);
+    D2Game::SetDwordAt0x0C(aObject, 0x11223344u);
     uint32_t nAt;
     memcpy(&nAt, aObject + 0xc, 4);
     CHECK(nAt == 0x11223344u);
-    D2Game::Unknown2(nullptr, 1);
+    D2Game::SetDwordAt0x0C(nullptr, 1);
 }

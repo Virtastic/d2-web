@@ -26,13 +26,13 @@ intptr_t __fastcall InitTerminator4(StormLinkedListStrc * pList);
 intptr_t __fastcall InitTerminator5(StormLinkedListStrc * pList);
 uint8_t * __fastcall ApplyLinkOffset(uint8_t * pBase, intptr_t nOffset);
 uint8_t * __fastcall ApplyLinkOffset2(uint8_t * pBase, intptr_t nOffset);
-int Unknown8();
-uint32_t * __fastcall Unknown9(uint32_t * param_1);
+int ReturnFourCellList();
+uint32_t * __fastcall ClearFourWordsAfterFirstCellList(uint32_t * param_1);
 ::CELLIST * __fastcall GameNext2(TSLink<::CELLIST> * pLink);
 TSGrowableArray<TSExplicitList<::CELLIST, -572662307>> * __fastcall InitArray(TSGrowableArray<TSExplicitList<::CELLIST, -572662307>> * pArray);
 TSGrowableArray<::CELLIST> * __fastcall InitArray2(TSGrowableArray<::CELLIST> * pArray);
 void __fastcall UnlinkAndDestroy(TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * pChunk);
-TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * __fastcall Unknown10(TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * pChunk);
+TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * __fastcall ConstructCellListHashObjectChunk(TSHashObjectChunk<::CELLIST, HASHKEY_NONE> * pChunk);
 
 namespace cmp4_stpl {
 
@@ -326,16 +326,16 @@ TEST_CASE("d2cmp: the CELLIST link helpers follow the next element or the end ma
     CHECK(aWords[2] == 0u);
     CHECK(aWords[3] == 0u);
     CHECK(aWords[4] == 0xccccccccu);
-    // Unknown9 and ChunkList::Unknown3 zero the four words after the first.
+    // ClearFourWordsAfterFirstCellList and ChunkList::ClearFourWordsAfterFirst3 zero the four words after the first.
     memset(aWords, 0xcc, sizeof(aWords));
-    CHECK(Unknown9(aWords) == aWords);
+    CHECK(ClearFourWordsAfterFirstCellList(aWords) == aWords);
     CHECK(aWords[0] == 0xccccccccu);
     for (int i = 1; i <= 4; i++) {
         CHECK(aWords[i] == 0u);
     }
     CHECK(aWords[5] == 0xccccccccu);
     memset(aWords, 0xcc, sizeof(aWords));
-    CHECK(ChunkList::Unknown3(aWords, 0, 0) == (void *)aWords);
+    CHECK(ChunkList::ClearFourWordsAfterFirst3(aWords, 0, 0) == (void *)aWords);
     CHECK(aWords[0] == 0xccccccccu);
     for (int i = 1; i <= 4; i++) {
         CHECK(aWords[i] == 0u);
@@ -364,7 +364,7 @@ TEST_CASE("d2cmp: the CELLIST link helpers follow the next element or the end ma
     uint8_t aBytes[16];
     CHECK(ApplyLinkOffset(aBytes, 12) == aBytes + 12);
     CHECK(ApplyLinkOffset2(aBytes + 12, -8) == aBytes + 4);
-    CHECK(Unknown8() == 4);
+    CHECK(ReturnFourCellList() == 4);
 }
 
 TEST_CASE("d2cmp: the slot-list array grows by its chunk size and builds and drops lists") {
@@ -374,7 +374,7 @@ TEST_CASE("d2cmp: the slot-list array grows by its chunk size and builds and dro
     CHECK(a.m_count == 0u);
     CHECK(a.m_data == nullptr);
     CHECK(a.m_chunk == 0u);
-    CHECK(a.Unknown2() == &a);
+    CHECK(a.ReturnThis() == &a);
 
     // Below 0x15 the chunk is the largest power of two not above the count (at least 1); from
     // 0x15 on it is 0x15, which the array keeps.
@@ -722,7 +722,7 @@ TEST_CASE("d2cmp: the CELLIST chunk list links, clears and frees its chunks") {
     pArray->New();
     pArray->New();
     CHECK(c->nArrayCount == 2u);
-    l.LinkNode(Unknown10((Chunk *)Storm::Source::SMem::SMemAlloc(sizeof(Chunk), __FILE__, __LINE__, 0)), 2, nullptr);
+    l.LinkNode(ConstructCellListHashObjectChunk((Chunk *)Storm::Source::SMem::SMemAlloc(sizeof(Chunk), __FILE__, __LINE__, 0)), 2, nullptr);
     l.Clear();
     CHECK(l.m_terminator.m_prevlink == &l.m_terminator);
     CHECK(ChunkNext(&l, nullptr) == nullptr);

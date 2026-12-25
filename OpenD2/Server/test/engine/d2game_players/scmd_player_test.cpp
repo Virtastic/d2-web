@@ -403,8 +403,8 @@ TEST_CASE("d2game clients: guild, hotkey, golem and status fields round trip") {
     Clients::SetWeaponSwap(c, 1);
     CHECK(Clients::HasWeaponSwapped(c) == 1);
     Clients::SetWeaponSwap(c, 0);
-    Clients::SetUnk0x1AD(c, 9);
-    CHECK(Clients::GetUnk0x1AD(c) == 9);
+    Clients::SetByte0x1AD(c, 9);
+    CHECK(Clients::GetByte0x1AD(c) == 9);
     uint32_t nRealm = 0;
     Clients::SetRealm(c, 0xabc);
     Clients::GetRealm(c, &nRealm);

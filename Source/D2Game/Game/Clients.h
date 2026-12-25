@@ -54,14 +54,14 @@ uint8_t __fastcall GetAct(struct D2ClientStrc * pClient);
 void __fastcall SetAct(struct D2ClientStrc * pClient, uint8_t nAct);
 void __fastcall ClientSetSaveTo1(struct D2ClientStrc * pClient);
 // Returns the client byte beside nAct; halts on NULL.
-uint8_t __fastcall GetUnk0x1AD(struct D2ClientStrc * pClient);
+uint8_t __fastcall GetByte0x1AD(struct D2ClientStrc * pClient);
 // Stores nValue in the client byte beside nAct; halts on NULL.
-void __fastcall SetUnk0x1AD(struct D2ClientStrc * pClient, uint8_t nValue);
+void __fastcall SetByte0x1AD(struct D2ClientStrc * pClient, uint8_t nValue);
 void __fastcall InitUnitForClient(struct D2ClientStrc * pClient, struct D2UnitStrc * pUnit);
 void __fastcall RemoveUnitForClient(struct D2ClientStrc * pClient, struct D2UnitStrc * pUnit);
 int32_t __fastcall GetClientNo(struct D2ClientStrc * pClient);
 int __fastcall ReturnFFFFFFFF(struct D2ClientStrc * pClient);
-void __fastcall Unknown1(struct D2ClientStrc * pClient, int nUnused, int nUnused2);
+void __fastcall NoOpClient(struct D2ClientStrc * pClient, int nUnused, int nUnused2);
 uint32_t __fastcall GetPlayerClassId(struct D2ClientStrc * pClient);
 void __fastcall SetClassOfClient(struct D2ClientStrc * pClient, int nClass);
 void __fastcall SetFileFlags(struct D2ClientStrc * pClient, int16_t nCharStatus);
@@ -143,7 +143,7 @@ void __fastcall ClientJoinGame2(::SGAMEDATA * pGame, struct D2ClientStrc * pClie
 void __fastcall FreePendingDrlgDeletes(::SGAMEDATA * pGame);
 void __fastcall MovementUpdateForClient(::SGAMEDATA * pGame, struct D2RoomStrc * * ppRoom, struct D2UnitStrc * pUnit);
 void __fastcall BroadcastMovementToAdjacentRooms(::SGAMEDATA * pGame, struct D2RoomStrc * pRoom, struct D2UnitStrc * pUnit);
-void __stdcall Unknown2(uint32_t dwUnused);
+void __stdcall NoOpDword(uint32_t dwUnused);
 // 7 internal functions (defined in .cpp)
 
 } // namespace D2Game::GAME::Clients

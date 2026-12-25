@@ -68,7 +68,7 @@ const HitEntry kHits[] = {
     {24, "SrvHitFuncAreaPhysicalDamageExplosion", (HitFn)&MMode::SrvHitFuncAreaPhysicalDamageExplosion},
     {25, "SrvHitFuncSpawnDirectionalSubMissiles", (HitFn)&MMode::SrvHitFuncSpawnDirectionalSubMissiles},
     {26, "SrvHitFuncSpawnStationarySubMissileAtPos", (HitFn)&MMode::SrvHitFuncSpawnStationarySubMissileAtPos},
-    {27, "SrvHitFuncUnknown1", (HitFn)&MMode::SrvHitFuncUnknown1},
+    {27, "SrvHitFuncReturnTrue", (HitFn)&MMode::SrvHitFuncReturnTrue},
     {28, "SrvHitFuncApplyTerrorNearMinion", (HitFn)&MMode::SrvHitFuncApplyTerrorNearMinion},
     {29, "SrvHitFuncSpawnSpreadSubMissilesOnFirstFrame", (HitFn)&MMode::SrvHitFuncSpawnSpreadSubMissilesOnFirstFrame},
     {31, "SrvHitFuncLeechHpToOwner", (HitFn)&MMode::SrvHitFuncLeechHpToOwner},

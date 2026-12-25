@@ -596,10 +596,10 @@ TEST_CASE("d2common: a room ex lookup tries its hint, then the hint's near rooms
         // Without a hint the level is found from the coordinates.
         CHECK(Drlg::GetRoomOfCoords(nNX, nNY, pDrlg, nullptr, nullptr) == pNear);
     }
-    CHECK(Drlg::Unknown1(LEVEL_BloodMoor) == 0);
-    CHECK(Drlg::Unknown3() == 0);
-    CHECK(Dun::Unknown1(tAct.Room(pFirst)) == 0);
-    CHECK(Dun::Unknown1(nullptr) == 0);
+    CHECK(Drlg::ReturnFalseForLevel(LEVEL_BloodMoor) == 0);
+    CHECK(Drlg::ReturnFalse() == 0);
+    CHECK(Dun::ReturnFalseForRoom(tAct.Room(pFirst)) == 0);
+    CHECK(Dun::ReturnFalseForRoom(nullptr) == 0);
 }
 
 TEST_CASE("d2common: a room's shape against itself is 0 when its width or height is negative") {

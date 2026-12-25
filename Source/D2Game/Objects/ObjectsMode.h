@@ -109,7 +109,7 @@ BOOL __fastcall OperateFuncSpawnArmorDrop(struct D2ObjectOperateFnArg * pOperati
 BOOL __fastcall OperateFuncSpawnWeaponDrop(struct D2ObjectOperateFnArg * pOperation);
 BOOL __fastcall OperateFuncDetonateExplosiveBarrel(struct D2ObjectOperateFnArg * pOperation);
 BOOL __fastcall OperateFuncActivateSimple(struct D2ObjectOperateFnArg * pOperation);
-BOOL __fastcall OperateFuncUnknown1(struct D2ObjectOperateFnArg * pOperation);
+BOOL __fastcall OperateFuncToggleAnimMode(struct D2ObjectOperateFnArg * pOperation);
 BOOL __fastcall InteractWithObject(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, uint16_t nUnitId, DWORD pUId, int * pTxt);
 ::SGAMEDATA * __fastcall Interact(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, uint32_t nObjectType, DWORD nGid);
 void __fastcall UpdateCollisionOnModeChange(::SGAMEDATA * pGame, struct D2UnitStrc * pPlayer, DWORD nGid);

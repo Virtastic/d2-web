@@ -128,8 +128,8 @@ public:
     TSExplicitList<T, OFFSET>* ScalarDeletingDestructor(uint32_t dwFlags);
     void HashObjectDestructorThunk2();
     void LinkNode(T* pNode, uint32_t nLinkType, T* pExisting);
-    static uint32_t* __fastcall Unknown1(uint32_t* pData);
-    static uint32_t* __fastcall Unknown2(uint32_t* pData);
+    static uint32_t* __fastcall ClearFourWordsAfterFirst(uint32_t* pData);
+    static uint32_t* __fastcall ClearFourWordsAfterFirst2(uint32_t* pData);
     T* NewNode(uint32_t nLocation, uint32_t nExtraBytes, uint32_t dwFlags);
     T* RawNext(T* pNode);
     T* Next(T* pNode);
@@ -139,7 +139,7 @@ public:
     static uint32_t* __fastcall InitLink(uint32_t* pData);
     static void __fastcall LinkedListUnlinkSelf3(StormLinkStrc* pNode);
     void ConstructInPlace();
-    static void* __fastcall Unknown3(void* pData, int nUnused, int nUnused2);
+    static void* __fastcall ClearFourWordsAfterFirst3(void* pData, int nUnused, int nUnused2);
     void Constructor2();
     void Constructor3();
 };
@@ -155,7 +155,7 @@ public:
     TSGrowableArray<T>* Constructor();
     ~TSGrowableArray();
     T* OperatorIndex(uint32_t nIndex);
-    static int Unknown1();
+    static int ReturnFour();
     uint32_t CalcChunkSize(uint32_t nCount);
     static uint32_t __stdcall RoundToMultiple(uint32_t nValue, uint32_t nMultiple);
     void Destructor();
@@ -171,7 +171,7 @@ public:
     void ReserveNoRound(uint32_t nCount);
     void DestructorUnwindThunk2();
     void DestructorUnwindThunk3();
-    TSGrowableArray<T>* Unknown2();
+    TSGrowableArray<T>* ReturnThis();
     void DestructorUnwindThunk4();
     void DestructorUnwindThunk5();
     void DestructorUnwindThunk6();
@@ -254,7 +254,7 @@ public:
     virtual ~TSHashTableReuse();
     virtual void Destroy();
     void DestructorThunk();
-    uint8_t Unknown1();
+    uint8_t SubtractFirstTwoWordsLowByte();
 };
 
 template<class T, class THandle, int N>
@@ -538,8 +538,8 @@ template<> __attribute__((noinline)) inline void TSExplicitList<SGAMEDATA, -5726
 template<> TSExplicitList<::SGAMEDATA, -572662307>* TSExplicitList<SGAMEDATA, -572662307>::ScalarDeletingDestructor(uint32_t dwFlags);
 template<> void TSExplicitList<SGAMEDATA, -572662307>::HashObjectDestructorThunk2();
 template<> __attribute__((noinline)) inline void TSExplicitList<SGAMEDATA, -572662307>::LinkNode(::SGAMEDATA * pNode, uint32_t nLinkType, ::SGAMEDATA * pExisting);
-template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::Unknown1(uint32_t * pData);
-template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::Unknown2(uint32_t * pData);
+template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::ClearFourWordsAfterFirst(uint32_t * pData);
+template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::ClearFourWordsAfterFirst2(uint32_t * pData);
 template<> ::SGAMEDATA * TSExplicitList<SGAMEDATA, -572662307>::NewNode(uint32_t nLocation, uint32_t nExtraBytes, uint32_t dwFlags);
 template<> ::SGAMEDATA * TSExplicitList<SGAMEDATA, -572662307>::RawNext(::SGAMEDATA * pNode);
 template<> ::SGAMEDATA * TSExplicitList<SGAMEDATA, -572662307>::Next(::SGAMEDATA * pNode);
@@ -566,7 +566,7 @@ template<> __attribute__((noinline)) inline void TSExplicitList<TSHashObjectChun
 template<> __attribute__((noinline)) inline void TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::Clear();
 // Copies pSource's link offset and resets this list's terminator to empty.
 template<> void TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::Assign(TSExplicitList<TSHashObjectChunk<::CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>* pSource);
-template<> void* __fastcall TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::Unknown3(void* pData, int nUnused, int nUnused2);
+template<> void* __fastcall TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::ClearFourWordsAfterFirst3(void* pData, int nUnused, int nUnused2);
 template<> void TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::LinkNode(TSHashObjectChunk<::CELLIST, HASHKEY_NONE>* pNode, uint32_t nLinkType, TSHashObjectChunk<::CELLIST, HASHKEY_NONE>* pExisting);
 template<> TSHashObjectChunk<::CELLIST, HASHKEY_NONE>* TSExplicitList<TSHashObjectChunk<CELLIST, HASHKEY_NONE>, STPL_CHUNK_LINK_OFFSET>::NewNode(uint32_t nLocation, uint32_t nExtraBytes, uint32_t dwFlags);
 
@@ -630,7 +630,7 @@ template<> void TSGrowableArray<SGAMEDATA>::ReserveNoRound(uint32_t nCount);
 
 // TSGrowableArray<TSExplicitList<CELLIST, -572662307>>
 template<> TSExplicitList<::CELLIST, -572662307>* TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::OperatorIndex(uint32_t nIndex);
-template<> TSGrowableArray<TSExplicitList<CELLIST, -572662307>> * TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::Unknown2();
+template<> TSGrowableArray<TSExplicitList<CELLIST, -572662307>> * TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::ReturnThis();
 template<> uint32_t TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::CalcChunkSize(uint32_t nCount);
 template<> __attribute__((noinline)) inline void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::ReallocData(uint32_t nAlloc);
 template<> __attribute__((noinline)) inline void TSGrowableArray<TSExplicitList<CELLIST, -572662307>>::Destructor();
@@ -655,7 +655,7 @@ template<> void TSGrowableArray<TSExplicitList<MappingEntryNode, -572662307>>::C
 
 // TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>> operator[]: address of element nIndex.
 template<> TSExplicitList<::SGAMEDATA, -572662307>* TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::OperatorIndex(uint32_t nIndex);
-template<> int TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::Unknown1();
+template<> int TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::ReturnFour();
 template<> inline uint32_t TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::CalcChunkSize(uint32_t nCount);
 // Static: rounds nValue up to a multiple of nMultiple.
 template<> uint32_t __stdcall TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>>::RoundToMultiple(uint32_t nValue, uint32_t nMultiple);
@@ -778,7 +778,7 @@ template<> ::StringEntryNode * TSHashTable<StringEntryNode, HASHKEY_STRI>::New2(
 // TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>
 template<> void TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::InternalDestroy();
 template<> TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::TSHashTableReuse();
-template<> uint8_t TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::Unknown1();
+template<> uint8_t TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::SubtractFirstTwoWordsLowByte();
 // Free a pool node: flush its active CelList, unlink from free list, unlink both entries, then SMemFree
 template<> void TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::InternalDelete(::CELLIST * pNode);
 template<> ::CELLIST * TSHashTableReuse<CELLIST, HASHKEY_NONE, 0>::InternalNew(TSExplicitList<::CELLIST, -572662307>* pList, uint32_t nExtraBytes, uint32_t dwFlags);

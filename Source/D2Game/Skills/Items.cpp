@@ -1382,7 +1382,7 @@ BOOL __fastcall ApplyCrudeQualityVersioned(D2UnitStrc * pUnit, D2ItemGenContextS
 }
 
 // Returns 0x2b.
-int Unknown1() {
+int Return0x2B() {
     return 0x2b;
 }
 

@@ -1022,7 +1022,7 @@ void __fastcall SendSkillTabBonusDelta(D2ClientStrc * pClient, uint32_t dwPlayer
     sQueuePacketForClient(pClient, &aPacket.nPacketId, 8);
 }
 
-void __stdcall Unknown1(int32_t nUnused1, int32_t nUnused2, int32_t nUnused3) {
+void __stdcall NoOpThreeArgs(int32_t nUnused1, int32_t nUnused2, int32_t nUnused3) {
 
 }
 
@@ -1810,7 +1810,7 @@ void __fastcall SendScoreUpdate(D2ClientStrc * pClient, uint32_t nUnitGUID, uint
     sQueuePacketForClient(pClient, &aPacket.nPacketId, 7);
 }
 
-void __stdcall Unknown2() {
+void __stdcall HaltAlways() {
     Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xab4);
     exit(-1);
 }
@@ -1903,7 +1903,7 @@ void __fastcall SendPortalOwnership(::SGAMEDATA * pGame, D2ClientStrc * pClient,
     }
 }
 
-void __fastcall SendUnknown1(D2ClientStrc * pClient, char * szText, uint16_t wDataLen, uint16_t wExtraFlag, uint16_t wParam, void * pData) {
+void __fastcall SendTextPacket0x83(D2ClientStrc * pClient, char * szText, uint16_t wDataLen, uint16_t wExtraFlag, uint16_t wParam, void * pData) {
     D2SCmdTextDataStrc sPacket;
     sPacket.nPacketId = 0x83;
     strcpy(sPacket.szText, szText);
@@ -1915,7 +1915,7 @@ void __fastcall SendUnknown1(D2ClientStrc * pClient, char * szText, uint16_t wDa
     sQueuePacketForClient(pClient, &sPacket.nPacketId, wDataLen + 0xb);
 }
 
-void __fastcall SendUnknown3(D2ClientStrc * pClient, char * szText, uint16_t wDataLen, uint16_t wExtraFlag, uint16_t wParam, void * pData) {
+void __fastcall SendTextPacket0x88(D2ClientStrc * pClient, char * szText, uint16_t wDataLen, uint16_t wExtraFlag, uint16_t wParam, void * pData) {
     D2SCmdTextDataStrc sPacket;
     sPacket.nPacketId = 0x88;
     strcpy(sPacket.szText, szText);

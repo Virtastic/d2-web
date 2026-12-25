@@ -1676,7 +1676,7 @@ void __stdcall AppModeMultiplayerShutdown() {
 
 }
 
-int __fastcall Unknown1(int nFlags) {
+int __fastcall GetFlag0x04(int nFlags) {
     return nFlags & 4;
 }
 

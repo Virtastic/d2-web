@@ -86,7 +86,7 @@ namespace D2Client::UI::ui {
 
 void __stdcall ControlConfigCalcColumnBounds();
 void __stdcall DrawConfigControlsMenu();
-int Unknown5();
+int ReturnZero();
 void __stdcall InputClearChatMessages(struct D2UIMouseMsgStrc * pMsg);
 struct DC6 * __fastcall ArchiveLoadOverlayImageUsedInGame(char * pFilename);
 void __stdcall InitGlobalsWithColors();
@@ -138,7 +138,7 @@ int32_t __stdcall DrawGetBottomPanelY();
 void __stdcall DrawRegisterDrawHandlers();
 void __fastcall DrawRefreshNpcDialog(int32_t nScreenMode);
 uint32_t __stdcall DrawIsDialogActive();
-uint32_t * __fastcall Unknown2(uint32_t * pData);
+uint32_t * __fastcall Clear0x50Words(uint32_t * pData);
 void __stdcall DrawMonsterUnderCursorImmunites();
 void __fastcall DrawMonsterHealthBar(struct D2UnitStrc * pUnit);
 // Draw UI label showing unit name/life under mouse cursor during gameplay
@@ -149,8 +149,8 @@ void __fastcall SetUiFlagInit(eD2UIvars eUIVar);
 void __fastcall UnregisterHandlersForPanel(eD2UIvars ePanel);
 DWORD __fastcall SetUIFlag(eD2UIvars eUI, eD2UIvarsSetType neD2UIvarsSetType, DWORD bAdjustMouse);
 BOOL __fastcall CloseActivePanels(int32_t bForceAutomap, int32_t bAdjustMouse);
-void __stdcall Unknown3();
-void __fastcall Unknown4(int32_t nUnused, int32_t nUnused2);
+void __stdcall NoOp();
+void __fastcall NoOpTwoArgs(int32_t nUnused, int32_t nUnused2);
 void __stdcall ToggleHelpScreen();
 void __stdcall ToggleBeltRows();
 void __stdcall InitStatDescriptionPointers();
@@ -227,7 +227,7 @@ BOOL __stdcall NPCShopIsRepairTabActiveThunk();
 void __stdcall InputGambleRepairClick(struct D2UIMouseMsgStrc * pMsg);
 void __fastcall HandleHoradricCubePacket(uint8_t * pPacket);
 void __fastcall OpenHoradricCubeWithNpcInteraction(int nNpcShopTab);
-void StaticInitUnknown1();
+void StaticInitStoredTooltipText();
 void StaticInitGU16ImmunityStringBuffer1();
 void StaticInitGU16ImmunityStringBuffer2();
 void StaticInitGnMonsterHealthBarValue();

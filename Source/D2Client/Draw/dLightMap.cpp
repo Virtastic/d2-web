@@ -302,7 +302,7 @@ int32_t __fastcall GetRadiusX(D2LightMapStrc * pLightMap) {
     return pLightMap->nRadiusX >> 3;
 }
 
-int Unknown1() {
+int ReturnThirtyTwo() {
     return 0x20;
 }
 

@@ -27,6 +27,6 @@ void __fastcall DrawGroundTileDispatch2(struct D2GroundSubTileStrc * nSubTilePtr
 void __fastcall DrawGroundTileWithLight(struct D2GroundSubTileStrc * pSubTile, int32_t nScreenX, int32_t nScreenY, uint8_t * pDstBase, uint8_t nLightVal);
 void __fastcall DrawGroundTileWithPerspectiveLight(struct D2GroundSubTileStrc * pSubTile, int32_t nScreenX, int32_t nScreenY, uint8_t * pDstBase, int * pLightCorners);
 void __stdcall InitRenderFuncs();
-void Unknown1();
+void NoOp();
 
 } // namespace D2gfx

@@ -1369,7 +1369,7 @@ void __fastcall TradeRestoreInventoryFromBackup(::SGAMEDATA * pGame, D2UnitStrc 
       int iInvPage;
       i = 1;
       do {
-        D2Common::INVENTORY::Inventory::Unknown5(pUnit->pInventory, i);
+        D2Common::INVENTORY::Inventory::NoOpBodyLoc(pUnit->pInventory, i);
         i++;
       } while (i < 0xd);
 

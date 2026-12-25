@@ -25,7 +25,7 @@ BOOL __fastcall SyncQuestStepToPlayer(::SGAMEDATA * pGame, struct D2UnitStrc * p
 void __fastcall ScrollMessageCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 void __fastcall PlayerLeavesGameCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 void __fastcall NpcActivateCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
-void __fastcall Unknown1(struct D2QuestDataStrc * pQuestData, struct D2ObjectInitFnArg * pInitArg);
+void __fastcall SetObjectMode3ForClosedQuest(struct D2QuestDataStrc * pQuestData, struct D2ObjectInitFnArg * pInitArg);
 BOOL __fastcall SetRewardForPlayersInTower(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, void * pArg);
 BOOL __fastcall OperateFuncReadTowerTome(struct D2ObjectOperateFnArg * pOperation);
 // A1Q5 (Forgotten Tower) per-player completion iterator callback (invoked from OnTowerComplete for each

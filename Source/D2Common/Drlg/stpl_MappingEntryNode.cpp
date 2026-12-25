@@ -14,7 +14,7 @@ template<> uint32_t __stdcall TSGrowableArray<TSExplicitList<MappingEntryNode, -
 }
 
 // A base pointer plus a byte offset, as the list templates address a node's link.
-uint8_t * __fastcall Unknown14(uint8_t * pBase, intptr_t nOffset) {
+uint8_t * __fastcall AddByteOffsetMappingEntry(uint8_t * pBase, intptr_t nOffset) {
     return pBase + nOffset;
 }
 

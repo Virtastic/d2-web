@@ -4768,7 +4768,7 @@ void __fastcall MarkNpcSpeechesUpdated(D2SCmdWelcomeBackStrc * pBytes) {
     }
 }
 
-uint8_t * __fastcall Unknown1(uint8_t * pData) {
+uint8_t * __fastcall Clear20DwordsAt0x15(uint8_t * pData) {
     uint32_t* pValues = (uint32_t*)(pData + 21);
     for (int i = 0; i < 20; i++) {
       pValues[i] = 0;

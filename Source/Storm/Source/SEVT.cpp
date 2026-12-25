@@ -123,7 +123,7 @@ uint32_t __fastcall LinkedListGetCount4(int * pList) {
     return pList[2] <= 0 ? 0 : pList[2];
 }
 
-intptr_t __fastcall Unknown1(void * pHandle) {
+intptr_t __fastcall TSLinkNextOfHandleAt4(void * pHandle) {
     StormLinkStrc* pLink = **(StormLinkStrc***)((char*)pHandle + 4);
     return pLink->pNext <= 0 ? 0 : pLink->pNext;
 }

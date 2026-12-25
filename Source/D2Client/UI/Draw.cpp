@@ -99,7 +99,7 @@ void __fastcall GfxShutdownSpriteCacheAndCofSystem(int32_t nMemoryPoolHandle) {
     Engine::Gfx::ShutdownCofSystem();
 }
 
-void __fastcall Unknown1(int32_t nScreenMode) {
+void __fastcall NoOpScreenMode(int32_t nScreenMode) {
 
 }
 

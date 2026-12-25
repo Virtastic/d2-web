@@ -960,7 +960,7 @@ int32_t __stdcall GetMode(D2SkillStrc * pSkill) {
     return pSkill->nMode;
 }
 
-int __stdcall GetUnknown1(D2SkillStrc * pSkill) {
+int __stdcall GetTargetInfo(D2SkillStrc * pSkill) {
     if (!pSkill) {
       Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xa23);
       exit(-1);
@@ -969,7 +969,7 @@ int __stdcall GetUnknown1(D2SkillStrc * pSkill) {
     return pSkill->dwTargetInfo;
 }
 
-void __stdcall SetUnknown1(D2SkillStrc * pSkill, int32_t nTargetInfo) {
+void __stdcall SetTargetInfo(D2SkillStrc * pSkill, int32_t nTargetInfo) {
     if (!pSkill) {
       Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xa2c);
       exit(-1);
@@ -978,7 +978,7 @@ void __stdcall SetUnknown1(D2SkillStrc * pSkill, int32_t nTargetInfo) {
     pSkill->dwTargetInfo = nTargetInfo;
 }
 
-int __stdcall GetUnknown2(D2SkillStrc * pSkill) {
+int __stdcall GetTargetType(D2SkillStrc * pSkill) {
     if (!pSkill) {
       Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xa35);
       exit(-1);
@@ -987,7 +987,7 @@ int __stdcall GetUnknown2(D2SkillStrc * pSkill) {
     return pSkill->dwTargetType;
 }
 
-void __stdcall SetUnknown2(D2SkillStrc * pSkill, int32_t nTargetType) {
+void __stdcall SetTargetType(D2SkillStrc * pSkill, int32_t nTargetType) {
     if (!pSkill) {
       Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xa3e);
       exit(-1);
@@ -996,7 +996,7 @@ void __stdcall SetUnknown2(D2SkillStrc * pSkill, int32_t nTargetType) {
     pSkill->dwTargetType = nTargetType;
 }
 
-void __stdcall ClearUnknown1(D2SkillStrc * pSkill) {
+void __stdcall ClearTargetInfoAndType(D2SkillStrc * pSkill) {
     if (!pSkill) {
       Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0xa47);
       exit(-1);
@@ -2211,7 +2211,7 @@ BOOL __stdcall StatesRemoveDisguiseStates(D2UnitStrc * pUnit) {
     return 1;
 }
 
-void __stdcall Unknown1(int nUnused1, int nUnused2, int nUnused3) {
+void __stdcall NoOpThreeArgs(int nUnused1, int nUnused2, int nUnused3) {
 
 }
 

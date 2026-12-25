@@ -48,8 +48,8 @@ int32_t __fastcall CheckIfPacketSizeIsCorrect(uint8_t * pbPacket, size_t nSize, 
 void __stdcall GetClientSocketByToken(uint32_t nToken);
 void __fastcall EnqueueClientPacket(char * szText, uint16_t nSize, int32_t nClientId);
 uint32_t __fastcall EnqueueLocalClientPacket(char * pPacket, uint16_t nSize);
-void __stdcall Unknown7();
-void __stdcall Unknown6(uint32_t dwUnused);
+void __stdcall NoOpQServer();
+void __stdcall NoOpQServerDword(uint32_t dwUnused);
 int32_t __fastcall SendStartLogonCompressed(struct D2QServerStrc * pQServer, uint32_t nClientId, char * pszSourceFile, int nLine);
 int32_t __fastcall SendRemoveClient(struct D2QServerStrc * pQServer, uint32_t nClientId, char * pszSourceFile, int nLine);
 void __stdcall SendStartLogon();

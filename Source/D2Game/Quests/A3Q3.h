@@ -50,7 +50,7 @@ uint8_t __fastcall QuestUpdate(::SGAMEDATA * pGame, struct D2QuestDataStrc * pQu
 void __fastcall InitFuncGidbinn(struct D2ObjectInitFnArg * pInitArg);
 BOOL __fastcall OperateFuncActivateGidbinn(struct D2ObjectOperateFnArg * pOperation);
 bool __fastcall GetSerpentKillerGUID(::SGAMEDATA * pGame, int * pnPlayerGUID);
-void __fastcall Unknown1(struct D2QuestDataStrc * pQuestData, struct D2UnitStrc * pUnit);
+void __fastcall ClearNoticeForListedPlayer(struct D2QuestDataStrc * pQuestData, struct D2UnitStrc * pUnit);
 // A3Q3 "Khalim's Will" — accessor: when the serpent/orb-object "pending" flag (bAltarCanBeActivated) is set,
 // returns its location (nAltarX) and GUID into pdwOut[0..1] and 1; else 0. Read-only.
 BOOL __fastcall GetSerpentLocation(::SGAMEDATA * pGame, uint32_t * pdwOut);

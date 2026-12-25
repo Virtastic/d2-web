@@ -59,7 +59,7 @@ namespace D2Multi::ComCallback {
 
 int __stdcall EditboxCallbackCOMCallbackClearChannelUserList(void * pUnused);
 char * __stdcall GetCurrentChannelName();
-BOOL __fastcall CallbackUnknown1(uint32_t dwUserFlags, uint32_t dwPing, char * szText1, char * szText2);
+BOOL __fastcall ReturnTrueCallback(uint32_t dwUserFlags, uint32_t dwPing, char * szText1, char * szText2);
 void __fastcall AddOrUpdateChannelUser(char * szUsername, uint8_t * pbRawData);
 void __fastcall FormatChatMessage(char * szText1, char * szText2, char * szFormattedOutput);
 BOOL __fastcall HandleGameListError(uint32_t dwUserFlags, uint32_t dwPing, uint32_t szUnused, char * szChannelName);

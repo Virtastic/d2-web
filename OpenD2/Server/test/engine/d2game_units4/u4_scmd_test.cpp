@@ -24,7 +24,7 @@ TEST_CASE("units4: the 0x83 and 0x88 packets carry text, flag, length, parameter
     // (the text is copied unbounded and must fit the 4 bytes before the flag).
     char szText[] = "abc";
     const uint8_t aData[5] = {9, 8, 7, 6, 5};
-    SCmd::SendUnknown1(tP.pClient, szText, 5, 0x1234, 0x5678, (void *)aData);
+    SCmd::SendTextPacket0x83(tP.pClient, szText, 5, 0x1234, 0x5678, (void *)aData);
     std::vector<uint8_t> a = tP.Drain();
     REQUIRE(a.size() == 5 + 0xb);
     CHECK(a[0] == 0x83);
@@ -34,7 +34,7 @@ TEST_CASE("units4: the 0x83 and 0x88 packets carry text, flag, length, parameter
     CHECK(ReadU16(&a[9]) == 0x5678);
     CHECK(memcmp(&a[0xb], aData, 5) == 0);
 
-    SCmd::SendUnknown3(tP.pClient, szText, 2, 1, 2, (void *)aData);
+    SCmd::SendTextPacket0x88(tP.pClient, szText, 2, 1, 2, (void *)aData);
     a = tP.Drain();
     REQUIRE(a.size() == 2 + 0xb);
     CHECK(a[0] == 0x88);

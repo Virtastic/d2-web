@@ -57,13 +57,13 @@ TEST_CASE("quests: A1Q5 reading the tower tome starts the quest") {
     D2ObjectInitFnArg tInit = InitArg(tPlayer.pGame, tTome.Get());
     A1Q5::InitFuncTowerTome(&tInit);
     CHECK(tTome.Get()->eAnimMode.eObjectMode == 3);
-    // Unknown1 does the same for a closed quest, nothing for a live one.
+    // SetObjectMode3ForClosedQuest does the same for a closed quest, nothing for a live one.
     D2Common::Units::ChangeAnimMode(tTome.Get(), 0);
-    A1Q5::Unknown1(pQuest, &tInit);
+    A1Q5::SetObjectMode3ForClosedQuest(pQuest, &tInit);
     CHECK(tTome.Get()->eAnimMode.eObjectMode == 3);
     pQuest->bIsNotIntroduction = 1;
     D2Common::Units::ChangeAnimMode(tTome.Get(), 0);
-    A1Q5::Unknown1(pQuest, &tInit);
+    A1Q5::SetObjectMode3ForClosedQuest(pQuest, &tInit);
     CHECK(tTome.Get()->eAnimMode.eObjectMode == 0);
 
     // OperateFuncReadTowerTome: a neutral tome opens (mode 1); state 0 -> 2; prev 0 -> the tome read.

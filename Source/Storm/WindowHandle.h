@@ -65,7 +65,7 @@ struct StormWndRecStrc * __fastcall FindWindow(HWND nHandle);
 // Storm's registered window procedure; dispatches through SMsgDispatchMessage.
 LRESULT __stdcall GenericWndProc(HWND hWnd, uint32_t nMsg, WPARAM nWParam, LPARAM lParam);
 uint8_t * __stdcall WndGetWndProc(int32_t nResourceId);
-int __fastcall Unknown1(uint32_t * pData);
+int __fastcall ClearThreeDwords(uint32_t * pData);
 void StaticInitGWndTrackingList();
 // Runs at exit: removes every element from the tracked window list, then unlinks the list head itself.
 void StaticFiniGWndTrackingList();

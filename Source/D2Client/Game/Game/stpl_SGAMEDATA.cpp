@@ -96,12 +96,12 @@ template<> void __fastcall TSGrowableArray<TSExplicitList<SGAMEDATA, -572662307>
 }
 
 // The first field less the second.
-int32_t __fastcall Unknown3(const int32_t * pFields) {
+int32_t __fastcall SubtractSecondFromFirst(const int32_t * pFields) {
     return pFields[0] - pFields[1];
 }
 
 // Zeroes the four words after the first.
-void* __fastcall Unknown4(void* pMemory, int nUnused, int nUnused2) {
+void* __fastcall ClearFourWordsAfterFirstWithUnused(void* pMemory, int nUnused, int nUnused2) {
     uint32_t* pWords = (uint32_t*)pMemory;
     pWords[1] = 0;
     pWords[2] = 0;
@@ -207,12 +207,12 @@ template<> __attribute__((noinline)) inline void TSExplicitList<SGAMEDATA, -5726
     }
 }
 
-template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::Unknown1(uint32_t * pList) {
+template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::ClearFourWordsAfterFirst(uint32_t * pList) {
     memset(pList + 1, 0, 4 * sizeof(pList[0]));
     return pList;
 }
 
-template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::Unknown2(uint32_t * pList) {
+template<> uint32_t * __fastcall TSExplicitList<SGAMEDATA, -572662307>::ClearFourWordsAfterFirst2(uint32_t * pList) {
     memset(pList + 1, 0, 4 * sizeof(pList[0]));
     return pList;
 }
@@ -336,8 +336,8 @@ template<> void TSHashTable<SGAMEDATA, HASHKEY_NONE>::Clear() {
     this->InternalClear(0);
 }
 
-// Zeroes the four words after the first when given an object; the null-checked form of Unknown1.
-void __fastcall Unknown5(uint32_t * pList) {
+// Zeroes the four words after the first when given an object; the null-checked form of ClearFourWordsAfterFirst.
+void __fastcall ClearFourWordsAfterFirstIfNotNull(uint32_t * pList) {
     if (pList) {
       pList[1] = 0;
       pList[2] = 0;

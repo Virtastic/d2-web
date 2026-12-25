@@ -475,7 +475,7 @@ BOOL __stdcall GetLoggerState() {
     return 0;
 }
 
-uint32_t Unknown2(uint32_t dwUnused, uint32_t dwValue) {
+uint32_t ReturnSecondArgument(uint32_t dwUnused, uint32_t dwValue) {
     return dwValue;
 }
 
@@ -483,7 +483,7 @@ void __stdcall UnwindDestructor() {
 
 }
 
-int __fastcall Unknown1(int nBase) {
+int __fastcall AddEight(int nBase) {
     return nBase + 8;
 }
 

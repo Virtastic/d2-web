@@ -74,10 +74,10 @@ bool __fastcall ClientFuncTimedSpecial1Or2Every23To33s(struct D2UnitStrc * pUnit
 bool __fastcall ClientFuncTimedSpecial1Every20To30s(struct D2UnitStrc * pUnit);
 bool __fastcall ClientFuncOperateCycle10s(struct D2UnitStrc * pUnit);
 // ClientFn 0xb handler, slot 11 of gpObjectClientFunctionDispatchTable (called by ExecuteClientFunc).
-bool __fastcall ClientFuncUnknown1(struct D2UnitStrc * pUnit);
+bool __fastcall ClientFuncReturnTrueSlot11(struct D2UnitStrc * pUnit);
 bool __fastcall ClientFuncOperateCycle3s(struct D2UnitStrc * pUnit);
 // ClientFn 0x1 handler, slot 1 of gpObjectClientFunctionDispatchTable (called by ExecuteClientFunc).
-bool __fastcall ClientFuncUnknown2(struct D2UnitStrc * pUnit);
+bool __fastcall ClientFuncReturnTrueSlot1(struct D2UnitStrc * pUnit);
 bool __fastcall ClientFuncRemoveWhenPlayerFar(struct D2UnitStrc * pUnit);
 bool __fastcall ClientFuncPlayActBossCinematic(struct D2UnitStrc * pUnit);
 // ClientFn 0xd handler, slot 13 of gpObjectClientFunctionDispatchTable (called by ExecuteClientFunc).

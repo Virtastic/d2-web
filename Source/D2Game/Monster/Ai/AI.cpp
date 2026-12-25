@@ -3793,7 +3793,7 @@ void __fastcall ThinkFlyingScimitar(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2A
     }
 }
 
-int __fastcall Unknown1(uint8_t * pData) {
+int __fastcall CalcPercentOverBaseCapped120(uint8_t * pData) {
     uint32_t uPercent = 0;
     if (*(short int*)(pData + 0x32) > 0) {
       uPercent = *(short int*)(pData + 0x34) * 100 / (int)*(short int*)(pData + 0x32) - 100;

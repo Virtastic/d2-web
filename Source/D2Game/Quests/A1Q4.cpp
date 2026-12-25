@@ -681,7 +681,7 @@ void __fastcall ItemPickedUpCallback(D2QuestDataStrc * pQuestData, D2QuestArgStr
 // A1Q4 — Q04_Callback_06 (quest event handler, slot 6): puzzle-teardown trigger.
 // If the puzzle isn't already finalized (flag 0x4f clear) and step flag < 6, sets
 // step flag 3 and calls DeactivateCairnStones to dismantle the Cairn Stones.
-void __fastcall CallbackUnknown1(D2QuestDataStrc * pQuestData, D2QuestArgStrc * pQuestArgs) {
+void __fastcall DeactivateCairnStonesCallback(D2QuestDataStrc * pQuestData, D2QuestArgStrc * pQuestArgs) {
     if (!(pQuestData->pQuestSpecificData.pA1Q4->sSub.bStoneSequenceComplete != 1 && pQuestData->nStateFlag <= 5)) {
       return;
     }
@@ -1454,7 +1454,7 @@ void __fastcall MonsterKilledCallback(D2QuestDataStrc * pQuestData, D2QuestArgSt
     }
 
     UNIT::SUnit::IteratePlayerOrMonsterUnits(pQuestArgs->pGame, 0, pQuestArgs->pTarget, (::fpExecuteOnUnitFunction)SetSecretCowLevelDiscovered);
-    Unknown4(pQuestData, pQuestArgs, 0x40);
+    NoOpQuestArgs(pQuestData, pQuestArgs, 0x40);
     pQuestArgs->pTarget->dwDropItemCode = 0x20737076;
     for (int i = 0; i < 8; i++) {
       int32_t nItemLevel;
@@ -2179,7 +2179,7 @@ void __fastcall InitData(D2QuestDataStrc * pQuestData) {
     ::SGAMEDATA* pGame = pQuestData->pGame;
     pQuestData->sStateFunctions.fpQuestStateHandler[3] = ChangedLevelCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[4] = ItemPickedUpCallback;
-    pQuestData->sStateFunctions.fpQuestStateHandler[6] = CallbackUnknown1;
+    pQuestData->sStateFunctions.fpQuestStateHandler[6] = DeactivateCairnStonesCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[0xe] = PlayerJoinedGameCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[9] = PlayerDroppedWithQuestItemCallback;
     pQuestData->sStateFunctions.fpQuestStateHandler[8] = MonsterKilledCallback;

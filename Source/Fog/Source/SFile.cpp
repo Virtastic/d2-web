@@ -244,7 +244,7 @@ int FOG_GetSavePath(char * szPath, size_t nSize) {
     return 0;
 }
 
-uint32_t * __fastcall Unknown1(uint32_t * pData) {
+uint32_t * __fastcall ClearFourDwords(uint32_t * pData) {
     *pData = 0;
     pData[1] = 0;
     pData[2] = 0;
@@ -252,15 +252,15 @@ uint32_t * __fastcall Unknown1(uint32_t * pData) {
     return pData;
 }
 
-char * __fastcall Unknown2(char * pPathStorage) {
+char * __fastcall AddEightBytes(char * pPathStorage) {
     return pPathStorage + 8;
 }
 
-int __fastcall Unknown3(int nBase) {
+int __fastcall Add0x408(int nBase) {
     return nBase + 0x408;
 }
 
-int __fastcall Unknown4(intptr_t pBase) {
+int __fastcall ReadDwordAt0x808(intptr_t pBase) {
     return *(int*)(pBase + 0x808);
 }
 

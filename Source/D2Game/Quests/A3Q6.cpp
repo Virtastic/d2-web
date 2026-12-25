@@ -558,7 +558,7 @@ void __fastcall MonsterKilledCallback(D2QuestDataStrc * pQuestData, D2QuestArgSt
     D2QuestDataA3Q6Strc* pQuestSpecificData = pQuestData->pQuestSpecificData.pA3Q6;
     if (pQuestData->bIsNotIntroduction) {
       if (pQuestArgs->pPlayer && !D2Common::QuestRecord::GetQuestState(GetQuestBitBuffer(pQuestData->pGame, pQuestArgs->pPlayer), QUEST_TheGuardian, QUESTSTATE_Completed)) {
-        Unknown4(pQuestData, pQuestArgs, 0x3e);
+        NoOpQuestArgs(pQuestData, pQuestArgs, 0x3e);
         if (!D2Common::QuestRecord::GetQuestState(GetQuestBitBuffer(pQuestData->pGame, pQuestArgs->pPlayer), QUEST_TheGuardian, QUESTSTATE_Step0x11)) {
           pQuestData->pQuestSpecificData.pA3Q6->nPlayerCount++;
         }
@@ -596,7 +596,7 @@ void __fastcall MonsterKilledCallback(D2QuestDataStrc * pQuestData, D2QuestArgSt
       }
     }
 
-    A4Q3::Unknown1(pQuestData->pGame, pQuestSpecificData->nMephistoSoulstoneCount);
+    A4Q3::NoOpSoulstoneCount(pQuestData->pGame, pQuestSpecificData->nMephistoSoulstoneCount);
     NotifyPlayersAboutEvent(pQuestData->pGame, 0xb);
 }
 

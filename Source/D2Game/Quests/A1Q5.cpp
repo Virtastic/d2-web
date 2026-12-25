@@ -338,7 +338,7 @@ void __fastcall NpcActivateCallback(D2QuestDataStrc * pQuestData, D2QuestArgStrc
     AddGossipMessageOnMonster(pQuestData, pQuestArgs->sQuestArgs.sNpcActivate.pTextControl, nNpcClassId, nGossipLineIdx);
 }
 
-void __fastcall Unknown1(D2QuestDataStrc * pQuestData, D2ObjectInitFnArg * pInitArg) {
+void __fastcall SetObjectMode3ForClosedQuest(D2QuestDataStrc * pQuestData, D2ObjectInitFnArg * pInitArg) {
     if (pQuestData->bIsNotIntroduction != '\0') {
       return;
     }

@@ -846,8 +846,8 @@ void __fastcall TimerCallbackDropForgeRunes(D2QuestDataStrc * pQuestData, D2Unit
     }
 }
 
-// A4Q3 Hell's Forge — Unknown1: no-op state-handler stub (placeholder for an unused quest state-function slot).
-void __fastcall Unknown1(::SGAMEDATA * pGame, int32_t nSoulstoneCount) {
+// A4Q3 Hell's Forge — NoOpSoulstoneCount: no-op state-handler stub (placeholder for an unused quest state-function slot).
+void __fastcall NoOpSoulstoneCount(::SGAMEDATA * pGame, int32_t nSoulstoneCount) {
 
 }
 

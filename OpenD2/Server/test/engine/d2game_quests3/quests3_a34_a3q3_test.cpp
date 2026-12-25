@@ -1,7 +1,7 @@
 // A3Q3 The Blade of the Old Religion branches the Act III quest cases leave out: Ormus taking Gidbinn when
 // the live state is already 5, his ring reward per difficulty, other messages, the dropped Gidbinn count, the
 // party Step0x06 outside Act III, the Gidbinn object init (hidden when the quest is closed, the serpent when
-// it arrived), the uncalled Unknown1 and the sequence filter's dead end.
+// it arrived), the uncalled ClearNoticeForListedPlayer and the sequence filter's dead end.
 #include "OpenD2/Server/test/engine/d2game_quests3/quests3_fixture.h"
 #include "OpenD2/Server/test/engine/d2game_quests/quests_a3_fixture.h"
 
@@ -181,7 +181,7 @@ TEST_CASE("quests: A3Q3 the Gidbinn object hides when closed and calls the serpe
     }
 }
 
-TEST_CASE("quests: A3Q3 Unknown1 clears the notice only for the listed player") {
+TEST_CASE("quests: A3Q3 ClearNoticeForListedPlayer clears the notice only for the listed player") {
     ENGINE_TEST_REQUIRE_DATA();
     TestPlayer tPlayer(1, "q3a34Unk");
     REQUIRE(tPlayer.Ok());
@@ -192,20 +192,20 @@ TEST_CASE("quests: A3Q3 Unknown1 clears the notice only for the listed player") 
     tQuest.pQuestSpecificData.pA1Q3 = &tBlock;
     // not notified: untouched
     tBlock.bCharsiNotified = 0;
-    A3Q3::Unknown1(&tQuest, tPlayer.pUnit);
+    A3Q3::ClearNoticeForListedPlayer(&tQuest, tPlayer.pUnit);
     CHECK(tBlock.bCharsiNotified == 0);
     // notified, another GUID at aPlayerGUID[4]: untouched
     tBlock.bCharsiNotified = 1;
     tBlock.sQuestGUID.aPlayerGUID[4] = (int)UnitGetId(tPlayer.pUnit) + 1;
-    A3Q3::Unknown1(&tQuest, tPlayer.pUnit);
+    A3Q3::ClearNoticeForListedPlayer(&tQuest, tPlayer.pUnit);
     CHECK(tBlock.bCharsiNotified == 1);
     // null unit compares -1
     tBlock.sQuestGUID.aPlayerGUID[4] = -1;
-    A3Q3::Unknown1(&tQuest, nullptr);
+    A3Q3::ClearNoticeForListedPlayer(&tQuest, nullptr);
     CHECK(tBlock.bCharsiNotified == 0);
     // the listed player: cleared
     tBlock.bCharsiNotified = 1;
     tBlock.sQuestGUID.aPlayerGUID[4] = (int)UnitGetId(tPlayer.pUnit);
-    A3Q3::Unknown1(&tQuest, tPlayer.pUnit);
+    A3Q3::ClearNoticeForListedPlayer(&tQuest, tPlayer.pUnit);
     CHECK(tBlock.bCharsiNotified == 0);
 }

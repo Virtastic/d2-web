@@ -88,7 +88,7 @@ void __fastcall DrawTextWithOptionalBackground(uint16_t * wszText, int32_t nX, i
 void __fastcall DrawTextWithSimpleBackground(uint16_t * wszText, int32_t nX, int32_t nY, DWORD dwBackgroundColor, DRAWMODE eDrawMode, GLOBALPALLETE eGlobalPalette);
 void __fastcall DrawTextWithOffsetBackground(uint16_t * wszText, int32_t nX, int32_t nY, int32_t nWidth, DWORD dwBackgroundColor, DRAWMODE eDrawMode, GLOBALPALLETE eGlobalPalette);
 struct D2TextLineStrc * __stdcall AllocWordWrapNode(uint16_t * pwszText, uint32_t nSize, int32_t bTrimLeadingSpace);
-intptr_t __fastcall Unknown1(intptr_t pBuffer);
+intptr_t __fastcall Clear0x200Dwords(intptr_t pBuffer);
 void __stdcall InitFontSystem();
 void StaticInitDisplayedTooltip();
 void StaticInitGwFontHeightDefault();

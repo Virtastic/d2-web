@@ -45,7 +45,7 @@ void __fastcall PlayerStartedGameCallback(struct D2QuestDataStrc * pQuestData, s
 void __fastcall MonsterKilledCallback(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 void __fastcall InitData(struct D2QuestDataStrc * pQuestData);
 void __fastcall TimerCallbackDropForgeRunes(struct D2QuestDataStrc * pQuestData, struct D2UnitStrc * pUnit);
-// A4Q3 Hell's Forge — Unknown1: no-op state-handler stub (placeholder for an unused quest state-function slot).
-void __fastcall Unknown1(::SGAMEDATA * pGame, int32_t nSoulstoneCount);
+// A4Q3 Hell's Forge — NoOpSoulstoneCount: no-op state-handler stub (placeholder for an unused quest state-function slot).
+void __fastcall NoOpSoulstoneCount(::SGAMEDATA * pGame, int32_t nSoulstoneCount);
 
 } // namespace D2Game::Quests::QUESTS::A4Q3

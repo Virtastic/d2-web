@@ -756,7 +756,7 @@ void __fastcall ClientSetSaveTo1(D2ClientStrc * pClient) {
 }
 
 // Returns the client byte beside nAct; halts on NULL.
-uint8_t __fastcall GetUnk0x1AD(D2ClientStrc * pClient) {
+uint8_t __fastcall GetByte0x1AD(D2ClientStrc * pClient) {
     if (!pClient) {
       Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x816);
       exit(-1);
@@ -766,7 +766,7 @@ uint8_t __fastcall GetUnk0x1AD(D2ClientStrc * pClient) {
 }
 
 // Stores nValue in the client byte beside nAct; halts on NULL.
-void __fastcall SetUnk0x1AD(D2ClientStrc * pClient, uint8_t nValue) {
+void __fastcall SetByte0x1AD(D2ClientStrc * pClient, uint8_t nValue) {
     if (!pClient) {
       Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), 0x822);
       exit(-1);
@@ -881,7 +881,7 @@ int __fastcall ReturnFFFFFFFF(D2ClientStrc * pClient) {
     return -1;
 }
 
-void __fastcall Unknown1(D2ClientStrc * pClient, int nUnused, int nUnused2) {
+void __fastcall NoOpClient(D2ClientStrc * pClient, int nUnused, int nUnused2) {
 
 }
 
@@ -2207,7 +2207,7 @@ void __fastcall BroadcastMovementToAdjacentRooms(::SGAMEDATA * pGame, D2RoomStrc
     }
 }
 
-void __stdcall Unknown2(uint32_t dwUnused) {
+void __stdcall NoOpDword(uint32_t dwUnused) {
 
 }
 

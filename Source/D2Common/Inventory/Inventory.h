@@ -186,7 +186,7 @@ void __stdcall GetResurrectLevelOverride(struct D2InventoryStrc * pInventory);
 struct D2UnitStrc * __stdcall GetUnitAndXAndY(struct D2InventoryStrc * pInventory, int32_t nGridX, int32_t nGridY, int * pnOutX, int * pnOutY, int32_t eInvPage, uint8_t nGridSize);
 BOOL __stdcall GetItemAtBodyLoc(struct D2InventoryStrc * pInventory, struct D2UnitStrc * pUnit, int32_t eBodyLoc);
 struct D2UnitStrc * __stdcall GetItemByGridOffset(struct D2InventoryStrc * pInventory, int32_t nGridOffset);
-void __stdcall Unknown5(struct D2InventoryStrc * pInventory, uint32_t nBodyLoc);
+void __stdcall NoOpBodyLoc(struct D2InventoryStrc * pInventory, uint32_t nBodyLoc);
 struct D2UnitStrc * __stdcall GetEquipedWeapon(struct D2InventoryStrc * pInventory);
 struct D2UnitStrc * __stdcall GetPrimaryWeapon(struct D2InventoryStrc * pInventory);
 struct D2UnitStrc * __stdcall FindWornItemByType(struct D2InventoryStrc * pInventory, uint32_t nItemType);
@@ -238,12 +238,12 @@ BOOL __stdcall FreeRecursiveInventorysWithChilds(struct D2InventoryStrc * pInven
 BOOL __stdcall CanItemsBeTraded(struct D2PoolManagerStrc * pMemory, struct D2UnitStrc * pUnit, struct D2UnitStrc * pUnit2, BOOL * pnFailedSide);
 void __stdcall GetCurrentItemOnBodyLocation(struct D2UnitStrc * pUnit, struct D2InventoryStrc * pInventory, struct D2UnitStrc * * ppUnit, uint32_t bodyLoc);
 void __stdcall SaveCharAppearance(struct D2UnitStrc * pUnit, char * pArray1, char * pArray2);
-void __stdcall Unknown1(struct D2InventoryStrc * pInventory);
-void __stdcall Unknown2(struct D2InventoryStrc * pInventory);
+void __stdcall NoOpInventory1(struct D2InventoryStrc * pInventory);
+void __stdcall NoOpInventory2(struct D2InventoryStrc * pInventory);
 int __fastcall IsUnitItem(struct D2UnitStrc * pUnit);
 BOOL __fastcall RemoveItemFromInventory(struct D2UnitStrc * pItem);
 struct D2UnitStrc * __stdcall GetLastItem(struct D2InventoryStrc * pInventory);
-int __stdcall Unknown3(int nUnused, int nUnused2, int nUnused3, int nUnused4);
+int __stdcall ReturnOne(int nUnused, int nUnused2, int nUnused3, int nUnused4);
 BOOL __stdcall HasEquippedWeaponClass(struct D2InventoryStrc * pInventory, int32_t ConfirmWClass);
 BOOL __stdcall CanAutoBeltItem(struct D2InventoryStrc * pInventory, struct D2UnitStrc * pItem);
 BOOL __stdcall CheckHasArmorEquipped(struct D2InventoryStrc * pInventory);
@@ -256,9 +256,9 @@ void __fastcall SetOrClearCursorItem(struct D2InventoryStrc * pInventory, struct
 void __stdcall FreeNotifications(struct D2InventoryStrc * pInventory);
 void __stdcall InitItemTypeTable();
 struct D2UnitStrc * __stdcall IsItemOwnedBy(struct D2InventoryStrc * pInventory, struct D2UnitStrc * pUnit);
-void __stdcall Unknown6(struct D2InventoryStrc * pInventory);
-void __stdcall Unknown7(struct D2InventoryStrc * pInventory);
-void __stdcall Unknown8(struct D2InventoryStrc * pInventory);
+void __stdcall NoOpInventory3(struct D2InventoryStrc * pInventory);
+void __stdcall NoOpInventory4(struct D2InventoryStrc * pInventory);
+void __stdcall NoOpInventory5(struct D2InventoryStrc * pInventory);
 // 30 internal functions (defined in .cpp)
 
 } // namespace D2Common::INVENTORY::Inventory

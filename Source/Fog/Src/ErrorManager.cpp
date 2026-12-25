@@ -56,31 +56,31 @@ static uint32_t gbFogErrorManagerInitialized = 0;
 
 namespace Fog::Src::ErrorManager {
 
-void __fastcall Unknown3(uint32_t dwThreadId, HANDLE hThread) {
+void __fastcall NoOpThread1(uint32_t dwThreadId, HANDLE hThread) {
 
 }
 
-void __fastcall Unknown4(uint32_t dwThreadId, HANDLE hThread) {
+void __fastcall NoOpThread2(uint32_t dwThreadId, HANDLE hThread) {
 
 }
 
-void __fastcall Unknown5(uint32_t dwThreadId, HANDLE hThread) {
+void __fastcall NoOpThread3(uint32_t dwThreadId, HANDLE hThread) {
 
 }
 
-void __fastcall Unknown6(uint32_t dwThreadId, HANDLE hThread) {
+void __fastcall NoOpThread4(uint32_t dwThreadId, HANDLE hThread) {
 
 }
 
-void __fastcall Unknown7(uint32_t dwThreadId, HANDLE hThread) {
+void __fastcall NoOpThread5(uint32_t dwThreadId, HANDLE hThread) {
 
 }
 
-void __fastcall Unknown8(uint32_t dwThreadId, HANDLE hThread) {
+void __fastcall NoOpThread6(uint32_t dwThreadId, HANDLE hThread) {
 
 }
 
-void __fastcall Unknown9(uint32_t dwThreadId, HANDLE hThread) {
+void __fastcall NoOpThread7(uint32_t dwThreadId, HANDLE hThread) {
 
 }
 
@@ -132,7 +132,7 @@ void __fastcall WriteCrashReportProcessInfo(::Fog::_3rdparty::crashy::Report * p
     } while (nLogIdx != 0x15);
 }
 
-uint8_t Unknown10() {
+uint8_t ReturnZero() {
     return '\0';
 }
 
@@ -161,11 +161,11 @@ void __fastcall UnregisterThread(int32_t nReserved) {
 
 }
 
-void __fastcall Unknown11(int32_t nReserved) {
+void __fastcall NoOpReserved1(int32_t nReserved) {
 
 }
 
-void __fastcall Unknown12(int32_t nReserved) {
+void __fastcall NoOpReserved2(int32_t nReserved) {
 
 }
 
@@ -197,19 +197,19 @@ char * __fastcall StripPathPrefixToRelative(char * szText) {
     return pszResult;
 }
 
-void __fastcall Unknown13(int32_t nReserved) {
+void __fastcall NoOpReserved3(int32_t nReserved) {
 
 }
 
-void __fastcall Unknown14(int32_t nReserved) {
+void __fastcall NoOpReserved4(int32_t nReserved) {
 
 }
 
-void __fastcall Unknown15(int32_t nReserved) {
+void __fastcall NoOpReserved5(int32_t nReserved) {
 
 }
 
-void __fastcall Unknown16(int32_t nReserved) {
+void __fastcall NoOpReserved6(int32_t nReserved) {
 
 }
 
@@ -364,7 +364,7 @@ void UnrecoverableInternalErrorHalt(char * szMessage, void * nAddress, int32_t n
     LogManager::ExitOrCrashCleanUpJmp();
 }
 
-void __fastcall Unknown17(int32_t nReserved) {
+void __fastcall NoOpReserved7(int32_t nReserved) {
 
 }
 

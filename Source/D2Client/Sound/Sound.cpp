@@ -129,7 +129,7 @@ int32_t __fastcall PlayFootstepSound(uint32_t nFrame, uint32_t nFootstepFrame, i
     return min(min(nForwardDist, nBackDist), nWrapDist);
 }
 
-int Unknown1() {
+int IsCycleIndexOutside1To3() {
     int32_t nCycleIndex = D2Common::Environment::DrlgEnvGetCycleIndexFromAct(GAME::Game::sgpDrlgAct);
     return (uint32_t)(nCycleIndex < 1 || nCycleIndex > 3);
 }

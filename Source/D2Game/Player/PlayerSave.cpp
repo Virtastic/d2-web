@@ -1728,7 +1728,7 @@ int __fastcall PlrSaveLoadItemListFromStream(::SGAMEDATA * pGame, D2UnitStrc * p
 
       pItem += nBytesConsumed;
       if (pNewItem) {
-        GAME::Task::Unknown3(pNewItem);
+        GAME::Task::NoOpLoadedItem(pNewItem);
         if (bUsePageHandler) {
           nRestoreResult = sPlrSaveRestoreItemToBodyLoc(pNewItem, pGame, pUnit, nullptr);
         } else {
@@ -1758,7 +1758,7 @@ int __fastcall PlrSaveLoadItemListFromStream(::SGAMEDATA * pGame, D2UnitStrc * p
             UNIT::SUnit::FreeServerUnit(pGame, pSocketItem);
           }
         } else if (pSocketItem) {
-          GAME::Task::Unknown3(pSocketItem);
+          GAME::Task::NoOpLoadedItem(pSocketItem);
           if (bUsePageHandler) {
             sPlrSaveRestoreItemToBodyLoc(pSocketItem, pGame, pUnit, pParent);
           } else {
@@ -1857,7 +1857,7 @@ int32_t __fastcall OldSaveGameLoadingPart7(::SGAMEDATA * pGame, D2UnitStrc * pUn
     return 0;
 }
 
-int __fastcall Unknown2(int nBase, int nMultiplier) {
+int __fastcall CalcThreeNNPlus1Times(int nBase, int nMultiplier) {
     return (nBase + 1) * nBase * nMultiplier * 3;
 }
 
@@ -2233,7 +2233,7 @@ int32_t __fastcall SeverLoadFromOldSavegame(::SGAMEDATA * pGame, D2ClientStrc * 
       return nResult;
     }
 
-    PlayerSave2::Unknown1(pGame, pUnit);
+    PlayerSave2::ReturnZero(pGame, pUnit);
     if (eLeftSkill != SKILL_Attack) {
       SKILLS::SkillsServer::SelectSkill(pUnit, 1, eLeftSkill, -1);
     }

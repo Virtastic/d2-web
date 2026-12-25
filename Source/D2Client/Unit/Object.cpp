@@ -204,7 +204,7 @@ int nShrineDispatchTableSize = 0x17;
 } // namespace D2Client::UNIT::Object
 static fnObjectClientFn gpObjectClientFunctionDispatchTable[19] = {
     nullptr,
-    &D2Client::UNIT::Object::ClientFuncUnknown2,
+    &D2Client::UNIT::Object::ClientFuncReturnTrueSlot1,
     &D2Client::UNIT::Object::ClientFuncPeriodicOperate,
     &D2Client::UNIT::Object::ClientFuncPeriodicOperateWithSound,
     &D2Client::UNIT::Object::ClientFuncTimedSpecial1Every7To12s,
@@ -214,7 +214,7 @@ static fnObjectClientFn gpObjectClientFunctionDispatchTable[19] = {
     &D2Client::UNIT::Object::ClientFuncPlayLevelUpCinematic,
     &D2Client::UNIT::Object::ClientFuncRemoveWhenPlayerFar,
     &D2Client::UNIT::Object::ClientFuncOperateCycle3s,
-    &D2Client::UNIT::Object::ClientFuncUnknown1,
+    &D2Client::UNIT::Object::ClientFuncReturnTrueSlot11,
     &D2Client::UNIT::Object::ClientFuncPlayActBossCinematic,
     &D2Client::UNIT::Object::ClientFuncRiteOfPassageAncients,
     &D2Client::UNIT::Object::ClientFuncAutoLightPulse,
@@ -1140,7 +1140,7 @@ bool __fastcall ClientFuncOperateCycle10s(D2UnitStrc * pUnit) {
 }
 
 // ClientFn 0xb handler, slot 11 of gpObjectClientFunctionDispatchTable (called by ExecuteClientFunc).
-bool __fastcall ClientFuncUnknown1(D2UnitStrc * pUnit) {
+bool __fastcall ClientFuncReturnTrueSlot11(D2UnitStrc * pUnit) {
     return true;
 }
 
@@ -1168,7 +1168,7 @@ bool __fastcall ClientFuncOperateCycle3s(D2UnitStrc * pUnit) {
 }
 
 // ClientFn 0x1 handler, slot 1 of gpObjectClientFunctionDispatchTable (called by ExecuteClientFunc).
-bool __fastcall ClientFuncUnknown2(D2UnitStrc * pUnit) {
+bool __fastcall ClientFuncReturnTrueSlot1(D2UnitStrc * pUnit) {
     return true;
 }
 

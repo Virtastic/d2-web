@@ -82,7 +82,6 @@ D2_PACKED_BEGIN struct __attribute__((packed)) IMAGE_OPTIONAL_HEADER32 {
 
 namespace Fog::Engine::Application {
 
-struct _TEB * Unknown1();
 // 11 internal functions (defined in .cpp)
 
 } // namespace Fog::Engine::Application

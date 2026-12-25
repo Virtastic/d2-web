@@ -552,7 +552,7 @@ uint8_t * __stdcall WndGetWndProc(int32_t nResourceId) {
     return (uint8_t*)GenericWndProc;
 }
 
-int __fastcall Unknown1(uint32_t * pData) {
+int __fastcall ClearThreeDwords(uint32_t * pData) {
     *pData = 0;
     pData[1] = 0;
     pData[2] = 0;

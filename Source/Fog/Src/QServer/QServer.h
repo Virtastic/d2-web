@@ -341,8 +341,8 @@ void __stdcall SetClientServerTokenByClientId(struct D2QServerStrc * pQServer, i
 uint32_t __stdcall GetClientServerTokenByClientId(struct D2QServerStrc * pQServer, uint32_t nClientId);
 int __stdcall EnqueueClientPacket(struct D2QServerStrc * pQServer, char * pBytes, int nSize, int nClientId);
 void __stdcall SetHackMode(struct D2QServerStrc * pQServer, BOOL bUseQServerHack);
-void __stdcall Unknown3(struct D2QServerStrc * pQServer);
-void __stdcall Unknown6(struct D2QServerStrc * pQServer, uint32_t dwUnused);
+void __stdcall NoOpQServer(struct D2QServerStrc * pQServer);
+void __stdcall NoOpQServerDword2(struct D2QServerStrc * pQServer, uint32_t dwUnused);
 // Adds a token-filter entry (expected masked token + mask-table index) to QServer's game-token filter table.
 void __fastcall AddGameTokenFilter(struct D2QServerStrc * pQServer, uint32_t nMaskTableIndex, uint32_t nExpectedMaskedToken);
 int __fastcall MatchesGameTokenFilterThunk(struct D2QServerStrc * pQServer, uint32_t nValue);
@@ -353,8 +353,8 @@ void __stdcall QSHackList(struct D2QServerStrc * pQServer, int nClientId, char *
 void __stdcall QSHackListIP(struct D2QServerStrc * pQServer, uint32_t nIpAddress, char * szFile, int nLine);
 void __stdcall QSrvCloseRemoteConnectionThunk(struct D2QServerStrc * pQServer, int nClientId, char * szText, int nLine);
 void __stdcall QSDisconnectIP(struct D2QServerStrc * pQServer, in_addr addr, char * szText, int nLine);
-void __stdcall Unknown1(struct D2QServerStrc * pQServer, uint32_t dwUnused);
-void __stdcall Unknown2(uint32_t dwUnused);
+void __stdcall NoOpQServerDword1(struct D2QServerStrc * pQServer, uint32_t dwUnused);
+void __stdcall NoOpDword(uint32_t dwUnused);
 void __cdecl TraceError(const char* szModule, const char* szFormat, ...);
 void Log(char * szModul, char * szFormatString, ...);
 BOOL __stdcall ClearModePacketQueues(struct D2QServerStrc * pQServer);
@@ -377,7 +377,7 @@ void __fastcall CloseAllConnections(struct D2QServerStrc * pQServer);
 int __stdcall CountAllQueuedPackets(struct D2QServerStrc * pQServer);
 // Checks whether a value matches any configured game-token filter entry.
 int __thiscall MatchesGameTokenFilter(struct D2QServerStrc * pQServer, uint32_t nValue);
-void __stdcall Unknown7();
+void __stdcall NoOpFirstWorker();
 int __stdcall BroadcastToAllClients(struct D2QServerStrc * pQServer, char * pBytes, int nSize);
 struct D2QServerClientContainerStrc * __fastcall QSrvAddClient(struct D2QServerStrc * pQServer, SOCKET pSock, uint32_t nIp);
 void __fastcall BanIpAddress(struct D2QServerStrc * pQServer, char * szFile, uint32_t nIpAddress, int nLine);

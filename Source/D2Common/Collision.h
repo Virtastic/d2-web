@@ -64,7 +64,7 @@ void __stdcall RemoveCollisionType(struct D2RoomStrc * pRoom, int32_t nX, int32_
 // unit if the callback returns nonzero. Returns NULL if none match.
 struct D2UnitStrc * __stdcall FindNearbyUnitByCallback(struct D2UnitStrc * pUnit, pfnUnitProximityTest pfnCallback, void * pCallbackParam);
 void __fastcall TileLibraryUpdateCollision(struct D2RoomStrc * pRoom, struct D2DrlgTileDataStrc * pTileData, struct D2TileLibraryEntryStrc * pTileLibraryEntry);
-uint32_t Unknown1();
+uint32_t ReturnZero();
 void __fastcall AllocRoomCollisionGrid(struct D2PoolManagerStrc * pMemPool, struct D2RoomStrc * pRoom);
 void __fastcall FreeRoomCollisionGrid(struct D2PoolManagerStrc * pMemory, struct D2RoomStrc * pRoom);
 int16_t __fastcall CheckCollisionBoundingBox(struct D2RoomStrc * pRoom, struct D2BoundingBoxStrc * pBoundingBox, int32_t eCollisionFlag);

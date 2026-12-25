@@ -748,7 +748,7 @@ TEST_CASE("quests: framework party credit, the client quest-item message and the
     Q::RemoveQuestItemFromPlayer(pGame, tPlayer.pUnit, 0x20646b62);
     CHECK(D2Game::ITEMS::Items::Drop::HasQuestItem(pGame, tPlayer.pUnit, 0x20646b62) == nullptr);
 
-    // Unknown2: 1 when an inventory item's ItemsTxt dwBitfield1 has bit 2.
+    // HasItemWithBitfield1Flag0x02: 1 when an inventory item's ItemsTxt dwBitfield1 has bit 2.
     uint32_t nExpected = 0;
     for (D2UnitStrc * pItem = D2Common::INVENTORY::Inventory::GetFirstItem(tPlayer.pUnit->pInventory); pItem;
          pItem = D2Common::INVENTORY::Inventory::GetNextItem(pItem)) {
@@ -757,7 +757,7 @@ TEST_CASE("quests: framework party credit, the client quest-item message and the
             nExpected = 1;
         }
     }
-    CHECK(Q::Unknown2(tPlayer.pUnit) == nExpected);
+    CHECK(Q::HasItemWithBitfield1Flag0x02(tPlayer.pUnit) == nExpected);
 
     // CheckSpecialLevelCondition, one arm per warp (docs/quests.md, "Direct hooks").
     D2QuestDataStrc * pTombs = Quest(pGame, QUESTINT_TheSevenTombs);

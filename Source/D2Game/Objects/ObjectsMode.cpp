@@ -231,7 +231,7 @@ static D2ObjectOperateFnFunc OBJECTSOPERATEFN[101] = {
     &D2Game::Objects::ObjectsMode::OperateFuncToggleDoor,
     &D2Game::Quests::QUESTS::A1Q4::OperateFuncActivateCairnStone,
     &D2Game::Quests::QUESTS::A1Q4::OperateFuncOpenCainGibbet,
-    &D2Game::Objects::ObjectsMode::OperateFuncUnknown1,
+    &D2Game::Objects::ObjectsMode::OperateFuncToggleAnimMode,
     &D2Game::Quests::QUESTS::A1Q4::OperateFuncActivateInifussTree,
     &D2Game::Objects::ObjectsMode::OperateFuncActivateSimple,
     &D2Game::Objects::ObjectsMode::OperateFuncOpenContainer,
@@ -2471,7 +2471,7 @@ BOOL __fastcall OperateFuncActivateSimple(D2ObjectOperateFnArg * pOperation) {
     return 0;
 }
 
-BOOL __fastcall OperateFuncUnknown1(D2ObjectOperateFnArg * pOperation) {
+BOOL __fastcall OperateFuncToggleAnimMode(D2ObjectOperateFnArg * pOperation) {
     D2UnitStrc* pUnit = pOperation->sArg.pVictim;
     if (!pUnit || UnitGetMode(pUnit) == Death) {
       D2Common::Units::ChangeAnimMode(pUnit, 1);

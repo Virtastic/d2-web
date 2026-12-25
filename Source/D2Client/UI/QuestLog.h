@@ -126,7 +126,7 @@ void __fastcall SetZooSpawnFlag(uint32_t nZooSpawnCounter);
 uint8_t __stdcall GetZooSpawnFlag();
 bool FindZooDummyMonster();
 void __fastcall SpawnZooDummyMonsters(int32_t nSpawnX, int32_t nSpawnY);
-uint8_t * __fastcall Unknown1(uint8_t * pData);
+uint8_t * __fastcall Clear0x96DwordsAt0x07(uint8_t * pData);
 void __stdcall LoadQuestIconsForAct(int nActIndex, int32_t bResetSelection);
 void __stdcall GameOverWtf();
 void __stdcall DrawQuest();

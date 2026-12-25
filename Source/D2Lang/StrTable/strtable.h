@@ -59,7 +59,7 @@ uint32_t __stdcall HashString(char * szText, uint32_t nBucketCount);
 uint16_t * __fastcall GetTranslatedString(uint8_t * pbKey);
 void InitCRC(uint16_t * pwCRC);
 void UpdateCRC(uint16_t * pwCRC, uint8_t byData);
-uint16_t __fastcall Unknown1(uint16_t wValue);
+uint16_t __fastcall ReturnArgument(uint16_t wValue);
 void __stdcall CalcCRC(uint16_t * pwCRC, uint8_t * pBuffer, uint32_t nOffset, uint32_t nEndOffset);
 void __fastcall NormalizeLanguageCode(char * szText);
 uint32_t __fastcall GetLanguageId(char * szText);

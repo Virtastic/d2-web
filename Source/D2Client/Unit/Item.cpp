@@ -931,7 +931,7 @@ uint32_t __fastcall SetItemInBodyLocation(D2InventoryStrc * pInventory, D2UnitSt
 
     D2UnitStrc* pExistingItem = D2Common::INVENTORY::Inventory::GetItemByGridOffset(pInventory, eBodyLoc);
     if (pExistingItem) {
-      D2Common::INVENTORY::Inventory::Unknown5(pInventory, eBodyLoc);
+      D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, eBodyLoc);
     }
 
     BOOL bSuccess = D2Common::INVENTORY::Inventory::GetItemAtBodyLoc(pInventory, pItem, eBodyLoc);
@@ -954,7 +954,7 @@ static void __stdcall sRemoveEquippedItemForSwap(D2UnitStrc * pItem, D2UnitStrc 
     if (pOwnedItem) {
       RemoveItemStatsFromOwner(pOwnedItem, pOwner, 0, 0);
 
-      D2Common::INVENTORY::Inventory::Unknown5(pInventory, nBodyLocIdx);
+      D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, nBodyLocIdx);
     }
     CUnit::RemoveObjectFromServerObjectTable(!pItem ? -1 : UnitGetId(pItem), !pItem ? UNIT_COUNT : UnitGetType(pItem));
 }
@@ -1179,7 +1179,7 @@ void __fastcall HandleItemToCursor(uint8_t * pBytes) {
     }
 }
 
-int __fastcall Unknown1(int nInvType) {
+int __fastcall GetAutoOpenCodeForInvType(int nInvType) {
     static uint32_t gnCursorInvTypeAutoOpenC[5] = { 0x0, 0x1, 0x4, 0x2, 0x6 };
     static uint32_t gnCursorInvTypeAutoOpenA = 0x5;
 
@@ -1363,7 +1363,7 @@ void __fastcall HandleUnsocketItems(D2UnitStrc * pUnit) {
             nGridType = D2Common::INVENTORY::Inventory::ItemGetItemDataD2InventoryGridType(pBodyItem);
             if (nGridType == 3) {
               bIsLocationValid = D2Common::INVENTORY::Inventory::IsItemLocationValid(pInventory, pCarriedItem);
-              D2Common::INVENTORY::Inventory::Unknown5(pInventory, bIsLocationValid);
+              D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, bIsLocationValid);
             }
 
             D2Common::ProcessSetItemEquip(pUnit, pNextItem, 1, 1);
@@ -1520,7 +1520,7 @@ void __fastcall HandleItemOnGround(uint8_t * pBuffer) {
             D2Common::INVENTORY::Inventory::GetCurrentItemOnBodyLocation(pUnit, pInventory, &pItem, (uint32_t)eBodyLoc);
             pPlayer = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pItem);
             if (pPlayer) {
-              D2Common::INVENTORY::Inventory::Unknown5(pInventory, (uint32_t)eBodyLoc);
+              D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, (uint32_t)eBodyLoc);
               RemoveItemStatsFromOwner(pPlayer, pUnit, 0, 0);
             }
 
@@ -1880,7 +1880,7 @@ void __fastcall HandleItemIndirectSwapBodyItem(uint8_t * pBytes) {
     if (pRemovedItem && pRemovedItem == pSwappedOutItem) {
       bRemoved = TRUE;
       RemoveItemStatsFromOwner(pRemovedItem, pOwnerUnit, 0, 0);
-      D2Common::INVENTORY::Inventory::Unknown5(pInventory, nSwappedBodyLoc);
+      D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, nSwappedBodyLoc);
       Engine::Gfx::LoadUnitModeCof(pOwnerUnit, 0);
       if (pOwnerUnit == pLocalPlayer) {
         UI::Inv::ResetHoverAndContextState();
@@ -1993,7 +1993,7 @@ void __fastcall HandleItemUnequip(uint8_t * pBytes) {
     Engine::Gfx::ClearAllModeFlags(pOwnerUnit, pPacket->nComponent);
     D2Common::INVENTORY::Inventory::GetCurrentItemOnBodyLocation(pOwnerUnit, pInventory, &pItem, stItemDetails.nBodyLoc);
     D2UnitStrc* pRemoved = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pItem);
-    D2Common::INVENTORY::Inventory::Unknown5(pInventory, stItemDetails.nBodyLoc);
+    D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, stItemDetails.nBodyLoc);
     D2Common::ProcessSetItemEquip(pOwnerUnit, pRemoved, 1, 1);
     RemoveItemStatsFromOwner(pRemoved, pOwnerUnit, 0, 0);
 
@@ -2138,7 +2138,7 @@ static void __stdcall sHandleSwapBodyUnequipItem(uint8_t * pPacketData, D2UnitDa
     RemoveItemStatsFromOwner(pRemovedItem, pOwnerUnit, 0, 0);
 
     D2Common::ProcessSetItemEquip(pOwnerUnit, pRemovedItem, 1, 1);
-    D2Common::INVENTORY::Inventory::Unknown5(pInventory, (uint32_t)pUnitDataItemDetails->nBodyLoc);
+    D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, (uint32_t)pUnitDataItemDetails->nBodyLoc);
     if (D2Common::ITEMS::Items::CheckFlag(pUnitDataItemDetails->flags, ITEMFLAG_RELOAD)) {
       CUnit::RemoveObjectFromServerObjectTable(*(uint32_t*)(pPacketData + 4), UNIT_ITEM);
       if (pOwnerUnit == Player::GetPlayerUnitUI()) {
@@ -2848,7 +2848,7 @@ void __fastcall HandleItemAutoUnequip(uint8_t * pPacketData) {
 
           D2Common::ProcessSetItemEquip(pOwnerUnit, pItem, 1, 1);
           RemoveUninterruptableState(pItem);
-          D2Common::INVENTORY::Inventory::Unknown5(pInventory, (uint32_t)*(uint32_t*)((char*)&sItemDetails + 16) >> 8 & 0xff);
+          D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, (uint32_t)*(uint32_t*)((char*)&sItemDetails + 16) >> 8 & 0xff);
           Engine::Gfx::LoadUnitModeCof(pOwnerUnit, 0);
           nItemComponent = D2Common::ITEMS::Items::CheckFlag(sItemDetails.flags, ITEMFLAG_RELOAD);
           if (nItemComponent) {
@@ -3110,7 +3110,7 @@ D2UnitStrc * __fastcall HandleItemUpdateStats(uint8_t * pbPacket) {
       RemoveItemStatsFromOwner(pRemovedItem, pUnit, 0, 0);
 
       D2Common::ProcessSetItemEquip(pUnit, pRemovedItem, 1, 1);
-      D2Common::INVENTORY::Inventory::Unknown5(pInventory, stItemDetails.nBodyLoc);
+      D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, stItemDetails.nBodyLoc);
       Engine::Gfx::LoadUnitModeCof(pUnit, 0);
       CUnit::RemoveObjectFromServerObjectTable(!pBodyItem ? -1 : UnitGetId(pBodyItem), !pBodyItem ? UNIT_COUNT : UnitGetType(pBodyItem));
       pBodyItem = nullptr;

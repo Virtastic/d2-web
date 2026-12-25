@@ -166,7 +166,7 @@ struct D2BitBufferStrc * __fastcall GetQuestBitBuffer(::SGAMEDATA * pGame, struc
 struct D2UnitDataPlayerInteractedNPCStrc * __fastcall GetPlayerInteractedNpcs(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
 void __fastcall FreeQuestDataList(::SGAMEDATA * pGame, struct D2UnitQuestDataListStrc * pQuestDataList);
 struct D2QuestDataStrc * __fastcall GetQuestDataByQuestNoInternal(::SGAMEDATA * pGame, eD2QuestsInternal eQuestNoInternal);
-int * __fastcall Unknown1(intptr_t pQuestGUID, int nGuid);
+int * __fastcall FindNodeByGuid(intptr_t pQuestGUID, int nGuid);
 BOOL __fastcall AttachToUnitByQuestId(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, eD2QuestsInternal nQuestNoInternal);
 void __fastcall AddGossipMessageOnMonster(struct D2QuestDataStrc * pQuestData, struct D2SCmdPresetTalkMessageListStrc * sTextMessage, int32_t nMonStatsId, int32_t nMessageIndexMaybe);
 void __fastcall FreeQuestControl(::SGAMEDATA * pGame);
@@ -211,13 +211,13 @@ void __fastcall InitFuncLamEsenTome(struct D2ObjectInitFnArg * pInitArg);
 void __fastcall CheckGoldenBirdDrop(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
 void __fastcall OnGoldenBirdCouncilKilled(::SGAMEDATA * pGameStrc, struct D2UnitStrc * pUnit);
 void __fastcall IntroNPCFillInPacketWithIntroNpcIdsInAct(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, eAct nActNo);
-uint32_t __fastcall Unknown2(struct D2UnitStrc * pUnit);
+uint32_t __fastcall HasItemWithBitfield1Flag0x02(struct D2UnitStrc * pUnit);
 void __fastcall AddPlayerToList(struct D2QuestGUIDStrc * pQuestGUID, int32_t nPlayerGUID);
 BOOL __fastcall RemovePlayerFromList(struct D2QuestGUIDStrc * pQuestGUID, int32_t nPlayerGUID);
 // Returns 1 if iValue is one of the first nPlayerCount entries of pQuestGUID->aPlayerGUID, else 0.
 BOOL __fastcall SearchForValueInIntArray32(struct D2QuestGUIDStrc * pQuestGUID, int32_t iValue);
 BOOL __fastcall HasPlayerParticipated(struct D2QuestDataStrc * pQuestData, int32_t nPlayerGUID);
-int __fastcall Unknown3(intptr_t pQuestGUID);
+int __fastcall GetPlayerCount(intptr_t pQuestGUID);
 void __fastcall SetPlayerCountToZero(struct D2QuestGUIDStrc * pQuestGUID);
 void __fastcall RemovePlayerFromQuest(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs);
 void __fastcall FindSpawnableLocation(struct D2RoomStrc * pRoom, POINT * pPoint, uint32_t nScanRadius, int32_t neCollisionFlags, struct D2RoomStrc * * pRoomsNear, int32_t nMaxTries, int32_t nSearchIterations);
@@ -233,7 +233,7 @@ BOOL __fastcall IsPortalFromDuriel(::SGAMEDATA * pGame, POINT * pPoint, eD2Level
 BOOL __fastcall OpenQuestChest(struct D2ObjectOperateFnArg * pOperation);
 void __fastcall SendQuestState(struct D2UnitStrc * pUnit, int32_t nQuestId);
 void __fastcall SendQuestStatePacket(struct D2UnitStrc * pUnit, int bQuestId, uint8_t bReasoned);
-void __fastcall Unknown4(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs, uint32_t nUnused);
+void __fastcall NoOpQuestArgs(struct D2QuestDataStrc * pQuestData, struct D2QuestArgStrc * pQuestArgs, uint32_t nUnused);
 struct D2UnitStrc * __fastcall SpawnMonsterNearCoords(::SGAMEDATA * pGame, int32_t nSpawnX, int32_t nSpawnY, struct D2RoomStrc * pRoom, int32_t bSetResurrectFlag, uint32_t nMonstatClassId);
 void __fastcall OnUniqueMonsterSpawned(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
 uint32_t __fastcall CheckSpecialLevelCondition(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, eD2LevelId eSourceLevelId, eD2LevelId eDestLevelId);

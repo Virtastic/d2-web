@@ -136,7 +136,7 @@ fnAppModeRun * (__fastcall AppModeMultiplayerInit)(HMODULE hModule);
 void __stdcall AppModeMultiplayerShutdown();
 // Battle.net game creation and joining functions - handle both realm and open bnet modes
 BOOL __fastcall JoinGame(int16_t nJoinId, char * szGameName, char * szPassword, char * szServerIp);
-int __fastcall Unknown1(int nFlags);
+int __fastcall GetFlag0x04(int nFlags);
 void __stdcall ImageLoadPredefinedImagesExEx();
 void __stdcall LauncherFreeLauncherImages();
 void __stdcall LauncherRestoreFocusToControl();

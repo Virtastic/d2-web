@@ -72,7 +72,7 @@ uint32_t __fastcall LinkedListGetCount3(int * pList);
 uint32_t * __fastcall TSLinkConstruct(uint32_t * pData);
 void __fastcall LinkedListUnlinkSelf3(struct StormLinkStrc * pNode);
 uint32_t __fastcall LinkedListGetCount4(int * pList);
-intptr_t __fastcall Unknown1(void * pHandle);
+intptr_t __fastcall TSLinkNextOfHandleAt4(void * pHandle);
 uint32_t __fastcall LinkedListGetCount5(int * pList);
 uint32_t * __fastcall TSLinkConstruct2(uint32_t * pData);
 void __fastcall LinkedListUnlinkSelf4(struct StormLinkStrc * pNode);

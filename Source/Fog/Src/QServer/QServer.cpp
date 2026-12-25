@@ -48,11 +48,11 @@ static unsigned int gdwHacklistLastLogTime = {};
 
 namespace Fog::Src {
 
-void __stdcall Unknown1(D2QServerStrc * pQServer, uint32_t dwUnused) {
+void __stdcall NoOpQServerDword1(D2QServerStrc * pQServer, uint32_t dwUnused) {
 
 }
 
-void __stdcall Unknown2(uint32_t dwUnused) {
+void __stdcall NoOpDword(uint32_t dwUnused) {
 
 }
 
@@ -807,15 +807,15 @@ int __stdcall CountAllQueuedPackets(D2QServerStrc * pQServer) {
     return nModesLeft;
 }
 
-// Sole caller is D2Game::Game::Server::Unknown7. The name states the stack cleanup, which is the only
-// recoverable fact.
-void __stdcall Unknown3(D2QServerStrc * pQServer) {
+// Sole caller is D2Net::Game::Server::NoOpQServer. The body is empty; nothing more is known of
+// its purpose.
+void __stdcall NoOpQServer(D2QServerStrc * pQServer) {
 
 }
 
-// Sole caller is D2Game::Game::Server::Unknown7, itself the two-argument member of that overload pair. The
-// name states the stack cleanup, which is the only recoverable fact.
-void __stdcall Unknown6(D2QServerStrc * pQServer, uint32_t dwUnused) {
+// Sole caller is D2Net::Game::Server::NoOpQServerDword. The body is empty; nothing more is known
+// of its purpose.
+void __stdcall NoOpQServerDword2(D2QServerStrc * pQServer, uint32_t dwUnused) {
 
 }
 
@@ -891,10 +891,10 @@ int __fastcall MatchesGameTokenFilterThunk(D2QServerStrc * pQServer, uint32_t nV
     return bMatches;
 }
 
-void __cdecl Unknown5() {
+void __cdecl NoOpCdecl() {
 }
 
-void __stdcall Unknown7() {
+void __stdcall NoOpFirstWorker() {
 
 }
 

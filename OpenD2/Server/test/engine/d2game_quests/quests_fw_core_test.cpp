@@ -55,7 +55,7 @@ TEST_CASE("quests: framework player GUID lists add once, cap at 32 and remove by
     Q::AddPlayerToList(&tList, 22);
     Q::AddPlayerToList(&tList, 11);
     CHECK(tList.nPlayerCount == 2);
-    CHECK(Q::Unknown3((intptr_t)&tList) == 2);  // reads the word count
+    CHECK(Q::GetPlayerCount((intptr_t)&tList) == 2);  // reads the word count
     for (int i = 0; i < 40; i++) {
         Q::AddPlayerToList(&tList, 100 + i);
     }
@@ -91,8 +91,8 @@ TEST_CASE("quests: framework player GUID lists add once, cap at 32 and remove by
     CHECK(tQuest.sQuestGUID.nPlayerCount == 0);
 }
 
-TEST_CASE("quests: framework Unknown1 finds the node whose first dword matches, stopping at an empty node") {
-    // Unknown1: walks the {data, next} list whose head is at +0x74 and returns the data pointer whose first
+TEST_CASE("quests: framework FindNodeByGuid finds the node whose first dword matches, stopping at an empty node") {
+    // FindNodeByGuid: walks the {data, next} list whose head is at +0x74 and returns the data pointer whose first
     // int equals the key; a node with null data ends the walk.
     int aData1[1] = {7};
     int aData2[1] = {9};
@@ -103,9 +103,9 @@ TEST_CASE("quests: framework Unknown1 finds the node whose first dword matches, 
     memset(aOwner, 0, sizeof(aOwner));
     int ** pHead = aNode1;
     memcpy(aOwner + 0x74, &pHead, sizeof(pHead));
-    CHECK(Q::Unknown1((intptr_t)aOwner, 7) == aData1);
-    CHECK(Q::Unknown1((intptr_t)aOwner, 9) == aData2);
-    CHECK(Q::Unknown1((intptr_t)aOwner, 8) == nullptr);
+    CHECK(Q::FindNodeByGuid((intptr_t)aOwner, 7) == aData1);
+    CHECK(Q::FindNodeByGuid((intptr_t)aOwner, 9) == aData2);
+    CHECK(Q::FindNodeByGuid((intptr_t)aOwner, 8) == nullptr);
 }
 
 TEST_CASE("quests: framework timers fire after timeout+1 ticks, re-arm unless done, and unlink by callback and quest") {

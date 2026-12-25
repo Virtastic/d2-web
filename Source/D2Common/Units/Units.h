@@ -142,7 +142,7 @@ void __stdcall AdvanceAnimFrame(struct D2UnitStrc * pUnit);
 void __stdcall UpdateAnimSpeed(struct D2UnitStrc * pUnit, char * szFile, int32_t nLine);
 BOOL __stdcall InitAnimMode(struct D2UnitStrc * pUnitArg);
 int32_t __stdcall ChangeAnimMode(struct D2UnitStrc * pUnit, int32_t nMode);
-void __stdcall Unknown1(struct D2UnitStrc * pUnit, int32_t nUnused);
+void __stdcall NoOpUnitValue1(struct D2UnitStrc * pUnit, int32_t nUnused);
 void __fastcall SetWarpStaticPathCoords(struct D2UnitStrc * pUnit, int32_t nPosX, int32_t nPosY, int32_t nUnkX, int32_t nUnkY);
 int32_t __stdcall GetAbsoluteXDistance(struct D2UnitStrc * pUnit, struct D2UnitStrc * pUnit2);
 int32_t __stdcall GetAbsoluteYDistance(struct D2UnitStrc * pUnit, struct D2UnitStrc * pUnit2);
@@ -164,7 +164,7 @@ struct D2SkillStrc * __stdcall GetSkillFromSkillId(struct D2UnitStrc * pUnit, eD
 BOOL __fastcall CheckIfObjectOrientationIs1(struct D2UnitStrc * pUnit);
 BOOL __fastcall HasShield(struct D2UnitStrc * pUnit);
 struct D2UnitStrc * __stdcall GetEquippedWeapon(struct D2UnitStrc * pUnit);
-void __stdcall Unknown7(struct D2UnitStrc * pUnit, int32_t nUnused);
+void __stdcall NoOpUnitValue2(struct D2UnitStrc * pUnit, int32_t nUnused);
 void __stdcall UpdateDualWieldStats(struct D2UnitStrc * pUnit, int32_t bCheckHand);
 // 11 internal functions (defined in .cpp)
 

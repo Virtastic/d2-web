@@ -52,12 +52,12 @@ TEST_CASE("quests: A5Q1 InitData wires the Siege on Harrogath slot") {
     CHECK(tQuest.pQuestSpecificData.pA5Q1->bShenkSpawned == 0);
     CHECK(GossipStrings(&tQuest, 0, kLarzuk) == std::vector<int>{0x4e6d});
     CHECK(GossipStrings(&tQuest, 1, kQualKehk) == std::vector<int>{0x4e73});
-    // Unknown1: introduced at state 0 -> 1, otherwise untouched.
+    // AdvanceStateFromZeroToOne: introduced at state 0 -> 1, otherwise untouched.
     tQuest.bIsNotIntroduction = 1;
-    A5Q1::Unknown1(&tQuest);
+    A5Q1::AdvanceStateFromZeroToOne(&tQuest);
     CHECK(tQuest.nStateFlag == 1);
     tQuest.nStateFlag = 3;
-    A5Q1::Unknown1(&tQuest);
+    A5Q1::AdvanceStateFromZeroToOne(&tQuest);
     CHECK(tQuest.nStateFlag == 3);
     A5Q1::InitFuncLarzukGreeting(nullptr);
 }

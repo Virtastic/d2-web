@@ -15,7 +15,7 @@ void __stdcall SetGlobalAlwaysRun();
 void __stdcall UpdateGlobalAlwaysRun();
 BOOL __stdcall IsLeftScreenOpen();
 BOOL __stdcall IsRightScreenOpen();
-int __fastcall Unknown1(int bCheckTradeFlag);
+int __fastcall IsCheckedAndNotTrading(int bCheckTradeFlag);
 void __stdcall InputMiniPanelMouseUp(struct D2UIMouseMsgStrc * pMsg);
 void __stdcall InputMiniPanelMouseDown(struct D2UIMouseMsgStrc * pMsg);
 void __stdcall Init();

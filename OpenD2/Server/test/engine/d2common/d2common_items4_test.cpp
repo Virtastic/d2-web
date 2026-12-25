@@ -149,11 +149,11 @@ char ColourCode(int nSet, int nColour) {
 
 }  // namespace
 
-TEST_CASE("d2common: the unused item callbacks Unknown2..5 always answer no") {
-    CHECK(CItems::Unknown2(nullptr, nullptr) == 0);
-    CHECK(CItems::Unknown3(nullptr, nullptr) == 0);
-    CHECK(CItems::Unknown4(nullptr, nullptr) == 0);
-    CHECK(CItems::Unknown5(nullptr, nullptr) == 0);
+TEST_CASE("d2common: the unused item callbacks ReturnFalseForUnitItem2..5 always answer no") {
+    CHECK(CItems::ReturnFalseForUnitItem2(nullptr, nullptr) == 0);
+    CHECK(CItems::ReturnFalseForUnitItem3(nullptr, nullptr) == 0);
+    CHECK(CItems::ReturnFalseForUnitItem4(nullptr, nullptr) == 0);
+    CHECK(CItems::ReturnFalseForUnitItem5(nullptr, nullptr) == 0);
 }
 
 TEST_CASE("d2common: an affix colour tints an item in its palette set") {

@@ -315,7 +315,7 @@ static int gaAnimTableExpansion[80] = {
 
 namespace D2Common::Units {
 
-void __stdcall Unknown1(D2UnitStrc * pUnit, int32_t nUnused) {
+void __stdcall NoOpUnitValue1(D2UnitStrc * pUnit, int32_t nUnused) {
 
 }
 
@@ -2594,7 +2594,7 @@ int32_t __stdcall GetInventoryGoldLimit(D2UnitStrc * pUnit) {
     return nLevel * 10000;
 }
 
-void __stdcall Unknown7(D2UnitStrc * pUnit, int32_t nUnused) {
+void __stdcall NoOpUnitValue2(D2UnitStrc * pUnit, int32_t nUnused) {
 
 }
 

@@ -34,7 +34,7 @@ struct D2SaveCorpseStrc {
 namespace D2Game::PLAYER::PlayerSave2 {
 
 int32_t __fastcall FindEndOfString(char * szString, int32_t nMaxSize);
-int __fastcall Unknown1(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
+int __fastcall ReturnZero(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
 int16_t __fastcall GetItemIndexInList(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, int32_t nItemGUID);
 void __fastcall SaveMercData(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2SaveFileHeaderStrc * pSaveHeader);
 int32_t __fastcall SaveHeader(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, uint8_t * * pStartAddress, uint8_t * pEndAddress);

@@ -586,7 +586,7 @@ struct QServer {
 namespace Fog {
 BOOL __stdcall D2CheckExpansionGame();
 int32_t __stdcall GetAsyncFileCount();
-void __stdcall Unknown7();
+void __stdcall NoOp6();
 float __stdcall MathSinTableF32GetOffset(int32_t findex);
 float __stdcall MathSinTableF32Get(uint32_t findex);
 void __fastcall ThreadingDeleteCriticalSectionThunk(void * pElement);
@@ -698,8 +698,8 @@ uint32_t __stdcall GetServerBindAddress();
 #endif
 int __stdcall EnqueueClientPacket(struct D2QServerStrc * pQServer, char * pBytes, int nSize, int nClientId);
 void __stdcall SetHackMode(struct D2QServerStrc * pQServer, BOOL bUseQServerHack);
-void __stdcall Unknown3(struct D2QServerStrc * pQServer);
-void __stdcall Unknown6(struct D2QServerStrc * pQServer, uint32_t dwUnused);
+void __stdcall NoOpQServer(struct D2QServerStrc * pQServer);
+void __stdcall NoOpQServerDword2(struct D2QServerStrc * pQServer, uint32_t dwUnused);
 // Adds a token-filter entry (expected masked token + mask-table index) to QServer's game-token filter table.
 void __fastcall AddGameTokenFilter(struct D2QServerStrc * pQServer, uint32_t nMaskTableIndex, uint32_t nExpectedMaskedToken);
 int __fastcall MatchesGameTokenFilterThunk(struct D2QServerStrc * pQServer, uint32_t nValue);

@@ -180,7 +180,7 @@ void __fastcall SendGameInfo(char * szText, uint16_t wRequestIdArg) {
     Fog::Src::D2QSSocket::MCPSend(MCPD2QSSocket, (char*)&byPacketId, (short int)pStrLen);
 }
 
-void __fastcall SendUnknown1(char * szText, uint16_t wRequestIdArg) {
+void __fastcall SendPacket0x08(char * szText, uint16_t wRequestIdArg) {
     MCPPacketCltStr byPacketId;
     SetD2GSJoinResult(0);
     uint32_t pStrLen = 0;
@@ -217,7 +217,7 @@ void __fastcall SendCharUpgrade(char * szCharName) {
     Fog::Src::D2QSSocket::MCPSend(MCPD2QSSocket, byPacketId, (short int)pStrLen + 2);
 }
 
-void __fastcall SendUnknown3(char * szText1, char * szText2) {
+void __fastcall SendPacket0x0B(char * szText1, char * szText2) {
     char byPacketId[1028];
     SetD2GSJoinResult(0);
     uint32_t pStrLen = 0;
@@ -393,7 +393,7 @@ BOOL __fastcall ReceiveGameInfo(char * pBytes, uint32_t nSize) {
     return 1;
 }
 
-BOOL __fastcall ReceiveUnknown1(char * pBytes, uint32_t nSize) {
+BOOL __fastcall ReceivePacket0x08(char * pBytes, uint32_t nSize) {
     if (g_pfnMCPCallback1) {
       (*g_pfnMCPCallback1)(*(uint16_t*)(pBytes + 1), pBytes + 3);
     }
@@ -401,7 +401,7 @@ BOOL __fastcall ReceiveUnknown1(char * pBytes, uint32_t nSize) {
     return 1;
 }
 
-BOOL __fastcall ReceiveUnknown2(char * pBytes, uint32_t nSize) {
+BOOL __fastcall ReceivePacket0x09(char * pBytes, uint32_t nSize) {
     if (g_pfnMCPCallback2) {
       (*g_pfnMCPCallback2)(*(uint16_t*)(pBytes + 1), pBytes + 4);
     }
@@ -424,13 +424,13 @@ BOOL __fastcall ReceiveCharUpgrade(char * pBytes, uint32_t nSize) {
     return 1;
 }
 
-BOOL __fastcall ReceiveUnknown3(char * pBytes, uint32_t nSize) {
+BOOL __fastcall ReceivePacket0x0B(char * pBytes, uint32_t nSize) {
     SetD2GSJoinResult(*(int32_t*)(pBytes + 1));
     SetListGameSuccess(1);
     return 1;
 }
 
-BOOL __fastcall ReceiveUnknown4(char * pBytes, uint32_t nSize) {
+BOOL __fastcall ReceivePacket0x0C(char * pBytes, uint32_t nSize) {
     SetD2GSJoinResult(*(int32_t*)(pBytes + 1));
     SetCharDeleteSuccess(1);
     return 1;
@@ -443,13 +443,13 @@ BOOL __fastcall ReceiveGameNameAndPassword(char * pBytes, uint32_t nSize) {
     return TRUE;
 }
 
-BOOL __fastcall ReceiveUnknown5(char * pBytes, uint32_t nSize) {
+BOOL __fastcall ReceivePacket0x0D(char * pBytes, uint32_t nSize) {
     SetD2GSJoinResult(*(int32_t*)(pBytes + 1));
     SetCharUpgradeSuccess(1);
     return 1;
 }
 
-BOOL __fastcall ReceiveUnknown6(char * pBytes, uint32_t nSize) {
+BOOL __fastcall ReceivePacket0x0F(char * pBytes, uint32_t nSize) {
     SetD2GSJoinResult(*(int32_t*)(pBytes + 1));
     SetCharCreateSuccess(1);
     return 1;
@@ -602,14 +602,14 @@ BOOL __fastcall HandleIncomingPacket(char * pBytes, uint32_t nSize) {
     &D2MCPClient::McpConnect::ReceiveGameList,
     &D2MCPClient::McpConnect::ReceiveGameInfo,
     &D2MCPClient::McpConnect::ReceiveCharLogon,
-    &D2MCPClient::McpConnect::ReceiveUnknown1,
-    &D2MCPClient::McpConnect::ReceiveUnknown2,
+    &D2MCPClient::McpConnect::ReceivePacket0x08,
+    &D2MCPClient::McpConnect::ReceivePacket0x09,
     &D2MCPClient::McpConnect::ReceiveCharDelete,
-    &D2MCPClient::McpConnect::ReceiveUnknown3,
-    &D2MCPClient::McpConnect::ReceiveUnknown4,
-    &D2MCPClient::McpConnect::ReceiveUnknown5,
+    &D2MCPClient::McpConnect::ReceivePacket0x0B,
+    &D2MCPClient::McpConnect::ReceivePacket0x0C,
+    &D2MCPClient::McpConnect::ReceivePacket0x0D,
     &D2MCPClient::McpConnect::ReceiveGameNameAndPassword,
-    &D2MCPClient::McpConnect::ReceiveUnknown6,
+    &D2MCPClient::McpConnect::ReceivePacket0x0F,
     &D2MCPClient::McpConnect::ReceiveGameServerAddress,
     &D2MCPClient::McpConnect::ReceiveLadderData,
     &D2MCPClient::McpConnect::ReceiveMotd,

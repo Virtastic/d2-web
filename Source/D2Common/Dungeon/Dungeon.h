@@ -109,7 +109,7 @@ int32_t __stdcall GetInitSeedFromAct(struct D2DrlgActStrc * pDrlgAct);
 struct D2RoomExStrc * __fastcall GetRoomExFromRoom(struct D2RoomStrc * pRoom);
 BOOL __stdcall IsTownLevelId(int32_t nLevelId);
 BOOL __stdcall DrlgRoomIsRoomInTown(struct D2RoomStrc * pRoom);
-int32_t __stdcall Unknown1(struct D2RoomStrc * pRoom);
+int32_t __stdcall ReturnFalseForRoom(struct D2RoomStrc * pRoom);
 eD2LevelId __stdcall GetTownLevelIdFromActNo(uint8_t nAct);
 BOOL __stdcall DrlgRoomHasOutdoorBorder(struct D2RoomStrc * pRoom);
 int32_t __stdcall GetNumberOfPopulatedRoomsInLevel(struct D2DrlgActStrc * pDrlgAct, eD2LevelId eLevel);

@@ -543,15 +543,15 @@ BOOL __stdcall D2CheckExpansionGame() {
     return MPQ_d2expMpq_Exists;
 }
 
-void __stdcall Unknown1() {
+void __stdcall NoOp1() {
 
 }
 
-void __stdcall Unknown2() {
+void __stdcall NoOp2() {
 
 }
 
-int32_t __stdcall Unknown8() {
+int32_t __stdcall ReturnZero() {
     return 0;
 }
 
@@ -559,19 +559,19 @@ int32_t __stdcall GetAsyncFileCount() {
     return 0;
 }
 
-void __stdcall Unknown3() {
+void __stdcall NoOp3() {
 
 }
 
-void __stdcall Unknown4() {
+void __stdcall NoOp4() {
 
 }
 
-void __stdcall Unknown5() {
+void __stdcall NoOp5() {
 
 }
 
-void __stdcall Unknown7() {
+void __stdcall NoOp6() {
 
 }
 

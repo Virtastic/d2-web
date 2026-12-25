@@ -498,7 +498,7 @@ void __fastcall ServerUnitGoldAmmountForDeadBody(::SGAMEDATA * pGame, D2UnitStrc
 // Halts with error if item doesn't belong to the player's inventory.
 static void __stdcall sPlrModesUnequipAndPrepareItemForDrop(::SGAMEDATA * pGame, int32_t nBodyLoc, D2UnitStrc * pUnit2, D2UnitStrc * pUnit) {
     D2InventoryStrc* pInventory = pUnit->pInventory;
-    int32_t bShouldReturnItem = D2Common::ITEMS::Items::Unknown1(pUnit, pUnit2);
+    int32_t bShouldReturnItem = D2Common::ITEMS::Items::ReturnFalseForUnitItem1(pUnit, pUnit2);
     D2Common::INVENTORY::Inventory::SwapPrimaryWeaponOnRemoval(pInventory, pUnit2);
     D2UnitStrc* pOwnerUnit = D2Common::INVENTORY::Inventory::RemoveItem(pInventory, pUnit2);
     if (!pOwnerUnit) {
@@ -511,7 +511,7 @@ static void __stdcall sPlrModesUnequipAndPrepareItemForDrop(::SGAMEDATA * pGame,
         exit(-1);
       }
 
-      D2Common::INVENTORY::Inventory::Unknown5(pInventory, nBodyLoc);
+      D2Common::INVENTORY::Inventory::NoOpBodyLoc(pInventory, nBodyLoc);
       eItemType = D2Common::ITEMS::Items::GetItemDataType(pUnit2);
       if (eItemType == ITEMTYPE_Belt) {
         ITEMS::ItemMode::RemoveItemFromBelt(pGame, pUnit, nullptr);
@@ -526,7 +526,7 @@ static void __stdcall sPlrModesUnequipAndPrepareItemForDrop(::SGAMEDATA * pGame,
       D2Common::ITEMS::Items::EditItemDataD2ItemCmd(pUnit2, ITEMCMD_BODYLOC_TAKE_ITEM, 1);
       D2Common::INVENTORY::Inventory::UpsertToUpdateList(pInventory, pUnit2);
       if (bShouldReturnItem) {
-        ITEMS::ItemMode::Unknown3(pUnit, pUnit2, 0);
+        ITEMS::ItemMode::NoOpUnitItem(pUnit, pUnit2, 0);
       }
 
       D2Common::ProcessSetItemEquip(pUnit, pUnit2, 1, 1);

@@ -11,7 +11,7 @@
 
 #include <string>
 
-uint8_t * __fastcall Unknown14(uint8_t * pBase, intptr_t nOffset);
+uint8_t * __fastcall AddByteOffsetMappingEntry(uint8_t * pBase, intptr_t nOffset);
 StormLinkedListStrc * __fastcall Constructor2(StormLinkedListStrc * pList);
 
 namespace {
@@ -141,8 +141,8 @@ TEST_CASE("d2common: the mapping list helpers round, offset and set up an empty 
     CHECK(SlotArray::RoundToMultiple(0, 4) == 0u);
     CHECK(SlotArray::RoundToMultiple(17, 16) == 32u);
     uint8_t aBytes[16];
-    CHECK(Unknown14(aBytes, 5) == aBytes + 5);
-    CHECK(Unknown14(aBytes + 8, -8) == aBytes);
+    CHECK(AddByteOffsetMappingEntry(aBytes, 5) == aBytes + 5);
+    CHECK(AddByteOffsetMappingEntry(aBytes + 8, -8) == aBytes);
     StormLinkedListStrc tList;
     memset(&tList, 0x55, sizeof(tList));
     CHECK(Constructor2(&tList) == &tList);

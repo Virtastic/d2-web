@@ -1450,11 +1450,11 @@ uint32_t __fastcall IsUnitSpriteOnScreen(D2UnitStrc * pUnit, int32_t nWorldX, in
     return 0;
 }
 
-void * __fastcall Unknown1(void * pData) {
+void * __fastcall ReturnArgument(void * pData) {
     return pData;
 }
 
-void * __fastcall Unknown2(void * pData) {
+void * __fastcall ReturnArgument2(void * pData) {
     return pData;
 }
 

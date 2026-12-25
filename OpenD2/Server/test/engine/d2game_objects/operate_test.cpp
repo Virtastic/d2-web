@@ -21,7 +21,7 @@ const Expect kExpect[] = {
     {5, 1, true, false},    // OpenTrapChestSkillTrigger
     {7, 1, true, false},    // DetonateExplosiveBarrel
     {8, 2, false, false},   // ToggleDoor: Neutral -> Opened
-    {11, 1, true, false},   // Unknown1
+    {11, 1, true, false},   // ToggleAnimMode
     {13, 1, false, false},  // ActivateSimple
     {14, 1, true, false},   // OpenContainer
     {18, 1, true, false},   // OpenSecretDoor

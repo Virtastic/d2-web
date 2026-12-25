@@ -3,15 +3,15 @@
 
 namespace D2Client::SRC::CelCmp {
 
-void __stdcall Unknown1() {
+void __stdcall NoOp1() {
 
 }
 
-void __stdcall Unknown2() {
+void __stdcall NoOp2() {
 
 }
 
-void __stdcall Unknown3() {
+void __stdcall NoOp3() {
 
 }
 

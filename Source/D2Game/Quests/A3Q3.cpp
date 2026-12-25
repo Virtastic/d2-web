@@ -963,7 +963,7 @@ bool __fastcall GetSerpentKillerGUID(::SGAMEDATA * pGame, int * pnPlayerGUID) {
     return false;
 }
 
-void __fastcall Unknown1(D2QuestDataStrc * pQuestData, D2UnitStrc * pUnit) {
+void __fastcall ClearNoticeForListedPlayer(D2QuestDataStrc * pQuestData, D2UnitStrc * pUnit) {
     int nUnitGuid;
     D2QuestDataA1Q3Strc* pA1Q3Data = pQuestData->pQuestSpecificData.pA1Q3;
     if (pA1Q3Data->bCharsiNotified != 1) {

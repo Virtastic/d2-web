@@ -383,11 +383,11 @@ void StaticInitGaGroundItemLabels() {
     } while (nRemaining >= 0);
 }
 
-void StaticInitUnknown1() {
-    atexit(StaticFiniUnknown1);
+void StaticInitRegisterEmptyFini() {
+    atexit(StaticFiniEmpty);
 }
 
-void StaticFiniUnknown1() {
+void StaticFiniEmpty() {
 
 }
 

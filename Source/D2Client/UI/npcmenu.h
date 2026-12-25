@@ -143,7 +143,7 @@ int __stdcall IsAnyNpcDialogOpen();
 // Returns gnNpcMenuShopMode.
 int __stdcall GetCurrentShopMode();
 void __fastcall MarkNpcSpeechesUpdated(struct D2SCmdWelcomeBackStrc * pBytes);
-uint8_t * __fastcall Unknown1(uint8_t * pData);
+uint8_t * __fastcall Clear20DwordsAt0x15(uint8_t * pData);
 int __stdcall ItemServiceOptionCallback();
 int __stdcall EnableCharsiImbueOption();
 int __stdcall EnableLarzukSocketOption();

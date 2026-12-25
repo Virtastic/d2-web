@@ -679,7 +679,7 @@ uint32_t __stdcall CelDataCacheGetMemLimit() {
     return gCelDataCacheLru.dwBufSize;
 }
 
-int __fastcall Unknown1(void * pEntry) {
+int __fastcall IsDwordAt0x2CSet(void * pEntry) {
     return (uint32_t)(*(int*)((char*)pEntry + 0x2c) != 0);
 }
 
