@@ -6,6 +6,7 @@ add_executable(d2realm EXCLUDE_FROM_ALL
     "${CMAKE_CURRENT_LIST_DIR}/Main.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Net.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Account.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/Admin.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Bncs.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Chat.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/Mcp.cpp"

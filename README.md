@@ -33,7 +33,8 @@ Page and realm together, with one line on a Linux machine with Docker:
 curl -fsSL https://github.com/Virtastic/d2-web/releases/latest/download/install.sh | D2_PACKAGE_URL=https://github.com/Virtastic/d2-web/releases/latest/download bash -s -- /path/to/your/mpq-folder
 ```
 
-Players make accounts on your realm, and their realm characters are kept on your server. Who may come in, a public
+Players make accounts on your realm, and their realm characters are kept on your server; so are their single-player
+characters when it hosts the game files. `d2-host admin` prints the link of your admin page. Who may come in, a public
 address, updates and backups: [selfhost/README.md](selfhost/README.md).
 
 ## Build it

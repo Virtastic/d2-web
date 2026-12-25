@@ -4,6 +4,8 @@
  * that has not logged on.
  */
 #include "Realm.h"
+#include "Account.h"
+#include "Admin.h"
 #include "Store.h"
 
 #include <arpa/inet.h>
@@ -108,6 +110,11 @@ bool Accept(const Config& tConfig, int nListener, Service eService, Conn*& pAdde
     /* A trusted proxy's connections are many players': each is counted once it has said whose
        it is (ReadProxyLine). */
     bool bProxied = tConfig.aTrustedProxies.count(szIp) != 0;
+    if (!bProxied && AddressBanned(szIp)) {
+        LogRefused(szIp, "banned address");
+        close(nFd);
+        return true;
+    }
     int nOpen = 0;
     for (const Conn& tOther : gaConns) {
         nOpen += !tOther.bDead;
@@ -132,7 +139,7 @@ bool Accept(const Config& tConfig, int nListener, Service eService, Conn*& pAdde
 /* The PROXY protocol's version 1 line, which a trusted proxy sends before anything else:
    "PROXY TCP4|TCP6 source destination sourceport destinationport\r\n". The source is the
    player's address from here on. 1: read, nUsed set; 0: not all here; -1: not such a line;
-   -2: too many from the address, already logged. */
+   -2: the address is banned or has too many, already logged. */
 int ReadProxyLine(Conn& tConn, size_t& nUsed) {
     constexpr size_t kMaxLine = 107;
     const std::string sHead((const char*)tConn.aIn.data(), std::min(tConn.aIn.size(), kMaxLine));
@@ -152,9 +159,10 @@ int ReadProxyLine(Conn& tConn, size_t& nUsed) {
     if (!nFamily || inet_pton(nFamily, szSource, aAddress) != 1 || !inet_ntop(nFamily, aAddress, szIp, sizeof(szIp))) {
         return -1;
     }
-    if (FromAddress(szIp, tConn.eService) >= gpConfig->nMaxPerIp) {
+    const bool bBanned = AddressBanned(szIp);
+    if (bBanned || FromAddress(szIp, tConn.eService) >= gpConfig->nMaxPerIp) {
         tConn.sIp = szIp;
-        LogRefused(szIp, "too many connections");
+        LogRefused(szIp, bBanned ? "banned address" : "too many connections");
         return -2;
     }
     tConn.sIp = szIp;
@@ -410,6 +418,7 @@ bool OpenServices(const Config& tConfig) {
         }
         Log("listening on %s:%u", tConfig.sListen.c_str(), tListener.nPort);
     }
+    OpenAdmin(tConfig.sAdmin);
     return true;
 }
 
@@ -449,6 +458,7 @@ bool PollServices(int nTimeoutMs) {
             Receive(*aOwner[i]);
         }
     }
+    PollAdmin(); /* before what it ended is closed below */
     int64_t nNow = NowMs();
     for (auto it = gaConns.begin(); it != gaConns.end();) {
         Conn& tConn = *it;
@@ -493,6 +503,7 @@ bool PollServices(int nTimeoutMs) {
 
 void CloseServices() {
     WriteRefusals(NowMs(), true);
+    CloseAdmin();
     for (Conn& tConn : gaConns) {
         close(tConn.nFd);
     }

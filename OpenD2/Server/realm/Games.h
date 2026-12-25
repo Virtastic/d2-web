@@ -47,6 +47,19 @@ bool DescribeGame(const std::string& sName, GameDetails& tDetails);
 std::string GameOf(const std::string& sCharacter, bool& bPrivate);
 int GameCount();
 
+/* For the host (Admin.cpp): every game, with who is in it whether or not it has a password. */
+struct GameView {
+    std::string sName, sDescription;
+    uint32_t nDifficulty = 0, nStatus = 0, nSeconds = 0;
+    int nMaxPlayers = 8;
+    bool bPrivate = false;
+    std::vector<GamePlayer> aPlayers;
+};
+std::vector<GameView> AllGames();
+/* Takes a character out of its game, saved as when a player leaves, and lets it into none it was
+   on the way to. False when it was in neither. */
+bool KickCharacter(const std::string& sCharacter);
+
 /* Both answer with the client's own result codes (ChatDlg.cpp), 0 for success. */
 uint32_t CreateGame(const Conn& tConn, const GameParams& tParams, uint32_t& nId);
 uint32_t JoinGame(const Conn& tConn, const std::string& sName, const std::string& sPassword,

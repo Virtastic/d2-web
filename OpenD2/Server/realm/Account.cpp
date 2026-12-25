@@ -5,6 +5,9 @@
  */
 #include <time.h>
 
+#include <utility>
+#include <vector>
+
 #include "Account.h"
 #include "Realm.h"
 #include "Srp.h"
@@ -17,7 +20,83 @@ namespace {
 constexpr int64_t kResetSeconds = 24 * 60 * 60;
 constexpr size_t kResetSize = 32 + 32 + 8; /* salt, verifier, the time it ends */
 
+/* The banned addresses, each with the account it was banned with: a line each, "address account",
+   of a file in the data folder. In memory, because every connection is looked up. */
+constexpr char kAddressFile[] = "banned-addresses";
+constexpr size_t kMaxAddresses = 256 * 1024;
+
+std::vector<std::pair<std::string, std::string>>& Addresses() {
+    static std::vector<std::pair<std::string, std::string>> aBanned;
+    static bool bRead = false;
+    if (!bRead) {
+        bRead = true;
+        const std::string s = ReadHostFile(kAddressFile, kMaxAddresses);
+        for (size_t nAt = 0, nEnd; (nEnd = s.find('\n', nAt)) != std::string::npos; nAt = nEnd + 1) {
+            const size_t nSpace = s.find(' ', nAt);
+            if (nSpace < nEnd) {
+                aBanned.emplace_back(s.substr(nAt, nSpace - nAt), s.substr(nSpace + 1, nEnd - nSpace - 1));
+            }
+        }
+    }
+    return aBanned;
+}
+
+bool WriteAddresses(std::vector<std::pair<std::string, std::string>> aBanned) {
+    std::string s;
+    for (const auto& tBanned : aBanned) {
+        s += tBanned.first + " " + tBanned.second + "\n";
+    }
+    if (s.size() > kMaxAddresses || !WriteHostFile(kAddressFile, s)) {
+        return false;
+    }
+    Addresses().swap(aBanned);
+    return true;
+}
+
 }  // namespace
+
+bool AddressBanned(const std::string& sIp) {
+    const auto& aBanned = Addresses();
+    if (aBanned.empty()) {
+        return false;
+    }
+    const std::string sFrom = Guesser(sIp);
+    for (const auto& tBanned : aBanned) {
+        if (tBanned.first == sFrom) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Ban(const std::string& sAccount, const std::string& sIp) {
+    if (!WriteAccountFile(sAccount, ".banned", "banned\n")) {
+        return false;
+    }
+    if (sIp.empty()) {
+        return true;
+    }
+    auto aBanned = Addresses();
+    const std::pair<std::string, std::string> tNew(Guesser(sIp), Lower(sAccount));
+    for (const auto& tBanned : aBanned) {
+        if (tBanned == tNew) {
+            return true;
+        }
+    }
+    aBanned.push_back(tNew);
+    return WriteAddresses(aBanned);
+}
+
+bool Unban(const std::string& sAccount) {
+    std::vector<std::pair<std::string, std::string>> aLeft;
+    for (const auto& tBanned : Addresses()) {
+        if (tBanned.second != Lower(sAccount)) {
+            aLeft.push_back(tBanned);
+        }
+    }
+    return (aLeft.size() == Addresses().size() || WriteAddresses(aLeft)) &&
+        WriteAccountFile(sAccount, ".banned", std::string());
+}
 
 std::string IssueReset(const std::string& sAccount) {
     /* 32 characters, so five bits of a byte each with none left over; none that reads as

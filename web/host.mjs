@@ -7,6 +7,7 @@
 //   D2_PORT         port                                                8080
 //   D2_BUILD        folder with opend2.js and opend2.wasm             ../build-wasm
 //   D2_GAME_SERVER  host:port of a game server for network play         off
+//   D2_CONTROL      the realm's socket for the admin page (d2realm --admin)  off
 //   D2_REALM        host of a Battle.net realm (d2realm): its ports     off
 //                   6112, 6113 and 4000, the realm's games
 //   D2_MAX_PER_IP   game connections one player's address may hold       8
@@ -22,11 +23,17 @@
 //   D2_ACCESS       "invited" (only who holds an invitation, access.mjs) or "open".
 //                   Unset: open while D2_BIND (or D2_LISTEN) is a loopback address and
 //                   there is no D2_TRUSTED_PROXY, invited otherwise
-//   D2_ACCESS_DIR   folder with the invitations, the cookies' key and    d2-access
-//                   what the host chose on the admin page
+//   D2_ACCESS_DIR   folder with the invitations, the cookies' key, what  d2-access
+//                   the host chose on the admin page, and the saves
+//   D2_SAVES        where single-player characters are saved: "server", here and in the player's
+//                   browser, or "browser", there only. Unset: "server" with D2_ASSETS=hosted,
+//                   "browser" with "own". Here is the folder "saves" in D2_ACCESS_DIR
+//                   (saves-store.mjs)
+//   D2_USER_HEADER  the request header in which a sign-in in front of the    none
+//                   server names the player; read from D2_TRUSTED_PROXY only
 //   D2_URL          the address players open, for invitation links       http://localhost:<port>/
 //
-// D2_ASSETS and D2_ACCESS can be changed while the server runs, on its page /admin (admin.mjs);
+// D2_ASSETS, D2_ACCESS and D2_SAVES can be changed while the server runs, on its page /admin (admin.mjs);
 // settings.mjs says which goes first, the page's choice or the environment.
 //
 //   --check         only check the game folder
@@ -40,8 +47,10 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { accessDir, accessMode, body, fromHere, gate, ourPage } from './access.mjs';
 import { adminPages } from './admin.mjs';
 import { SERVER_ARCHIVES, checkArchives } from './archives.mjs';
+import { plain } from './bridge.mjs';
 import { doorArt } from './door-art.mjs';
-import { choose, withChoices } from './settings.mjs';
+import { savesPages } from './saves-store.mjs';
+import { VALUES, choose, withChoices } from './settings.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const env = (name, fallback) => process.env[name] || fallback;
@@ -49,8 +58,11 @@ const say = (text) => console.log(`d2-host: ${text}`);
 
 let settings = withChoices(process.env, accessDir());  // the environment, and what the host chose on the page
 const assetsOf = (from) => from.D2_ASSETS || 'hosted';
-if (!['hosted', 'own'].includes(assetsOf(settings))) {
-  say(`D2_ASSETS is "hosted" or "own", not "${assetsOf(settings)}"`);
+// A server that gives players the game keeps their characters too, unless its host says otherwise.
+const savesOf = (from) => from.D2_SAVES || (assetsOf(from) === 'hosted' ? 'server' : 'browser');
+for (const [name, value] of [['D2_ASSETS', assetsOf(settings)], ['D2_SAVES', savesOf(settings)]]) {
+  if (VALUES[name].includes(value)) continue;
+  say(`${name} is ${VALUES[name].map((v) => `"${v}"`).join(' or ')}, not "${value}"`);
   process.exit(1);
 }
 const data = resolve(env('D2_DATA', '/data'));
@@ -75,7 +87,7 @@ const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8'
 const app = new Map();
 const digest = createHash('sha256');
 const SERVER_SIDE = ['access.mjs', 'admin.css', 'admin.mjs', 'archives.mjs', 'audio-report.mjs', 'bridge.mjs', 'door-art.mjs', 'drive.mjs', 'host.mjs', 'linktime.mjs',
-  'mpq.mjs', 'serve.mjs', 'settings.mjs', 'slowlink.mjs', 'warm-list.mjs'];
+  'mpq.mjs', 'realm-admin.mjs', 'saves-store.mjs', 'serve.mjs', 'settings.mjs', 'slowlink.mjs', 'warm-list.mjs'];
 const pageFiles = [...readdirSync(here).filter((f) => /(?<!\.test)\.(mjs|css)$/.test(f) && !SERVER_SIDE.includes(f)), 'audio-worklet.js'].sort();
 const doorFiles = readdirSync(join(here, 'door'), { recursive: true }).filter((f) => /(?<!\.test)\.(mjs|js|wasm)$/.test(f)).sort();
 for (const [path, file] of [
@@ -104,10 +116,28 @@ function paintings() {
 }
 const version = digest.digest('hex').slice(0, 16);
 
+// The characters saved here. Without a folder to write to they stay in the browsers.
+const fronts = env('D2_TRUSTED_PROXY', '').split(',').map((a) => a.trim()).filter(Boolean);
+const userHeader = env('D2_USER_HEADER', '').toLowerCase();
+function who(req) {
+  if (userHeader && fronts.includes(plain(req.socket.remoteAddress))) {
+    const name = String(req.headers[userHeader] ?? '').trim().toLowerCase();
+    if (name) return name.slice(0, 320);
+  }
+  return invited?.claims(req)?.name ?? null;
+}
+let characters = null;
+try {
+  characters = savesPages({ dir: join(accessDir(), 'saves'), accessDir: accessDir(), fronts, log: say, who, send });
+} catch (error) {
+  if (savesOf(settings) === 'server') say(`single-player characters are saved in the players' browsers only: there is no folder to keep them in (${error.code ?? error.message}).`);
+}
+const savesHere = (from) => Boolean(characters) && savesOf(from) === 'server';
+
 // What depends on where the game files come from: the page, and what a browser may read of the
 // folder. The archives' address changes when any of them does: a browser must never join old ranges
-// to new. files: what checkArchives found.
-async function offer(assets, files) {
+// to new. files: what checkArchives found. saves: whether the page sends the characters here.
+async function offer(assets, files, saves) {
   const served = new Map([...files].filter(([name]) => assets === 'hosted' || name === 'patch_d2.mpq'));
   const hash = (from) => createHash('sha256').update([...from].map(([n, f]) => `${n}:${f.size}:${f.mtimeMs}`).join('|')).digest('hex').slice(0, 16);
   const dataVersion = hash(served);
@@ -117,16 +147,16 @@ async function offer(assets, files) {
     art = `door-art-${hash(from)}/`;
     if (!app.has(`${art}meta.json`)) for (const [name, content] of await doorArt(from.map(([, f]) => f.path))) add(art + name, content);
   }
-  const config = JSON.stringify({ assets, data: `mpq/${dataVersion}`, archives: [...served.keys()],
+  const config = JSON.stringify({ assets, saves, data: `mpq/${dataVersion}`, archives: [...served.keys()],
     doorArt: art && `v/${version}/${art}`,
     wasmBytes: app.get('build/opend2.wasm').body.length,
     backgrounds: app.has('backgrounds/manifest.json') && `v/${version}/backgrounds/` });
   const index = Buffer.from(readFileSync(join(here, 'index.html'), 'utf8')
     .replace('<head>', `<head>\n<base href="v/${version}/web/">\n<meta name="d2-config" content="${config.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">`));
   if (assets === 'own') say('players choose their own game files: of the folder only patch_d2.mpq is served.');
-  return { assets, served, dataVersion, index };
+  return { assets, saves, files, served, dataVersion, index };
 }
-let offered = await offer(assetsOf(settings), checked.files);
+let offered = await offer(assetsOf(settings), checked.files, savesHere(settings));
 // The files of earlier offers a page opened before a change may go on reading: address -> archives.
 const addresses = new Map([[offered.dataVersion, offered.served]]);
 
@@ -142,7 +172,7 @@ if (realm) {
 const options = {
   proxyPorts: realm ? [6112, 6113] : [],  // d2realm is told each player's address
   limits: { 4000: Number(env('D2_MAX_PER_IP', 8)) },
-  fronts: env('D2_TRUSTED_PROXY', '').split(',').map((a) => a.trim()).filter(Boolean),
+  fronts,
 };
 
 // Who may come in. Closed to the uninvited, everything below the plain page asks for the cookie.
@@ -153,7 +183,7 @@ let door = null;  // the invitations
 let admin = null;
 try {
   door = gate(accessDir(), { fronts: options.fronts, log: say });
-  admin = adminPages({ dir: accessDir(), fronts: options.fronts, log: say, state, apply, send });
+  admin = adminPages({ dir: accessDir(), fronts: options.fronts, log: say, state, apply, send, control: env('D2_CONTROL', ''), characters });
   writeFileSync(join(accessDir(), 'url'), url);  // for the links "d2-host invite" and "admin" print
 } catch (error) {
   if (access.mode === 'invited') throw error;  // an open server needs no folder for invitations
@@ -179,6 +209,8 @@ function state() {
   return { assets: offered.assets, access: access.mode, url, realm: Boolean(process.env.D2_REALM), version,
     // Whether anybody has decided: until then the page asks.
     decided: { assets: Boolean(settings.D2_ASSETS), access: access.said },
+    // Where the characters are saved, the host's own word on it if there is one, and what is here.
+    saves: offered.saves ? 'server' : 'browser', savesSaid: settings.D2_SAVES || null, kept: characters?.kept() ?? null,
     archives: [...offered.served.keys()], missing: look('hosted').errors };
 }
 
@@ -191,8 +223,8 @@ function apply(changes) {
     if (assetsOf(next) !== offered.assets) {
       const { files, errors } = look(assetsOf(next));
       if (errors.length) throw Object.assign(new Error('the game folder is not ready'), { unready: errors });
-      offer_ = await offer(assetsOf(next), files);
-    }
+      offer_ = await offer(assetsOf(next), files, savesHere(next));
+    } else if (savesHere(next) !== offered.saves) offer_ = await offer(offered.assets, offered.files, savesHere(next));
     choose(accessDir(), changes);
     settings = next;
     // Files no longer offered are not read again, not even by a page that has them open.
@@ -296,9 +328,11 @@ const server = createServer(async (req, res) => {
     path = new URL(req.url, 'http://host').pathname.replace(/\/+/g, '/');
     if (admin && await admin(req, res, path)) return;
     if (invited && req.method === 'POST' && path === '/invite') return await enter(req, res);
-    if (req.method !== 'GET' && req.method !== 'HEAD') return text(req, res, 405, 'not allowed\n', { Allow: 'GET, HEAD' });
+    const saving = offered.saves && /^\/saves(\/|$)/.test(path);
+    if (!saving && req.method !== 'GET' && req.method !== 'HEAD') return text(req, res, 405, 'not allowed\n', { Allow: 'GET, HEAD' });
     if (invited && refused(req, res, path)) return;
     if (unasked(req)) return text(req, res, 403, 'This server is not set up for visitors yet: its host has to choose who gets in (D2_ACCESS).\n');
+    if (saving) return await characters.answer(req, res, path);
     // A link made for a closed server, followed to an open one.
     if (path === '/invite') return text(req, res, 302, '', { Location: './' });
     if (path === '/' || path === '/index.html') return send(req, res, 200, TYPES.html, offered.index, { 'Cache-Control': 'no-cache' });
@@ -334,6 +368,7 @@ server.listen(port, listen, () => {
   } else {
     say(`access: open to anyone who reaches this address${access.said ? '' : ' (this machine only); D2_ACCESS=invited closes it'}.`);
   }
+  say(offered.saves ? 'single-player characters are saved here and in the players\' browsers.' : 'single-player characters are saved in the players\' browsers only.');
   if (admin) say('change who gets in and where the game files come from: selfhost/d2-host admin prints the link of your admin page.');
 });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));

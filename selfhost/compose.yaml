@@ -23,12 +23,17 @@ services:
     volumes:
       - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:ro"
       - "${D2_BACKGROUNDS:-.}:/backgrounds:ro"  # this folder has no manifest.json: none
-      - access:/access  # the invitations, the cookies' key and the admin page's choices
+      - access:/access  # the invitations, the cookies' key, the admin page's choices, single-player characters
+      - control:/control  # the realm's socket, for the admin page
     environment:
+      D2_CONTROL: "${D2_CONTROL:-}"  # that socket, set by d2-host for D2_REALM=on
       D2_ASSETS: "${D2_ASSETS:-}"  # empty: "hosted", and the admin page asks
       D2_ASSETS_AT: "${D2_ASSETS_AT:-}"  # when it was given, set by d2-host
       D2_ACCESS: "${D2_ACCESS:-}"
       D2_ACCESS_AT: "${D2_ACCESS_AT:-}"
+      D2_SAVES: "${D2_SAVES:-}"  # empty: "server" where the files are hosted, "browser" where they are not
+      D2_SAVES_AT: "${D2_SAVES_AT:-}"
+      D2_USER_HEADER: "${D2_USER_HEADER:-}"
       D2_BIND: "${D2_BIND:-127.0.0.1}"  # the published address: decides D2_ACCESS when unset
       D2_URL: "${D2_URL:-http://localhost:${D2_PORT:-8080}/}"
       D2_BACKGROUNDS: /backgrounds
@@ -117,11 +122,12 @@ services:
     # --public-ip: what the realm tells a client to dial. A browser dials the page's own server
     # whatever it is told, taking only the port (SocketsWeb.inl), so it is never used.
     command: ["--mpq", "/data", "--data", "/accounts", "--listen", "0.0.0.0", "--public-ip", "127.0.0.1",
-      "--trusted-proxy", "${D2_NET:-172.31.62}.2"]
+      "--trusted-proxy", "${D2_NET:-172.31.62}.2", "--admin", "/control/realm.sock"]
     tmpfs: [/tmp]
     volumes:
       - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:ro"
       - accounts:/accounts
+      - control:/control  # who can open the socket in it is the host: only web has it too
     networks:
       inner:
         ipv4_address: ${D2_NET:-172.31.62}.3
@@ -137,3 +143,4 @@ networks:
 volumes:
   accounts:
   access:
+  control:

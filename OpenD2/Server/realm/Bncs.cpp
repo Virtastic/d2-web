@@ -204,6 +204,10 @@ bool AccountProof(Conn& tConn, Reader& tBody) {
         uint8_t aNone[20] = {0};
         tReply.U32(0x0f).Raw(aNone, sizeof(aNone)).Str("This account is already logged on.");
         Log("#%u %s: refused, already logged on", tConn.nId, tConn.sLogonName.c_str());
+    } else if (Banned(tConn.sLogonName)) {
+        uint8_t aNone[20] = {0};
+        tReply.U32(0x0f).Raw(aNone, sizeof(aNone)).Str("This account is banned from this server.");
+        Log("#%u %s: refused, banned", tConn.nId, tConn.sLogonName.c_str());
     } else {
         tConn.sAccount = tConn.sLogonName;
         ClearReset(tConn.sAccount); /* the password was not forgotten */

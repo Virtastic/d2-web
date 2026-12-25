@@ -1,7 +1,8 @@
 /*
  * What d2realm keeps on disk, under its data folder:
  *   accounts/<account>.acct    the SRP salt and verifier, 64 bytes
- *   accounts/<account>.<what>  what else the account has: profile, friends, e-mail
+ *   accounts/<account>.<what>  what else the account has: profile, friends, e-mail, a ban
+ *   banned-addresses           the addresses banned with an account (Account.cpp)
  *
  * A file name is only ever made from a name that passed its rules below, lower-cased, so no
  * name a client sends can leave the folder or collide with another by case.
@@ -71,8 +72,25 @@ bool UpgradeCharacter(const std::string& sAccount, const std::string& sName);
    writing an empty one removes it. Never written for an account that does not exist. */
 std::string ReadAccountFile(const std::string& sAccount, const char* szSuffix);
 bool WriteAccountFile(const std::string& sAccount, const char* szSuffix, const std::string& sData);
-/* A file of the host's own in the data folder, such as motd.txt. */
-std::string ReadHostFile(const char* szName);
+/* Whether the host has banned it (Account.h). */
+bool Banned(const std::string& sAccount);
+/* A file of the host's own in the data folder, such as motd.txt; writing an empty one removes it. */
+std::string ReadHostFile(const char* szName, size_t nMax = 1024);
+bool WriteHostFile(const char* szName, const std::string& sData);
+
+/* For the host (Admin.cpp). Accounts by name, in lower case. */
+std::vector<std::string> ListAccounts();
+/* The account a character belongs to, or empty. */
+std::string OwnerOf(const std::string& sCharacter);
+/* When one of its characters was last stored, in seconds since 1970; 0 without a character. */
+int64_t LastPlayed(const std::string& sAccount);
+/* The account, its characters and all that is kept beside it, for good. None of them may be in
+   a game. */
+bool DeleteAccount(const std::string& sAccount);
+/* Every file and folder of the data, by its path in it (a folder's ends with a slash, and comes
+   before what is in it), and one of them with the time it was written. */
+std::vector<std::string> DataFiles();
+bool ReadDataFile(const std::string& sPath, std::string& sData, int64_t& nTime);
 
 /* Whom a limit counts: an IPv4 address, or the /64 a player has of IPv6. */
 std::string Guesser(const std::string& sIp);

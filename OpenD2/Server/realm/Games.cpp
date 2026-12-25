@@ -133,7 +133,8 @@ int32_t OD2_CALL ReleaseStaleSeat(void*, const char* szCharacter) {
 
 void OD2_CALL LoadCharacter(void*, const od2_character_request* pRequest) {
     std::vector<uint8_t> aSave;
-    if (LoadCharacterSave(pRequest->account_name, pRequest->char_name, aSave)) {
+    /* Banned between its ticket and here: it is in no game yet that it could be taken out of. */
+    if (!Banned(pRequest->account_name) && LoadCharacterSave(pRequest->account_name, pRequest->char_name, aSave)) {
         od2_character_deliver(gpServer, pRequest->request_id, aSave.data(), (uint32_t)aSave.size());
     } else {
         od2_character_refuse(gpServer, pRequest->request_id);
@@ -377,6 +378,35 @@ std::string GameOf(const std::string& sCharacter, bool& bPrivate) {
 }
 
 int GameCount() { return (int)gaGames.size(); }
+
+std::vector<GameView> AllGames() {
+    std::vector<GameView> aList;
+    for (const Game& tGame : gaGames) {
+        od2_game_info tInfo;
+        memset(&tInfo, 0, sizeof(tInfo));
+        GameView tView;
+        if (od2_game_get_ex(gpServer, tGame.nId, &tInfo, sizeof(tInfo)) == OD2_OK) {
+            tView.nSeconds = tInfo.game_seconds;
+        }
+        tView.sName = tGame.sName;
+        tView.sDescription = tGame.sDescription;
+        tView.nDifficulty = tGame.nDifficulty;
+        tView.nStatus = tGame.nStatus;
+        tView.nMaxPlayers = tGame.nMaxPlayers;
+        tView.bPrivate = !tGame.sPassword.empty();
+        tView.aPlayers = tGame.aPlayers;
+        aList.push_back(tView);
+    }
+    return aList;
+}
+
+bool KickCharacter(const std::string& sCharacter) {
+    const std::string sName = Lower(sCharacter);
+    const size_t nTickets = gaTickets.size();
+    gaTickets.remove_if([&sName](const Ticket& t) { return Lower(t.sCharacter) == sName; });
+    /* The engine knows the character by the name it plays under, and finds it in any case. */
+    return (gaSeats.count(sName) && od2_player_kick(gpServer, sCharacter.c_str()) == OD2_OK) || gaTickets.size() != nTickets;
+}
 
 bool CharacterBusy(const std::string& sCharacter) {
     DropExpired();

@@ -23,11 +23,25 @@
   <button id="menu" type="button" aria-label="Page menu" aria-expanded="false">≡</button>
 </div>
 <dialog id="saves-dialog">
-  <h2>Characters in this browser</h2>
+  <h2 id="saves-title">Characters in this browser</h2>
+  <p id="saves-server" hidden></p>
   <ul id="saves-list"></ul>
+  <details id="saves-elsewhere" hidden>
+    <summary>Play them in another browser</summary>
+    <p>Open this link there. It is yours alone: whoever has it can play and change your characters.</p>
+    <div><input id="saves-link" readonly aria-label="Link to your characters"><button id="saves-copy" type="button">Copy</button></div>
+  </details>
   <p id="saves-note" role="status"></p>
   <label class="button">Import a character<input id="saves-import" type="file" accept=".d2s"></label>
   <button id="saves-close" type="button">Close</button>
+</dialog>
+<dialog id="saves-choice" aria-labelledby="saves-choice-name">
+  <form method="dialog">
+    <h2 id="saves-choice-name"></h2>
+    <p>This character was played on both sides since they last met. Which one goes on? The other is replaced.</p>
+    <button value="there" id="saves-choice-there"></button>
+    <button value="here" id="saves-choice-here"></button>
+  </form>
 </dialog>
 <script src="../build/opend2.js"></script>
 <script type="module" src="main.mjs"></script>

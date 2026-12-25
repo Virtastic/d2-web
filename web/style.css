@@ -33,4 +33,10 @@ a.button { text-decoration: none; }
 dialog { background: #100c06; color: #c7b377; border: 1px solid #6b5a30; min-width: 20rem; max-width: 90vw; }
 dialog ul { list-style: none; padding: 0; }
 dialog li { display: flex; justify-content: space-between; gap: 1rem; margin: 0.3rem 0; }
-dialog input { display: none; }
+dialog input[type="file"] { display: none; }
+dialog p { max-width: 26rem; }
+#saves-elsewhere { margin: 0.8rem 0; }
+#saves-elsewhere summary { cursor: pointer; }
+#saves-elsewhere div { display: flex; gap: 0.3rem; }
+#saves-link { flex: 1; min-width: 0; background: #1a140a; color: inherit; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.25rem 0.5rem; font: inherit; font-size: 14px; }
+#saves-choice button { display: block; width: 100%; margin: 0.4rem 0; padding: 0.5rem 0.7rem; text-align: left; }

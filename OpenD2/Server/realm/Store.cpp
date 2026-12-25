@@ -389,7 +389,125 @@ bool WriteAccountFile(const std::string& sAccount, const char* szSuffix, const s
     return WriteWhole(sPath, sData.data(), sData.size());
 }
 
-std::string ReadHostFile(const char* szName) { return ReadWhole(gsFolder + "/" + szName, 1024); }
+bool Banned(const std::string& sAccount) { return !ReadAccountFile(sAccount, ".banned").empty(); }
+
+std::string ReadHostFile(const char* szName, size_t nMax) { return ReadWhole(gsFolder + "/" + szName, nMax); }
+
+bool WriteHostFile(const char* szName, const std::string& sData) {
+    const std::string sPath = gsFolder + "/" + szName;
+    if (sData.empty()) {
+        return !unlink(sPath.c_str()) || errno == ENOENT;
+    }
+    return WriteWhole(sPath, sData.data(), sData.size());
+}
+
+namespace {
+
+/* The names in a folder, sorted, without "." and "..". */
+std::vector<std::string> Entries(const std::string& sFolder) {
+    std::vector<std::string> aNames;
+    DIR* pFolder = opendir(sFolder.c_str());
+    if (!pFolder) {
+        return aNames;
+    }
+    while (dirent* pEntry = readdir(pFolder)) {
+        const std::string s = pEntry->d_name;
+        if (s != "." && s != "..") {
+            aNames.push_back(s);
+        }
+    }
+    closedir(pFolder);
+    std::sort(aNames.begin(), aNames.end());
+    return aNames;
+}
+
+bool EndsWith(const std::string& s, const std::string& sEnd) {
+    return s.size() >= sEnd.size() && !s.compare(s.size() - sEnd.size(), sEnd.size(), sEnd);
+}
+
+void Gather(const std::string& sUnder, std::vector<std::string>& aPaths) {
+    for (const std::string& sName : Entries(gsFolder + "/" + sUnder)) {
+        struct stat t;
+        if (lstat((gsFolder + "/" + sUnder + sName).c_str(), &t)) {
+            continue;
+        }
+        if (S_ISDIR(t.st_mode)) {
+            aPaths.push_back(sUnder + sName + "/");
+            Gather(sUnder + sName + "/", aPaths);
+        } else if (S_ISREG(t.st_mode) && !EndsWith(sName, ".new")) { /* a write that is under way */
+            aPaths.push_back(sUnder + sName);
+        }
+    }
+}
+
+}  // namespace
+
+std::vector<std::string> ListAccounts() {
+    std::vector<std::string> aNames;
+    for (const std::string& s : Entries(gsFolder + "/accounts")) {
+        if (EndsWith(s, ".acct") && ValidAccountName(s.substr(0, s.size() - 5))) {
+            aNames.push_back(s.substr(0, s.size() - 5));
+        }
+    }
+    return aNames;
+}
+
+std::string OwnerOf(const std::string& sCharacter) {
+    return ValidCharacterName(sCharacter) ? ReadWhole(NamePath(sCharacter), 15) : std::string();
+}
+
+int64_t LastPlayed(const std::string& sAccount) {
+    int64_t nLast = 0;
+    for (const std::string& sName : ListCharacters(sAccount)) {
+        struct stat t;
+        if (!stat(SavePath(sAccount, sName).c_str(), &t)) {
+            nLast = std::max(nLast, (int64_t)t.st_mtime);
+        }
+    }
+    return nLast;
+}
+
+bool DeleteAccount(const std::string& sAccount) {
+    if (!ValidAccountName(sAccount)) {
+        return false;
+    }
+    for (const std::string& sName : ListCharacters(sAccount)) {
+        if (!DeleteCharacter(sAccount, sName)) {
+            return false;
+        }
+    }
+    if (rmdir(AccountFolder(sAccount).c_str()) && errno != ENOENT) {
+        return false; /* a save too damaged to be listed */
+    }
+    /* No account's name has a dot in it, so these are this one's. The account itself goes last. */
+    const std::string sStart = Lower(sAccount) + ".";
+    for (const std::string& s : Entries(gsFolder + "/accounts")) {
+        if (!s.compare(0, sStart.size(), sStart) && s != sStart + "acct" && unlink((gsFolder + "/accounts/" + s).c_str())) {
+            return false;
+        }
+    }
+    return !unlink(AccountPath(sAccount).c_str());
+}
+
+std::vector<std::string> DataFiles() {
+    std::vector<std::string> aPaths;
+    Gather("", aPaths);
+    return aPaths;
+}
+
+bool ReadDataFile(const std::string& sPath, std::string& sData, int64_t& nTime) {
+    struct stat t;
+    if (stat((gsFolder + "/" + sPath).c_str(), &t)) {
+        return false;
+    }
+    nTime = (int64_t)t.st_mtime;
+    sData.clear();
+    if (S_ISREG(t.st_mode)) {
+        sData = ReadWhole(gsFolder + "/" + sPath, (size_t)t.st_size);
+        return sData.size() == (size_t)t.st_size;
+    }
+    return true;
+}
 
 bool UpgradeCharacter(const std::string& sAccount, const std::string& sName) {
     std::vector<uint8_t> a;

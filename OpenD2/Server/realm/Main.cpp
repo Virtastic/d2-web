@@ -1,7 +1,7 @@
 /*
  *   d2realm [--mpq <folder>] [--listen <ipv4>] [--public-ip <ipv4>] [--data <folder>]
  *           [--bncs-port <n>] [--mcp-port <n>] [--max-per-ip <n>] [--trusted-proxy <ipv4>]
- *           [--idle <seconds>]
+ *           [--idle <seconds>] [--admin <socket>]
  *
  * One process: chat and login (TCP 6112), the realm service (6113) and the game server (4000,
  * the port the client dials). Listens on 127.0.0.1 unless told otherwise. It makes no account
@@ -57,6 +57,8 @@ int main(int argc, char** argv) {
             tConfig.aTrustedProxies.insert(szValue); /* an IPv4 address; may be given again */
         } else if (sName == "--max-per-ip") {
             tConfig.nMaxPerIp = atoi(szValue);
+        } else if (sName == "--admin") {
+            tConfig.sAdmin = szValue; /* the host's channel, off without it */
         } else if (sName == "--idle" && atoi(szValue) > 0) {
             tConfig.nIdleSeconds = atoi(szValue);
         } else {

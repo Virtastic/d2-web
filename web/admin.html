@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Server settings</title>
+<title>Your server</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
 <main>
-  <h1 id="title">Server settings</h1>
+  <h1 id="title">Your server</h1>
   <p id="lead"></p>
 
   <form id="enter" hidden>
@@ -21,68 +21,147 @@
     </div>
   </form>
 
-  <form id="settings" hidden>
-    <fieldset id="assets">
-      <legend>Where do the game files come from?</legend>
-      <label><input type="radio" name="assets" value="hosted">
-        <span><b>This server hosts them</b>
-        Players open the page and play. The game reads your .mpq files from this server, so whoever gets in can also download them.</span></label>
-      <label><input type="radio" name="assets" value="own">
-        <span><b>Players bring their own</b>
-        Each player picks the files of their own copy on the title screen. The files stay on their computer; this server hands out only the 1.14d patch and the title screen's pictures.</span></label>
-      <div id="missing" class="warn" hidden>
-        <p>This server cannot host the files yet:</p>
-        <ul></ul>
-        <p>Put them in the game folder and reload this page.</p>
-      </div>
-    </fieldset>
+  <nav id="tabs" hidden>
+    <button type="button" data-tab="players">Players</button>
+    <button type="button" data-tab="accounts">Accounts</button>
+    <button type="button" data-tab="server">Server</button>
+  </nav>
+  <p id="note" role="alert"></p>
 
-    <fieldset id="access">
-      <legend>Who may play here?</legend>
-      <label id="here"><input type="radio" name="access" value="">
-        <span><b>Only this computer</b>
-        Nobody else gets in until you choose one of the others.</span></label>
-      <label><input type="radio" name="access" value="invited">
-        <span><b>People I invite</b>
-        Each person gets a link of their own, which you can end at any time. You need one too, to play.</span></label>
-      <label><input type="radio" name="access" value="open">
-        <span><b>Anyone who has the address</b>
-        No invitation is asked for.</span></label>
-    </fieldset>
-
-    <p id="caution" class="warn" hidden>With these two choices anyone who finds the address can download your game files. Let players bring their own, or invite people.</p>
-    <p id="cut" class="warn" hidden>Players who are in a game now lose the files it reads, and have to reload the page.</p>
-    <p id="out" class="warn" hidden>Players who are in without an invitation are disconnected.</p>
-    <div class="row">
-      <button type="button" id="back">Back</button>
-      <button type="submit" id="save">Save</button>
-      <span id="saved" role="status"></span>
+  <section id="players" hidden>
+    <p id="away" class="warn" hidden>The Battle.net realm does not answer at the moment. This page keeps asking.</p>
+    <div id="live">
+      <h2 id="online-title">Online now</h2>
+      <p id="online-none" class="quiet">Nobody is online.</p>
+      <ul id="online" class="list"></ul>
+      <h2 id="games-title">Games</h2>
+      <p id="games-none" class="quiet">No game is running.</p>
+      <ul id="games" class="list"></ul>
     </div>
-  </form>
-
-  <section id="people" hidden>
-    <h2>Invitations</h2>
-    <p id="unused" hidden>This server asks nobody for an invitation at the moment.</p>
-    <form id="invite" class="row">
-      <input id="name" maxlength="32" autocomplete="off" spellcheck="false" aria-label="Name" placeholder="Name, for example anna">
-      <button type="submit">Create link</button>
-    </form>
-    <div id="link" hidden>
-      <p>The link for <b id="whose"></b>. It is shown only now: send it to them privately.</p>
-      <div class="row"><input id="url" readonly aria-label="Invitation link"><button type="button" id="copy">Copy</button></div>
-    </div>
-    <ul id="list"></ul>
   </section>
 
-  <p id="note" role="alert"></p>
-  <p id="about" hidden></p>
+  <section id="accounts" hidden>
+    <form id="search" class="row">
+      <input id="query" type="search" maxlength="15" autocomplete="off" spellcheck="false" aria-label="Account or character" placeholder="Account, or a character's whole name">
+      <button type="submit">Search</button>
+      <label class="plain"><input type="checkbox" id="only-banned"> Banned only</label>
+    </form>
+    <p id="found" class="quiet" role="status"></p>
+    <ul id="account-list" class="list"></ul>
+    <div class="row" id="pages" hidden>
+      <button type="button" id="before">Previous</button>
+      <button type="button" id="after">Next</button>
+    </div>
+  </section>
+
+  <section id="server" hidden>
+    <form id="settings">
+      <fieldset id="assets">
+        <legend>Where do the game files come from?</legend>
+        <label><input type="radio" name="assets" value="hosted">
+          <span><b>This server hosts them</b>
+          Players open the page and play. The game reads your .mpq files from this server, so whoever gets in can also download them.</span></label>
+        <label><input type="radio" name="assets" value="own">
+          <span><b>Players bring their own</b>
+          Each player picks the files of their own copy on the title screen. The files stay on their computer; this server hands out only the 1.14d patch and the title screen's pictures.</span></label>
+        <div id="missing" class="warn" hidden>
+          <p>This server cannot host the files yet:</p>
+          <ul></ul>
+          <p>Put them in the game folder and reload this page.</p>
+        </div>
+      </fieldset>
+
+      <fieldset id="access">
+        <legend>Who may play here?</legend>
+        <label id="here"><input type="radio" name="access" value="">
+          <span><b>Only this computer</b>
+          Nobody else gets in until you choose one of the others.</span></label>
+        <label><input type="radio" name="access" value="invited">
+          <span><b>People I invite</b>
+          Each person gets a link of their own, which you can end at any time. You need one too, to play.</span></label>
+        <label><input type="radio" name="access" value="open">
+          <span><b>Anyone who has the address</b>
+          No invitation is asked for.</span></label>
+      </fieldset>
+
+      <fieldset id="saves">
+        <legend>Where are single-player characters saved?</legend>
+        <label><input type="radio" name="saves" value="server">
+          <span><b>On this server</b>
+          And in the player's own browser. They can play on in another one: invited players open their invitation there, others need the link under Characters in the game.</span></label>
+        <label><input type="radio" name="saves" value="browser">
+          <span><b>Only in the player's browser</b>
+          Clearing it deletes them. What this server has already stays here.</span></label>
+      </fieldset>
+
+      <p id="caution" class="warn" hidden>Hosted files and no invitations: anyone who finds the address can download your game files. Let players bring their own, or invite people.</p>
+      <p id="cut" class="warn" hidden>Players who are in a game now lose the files it reads, and have to reload the page.</p>
+      <p id="out" class="warn" hidden>Players who are in without an invitation are disconnected.</p>
+      <div class="row">
+        <button type="button" id="back">Back</button>
+        <button type="submit" id="save">Save</button>
+        <span id="saved" role="status"></span>
+      </div>
+    </form>
+
+    <div id="people">
+      <h2>Invitations</h2>
+      <p id="unused" hidden>This server asks nobody for an invitation at the moment.</p>
+      <form id="invite" class="row">
+        <input id="name" maxlength="32" autocomplete="off" spellcheck="false" aria-label="Name" placeholder="Name, for example anna">
+        <button type="submit">Create link</button>
+      </form>
+      <div id="link" hidden>
+        <p>The link for <b id="whose"></b>. It is shown only now: send it to them privately.</p>
+        <div class="row"><input id="url" readonly aria-label="Invitation link"><button type="button" id="copy">Copy</button></div>
+      </div>
+      <ul id="list" class="list"></ul>
+    </div>
+
+    <div id="realm">
+      <h2>News</h2>
+      <form id="news">
+        <p id="news-help">Players read this on Battle.net, beside the chat. Left empty, it is the standard welcome.</p>
+        <textarea id="news-text" rows="5" maxlength="500" aria-label="News" aria-describedby="news-help"></textarea>
+        <div class="row"><button type="submit">Save news</button><span id="news-saved" role="status"></span></div>
+      </form>
+
+      <h2>Backup</h2>
+      <p>Every Battle.net account and character in one file. It also holds the players' e-mail addresses and what their passwords are checked against, so keep it private. The guide says how to put it back.</p>
+      <p><a class="button" href="admin/backup" download>Download backup</a></p>
+    </div>
+
+    <div id="kept">
+      <h2>Single-player characters</h2>
+      <p id="kept-count"></p>
+      <p><a class="button" href="admin/characters" download>Download characters</a></p>
+    </div>
+    <p id="about"></p>
+  </section>
+
+  <dialog id="ask" aria-labelledby="ask-title">
+    <form id="ask-form">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <label id="ask-address" class="plain"><input type="checkbox" id="with-address"> <span id="ask-address-text"></span></label>
+      <p id="ask-shared" class="warn" hidden></p>
+      <label id="ask-name" class="plain stack"><span id="ask-name-text"></span><input id="typed" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div id="ask-code" class="row"><input id="reset-code" readonly aria-label="One-time code"><button type="button" id="copy-code">Copy</button></div>
+      <p id="ask-note" role="alert"></p>
+      <div class="row end"><button type="button" id="ask-no">Cancel</button><button type="submit" id="ask-yes"></button></div>
+    </form>
+  </dialog>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const show = (id, on) => { $(id).hidden = !on; };
 const WIZARD = 'd2setup';
+const CLASSES = ['Amazon', 'Sorceress', 'Necromancer', 'Paladin', 'Barbarian', 'Druid', 'Assassin'];
+const DIFFICULTIES = ['Normal', 'Nightmare', 'Hell'];
+const PAGE = 50;  // accounts, as the realm sends them (Admin.cpp)
 let state = null;
-let step = 0;  // of the setup: 1 the files, 2 the people; 0 the settings all at once
+let step = 0;  // of the setup: 1 the files, 2 the people; 0 everything
+let tab = 'server';
 
 async function ask(path, what) {
   const answer = await fetch(`admin/${path}`, what === undefined ? { cache: 'no-store' }
@@ -96,26 +175,62 @@ async function ask(path, what) {
 function note(text) { $('note').textContent = text; }
 
 // Runs one request: what fails is said, and a session that ended asks for the link again.
-async function run(work) {
-  note('');
+async function run(work, tell = note) {
+  tell('');
   $('saved').textContent = '';
+  $('news-saved').textContent = '';
   try {
     const { status, said } = await work();
     if (status === 401 || said.locked) { locked(); return null; }
     if (status === 200) return said;
-    note([said.error ?? `The server answered with an error (${status}).`, ...said.list ?? []].join(' '));
-  } catch { note('The server did not answer. Try again.'); }
+    tell([said.error ?? `The server answered with an error (${status}).`, ...said.list ?? []].join(' '));
+  } catch { tell('The server did not answer. Try again.'); }
   return null;
 }
 
 function locked() {
   state = null;
-  $('title').textContent = 'Server settings';
+  if ($('ask').open) $('ask').close();
+  $('title').textContent = 'Your server';
   $('lead').textContent = 'Only the host of this server gets in here.';
   show('enter', true);
-  for (const id of ['settings', 'people', 'about']) show(id, false);
+  for (const id of ['tabs', 'players', 'accounts', 'server']) show(id, false);
 }
 
+const make = (tag, text = '', name = '') => {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (name) e.className = name;
+  return e;
+};
+const line = (text) => make('li', text);
+function button(text, label, act) {
+  const b = make('button', text);
+  b.type = 'button';
+  b.setAttribute('aria-label', label);
+  b.dataset.key = label;
+  b.addEventListener('click', act);
+  return b;
+}
+// New rows in place of the old, and the keyboard stays on the button it was on.
+function fillList(id, rows) {
+  const key = $(id).contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  $(id).replaceChildren(...rows);
+  if (key) [...$(id).querySelectorAll('button')].find((b) => b.dataset.key === key)?.focus();
+}
+function row(name, marks, details, buttons) {
+  const item = line('');
+  const head = make('div', '', 'head');
+  head.append(make('b', name), ...marks.filter(Boolean).map((m) => make('span', m, 'mark')));
+  const text = make('div', '', 'text');
+  text.append(head, ...details.filter(Boolean).map((d) => make('div', d, 'quiet')));
+  const acts = make('div', '', 'acts');
+  acts.append(...buttons);
+  item.append(text, acts);
+  return item;
+}
+
+// --- The server: the setup's two questions, later the settings, and the invitations.
 const picked = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
 const pick = (name, value) => { document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true; };
 const accessNow = () => (state.access === 'open' && !state.decided.access ? '' : state.access);
@@ -130,48 +245,44 @@ function weigh() {
   show('out', !step && access === 'invited' && state.access === 'open');
   show('back', step === 2);
   $('save').textContent = step === 1 ? 'Next' : step ? 'Finish' : 'Save';
-  $('save').disabled = !step && assets === state.assets && access === accessNow();
+  $('save').disabled = !step && assets === state.assets && access === accessNow() && picked('saves') === state.saves;
 }
+
+// Unless the host has said where characters are saved, it goes with where the files come from.
+$('assets').addEventListener('change', () => { if (!state.savesSaid && state.kept) pick('saves', picked('assets') === 'hosted' ? 'server' : 'browser'); });
 
 function fill() {
   pick('assets', state.assets);
+  pick('saves', state.saves);
   pick('access', accessNow());
   const missing = state.assets !== 'hosted' && state.missing.length > 0;
   document.querySelector('input[value="hosted"]').disabled = missing;
   show('missing', missing);
-  $('missing').querySelector('ul').replaceChildren(...state.missing.map((text) => line(text)));
+  $('missing').querySelector('ul').replaceChildren(...state.missing.map(line));
 }
 
-function line(text) {
-  const item = document.createElement('li');
-  item.textContent = text;
-  return item;
-}
+const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
 
 function draw() {
   show('enter', false);
-  show('settings', true);
+  show('tabs', !step && state.players);
+  for (const b of $('tabs').children) b.setAttribute('aria-current', String(b.dataset.tab === tab));
+  for (const id of ['players', 'accounts', 'server']) show(id, id === tab);
   show('assets', step !== 2);
   show('access', step !== 1);
+  show('saves', !step && state.kept);
+  show('kept', !step && state.kept?.characters);
+  if (state.kept) $('kept-count').textContent = `This server has ${count(state.kept.characters, 'character', 'characters')} of ${count(state.kept.players, 'player', 'players')}. They are in one file, apart from the Battle.net backup.`;
   show('here', accessNow() === '');
   show('people', !step);
+  show('realm', !step && state.players);
   show('about', !step);
-  $('title').textContent = step ? 'Set up your server' : 'Server settings';
+  $('title').textContent = step ? 'Set up your server' : 'Your server';
   $('lead').textContent = step ? `Question ${step} of 2. You can change both answers here later.` : '';
   $('about').textContent = `Players open ${state.url}. ${state.realm ? 'Battle.net play is on.' : 'Battle.net play is off.'}`;
   show('unused', state.access !== 'invited');
-  const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
-  $('list').replaceChildren(...state.invites.map(({ name, made, used }) => {
-    const item = line('');
-    const who = document.createElement('b');
-    who.textContent = name;
-    const times = document.createElement('span');
-    times.textContent = `made ${when(made)}, last used ${when(used)}`;
-    const end = document.createElement('button');
-    end.type = 'button';
-    end.textContent = 'Remove';
-    end.setAttribute('aria-label', `Remove ${name}`);
-    end.addEventListener('click', () => {
+  fillList('list', state.invites.map(({ name, made, used }) => {
+    const end = button('Remove', `Remove ${name}`, () => {
       if (end.textContent === 'Remove') {
         end.textContent = 'Remove for good?';
         end.setAttribute('aria-label', `Remove ${name} for good?`);
@@ -179,10 +290,18 @@ function draw() {
       }
       run(() => ask('uninvite', { name })).then((said) => { if (said) { state = said; if ($('whose').textContent === name) show('link', false); draw(); } });
     });
-    item.append(who, times, end);
-    return item;
+    return row(name, [], [`made ${when(made)}, last used ${when(used)}`], [end]);
   }));
   weigh();
+}
+
+function go(to) {
+  tab = to;
+  note('');
+  draw();
+  if (tab === 'players') watch();
+  if (tab === 'accounts') accounts();
+  if (tab === 'server' && state.players) loadNews();
 }
 
 async function load() {
@@ -193,9 +312,10 @@ async function load() {
   try { done = localStorage.getItem(WIZARD); } catch { /* no storage: asked again next time */ }
   step = state.decided.assets || done ? 0 : 1;
   fill();
-  draw();
+  go(step || !state.players ? 'server' : 'players');
 }
 
+$('tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) go(e.target.dataset.tab); });
 $('settings').addEventListener('change', weigh);
 $('back').addEventListener('click', () => { step = 1; draw(); });
 $('settings').addEventListener('submit', async (e) => {
@@ -207,6 +327,9 @@ $('settings').addEventListener('submit', async (e) => {
   // The setup writes the answers down even where they are what the server does already.
   if (step || wanted.assets !== state.assets) changes.D2_ASSETS = wanted.assets;
   if (wanted.access && (step || wanted.access !== accessNow())) changes.D2_ACCESS = wanted.access;
+  // Written down only where it is not what the server does by itself.
+  const usual = wanted.assets === 'hosted' ? 'server' : 'browser';
+  if (!step && state.kept && picked('saves') !==(state.savesSaid ?? usual)) changes.D2_SAVES = picked('saves');
   if (!Object.keys(changes).length) return;
   $('save').disabled = true;
   const said = await run(() => ask('settings', changes));
@@ -217,6 +340,7 @@ $('settings').addEventListener('submit', async (e) => {
     step = 0;
     fill();
     draw();
+    if (state.players) loadNews();
     $('saved').textContent = 'Saved. It is in effect now.';
   } else weigh();
 });
@@ -234,11 +358,180 @@ $('invite').addEventListener('submit', async (e) => {
   show('link', true);
   draw();
 });
-$('copy').addEventListener('click', async () => {
-  $('url').select();
-  try { await navigator.clipboard.writeText($('url').value); $('copy').textContent = 'Copied'; } catch { note('Copying was refused. The link is selected: copy it with Ctrl+C.'); }
+async function copy(from, by, tell) {
+  $(from).select();
+  try { await navigator.clipboard.writeText($(from).value); $(by).textContent = 'Copied'; } catch { tell('Copying was refused. The text is selected: copy it with Ctrl+C.'); }
+}
+$('copy').addEventListener('click', () => copy('url', 'copy', note));
+
+let newsWas = '';
+async function loadNews() {
+  if ($('news-text').value !== newsWas) return;  // being written
+  const { said } = await ask('online', {}).catch(() => ({ said: {} }));
+  if (said.news === undefined || $('news-text').value !== newsWas) return;
+  $('news-text').value = said.news;
+  newsWas = $('news-text').value;
+}
+$('news').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const said = await run(() => ask('news', { text: $('news-text').value }));
+  if (!said) return;
+  newsWas = $('news-text').value;
+  $('news-saved').textContent = 'Saved. Players see it the next time they log on.';
 });
 
+// --- Who is online, and the games: asked again every few seconds while they are looked at.
+const span = (s) => (s < 60 ? 'less than a minute' : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`);
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const hero = (c) => [`${c.name}, level ${c.level} ${CLASSES[c.class] ?? 'character'}`, c.hardcore && 'hardcore', c.hardcore && c.died && 'dead',
+  c.expansion === false && 'classic', c.ladder && 'ladder'].filter(Boolean).join(', ');
+let timer = 0;
+
+async function watch() {
+  clearTimeout(timer);
+  if (!state || tab !== 'players') return;
+  if (!document.hidden) {
+    let answer;
+    try { answer = await ask('online', {}); } catch { answer = { said: { away: true } }; }
+    if (!state || tab !== 'players') return;
+    if (answer.status === 401) { locked(); return; }
+    players(answer.said);
+  }
+  clearTimeout(timer);
+  timer = setTimeout(watch, 4000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
+
+function players(said) {
+  const here = Boolean(said.online);
+  show('away', !here);
+  show('live', here);
+  if (!here) return;
+  $('online-title').textContent = said.online.length ? `Online now: ${said.online.length}` : 'Online now';
+  $('games-title').textContent = said.games.length ? `Games: ${said.games.length}` : 'Games';
+  show('online-none', !said.online.length);
+  show('games-none', !said.games.length);
+  fillList('online', said.online.map((p) => row(p.account, [], [
+    p.character ? hero(p.character) : 'choosing a character',
+    `${p.game ? `in the game ${p.game}` : p.channel ? `in the channel ${p.channel}` : 'in the menus'}, for ${span(p.seconds)}, from ${p.address}`,
+  ], [button('Kick', `Kick ${p.account}`, () => confirmKick(p.account)), button('Ban', `Ban ${p.account}`, () => confirmBan(p.account))])));
+  fillList('games', said.games.map((g) => {
+    const item = row(g.name, [g.private && 'password', g.hardcore && 'hardcore', !g.expansion && 'classic', g.ladder && 'ladder'], [
+      g.description,
+      `${DIFFICULTIES[g.difficulty] ?? ''}, ${g.players.length} of ${count(g.max, 'player', 'players')}, played for ${span(g.seconds)}`,
+      ...g.players.map((p) => `${hero(p)}${p.account ? ` (${p.account})` : ''}`)], []);
+    return item;
+  }));
+}
+
+// --- The accounts.
+let shown = { from: 0, query: '', banned: false };
+async function accounts() {
+  const said = await run(() => ask('accounts', shown));
+  if (!said) return;
+  if (!said.accounts.length && shown.from) { shown.from = Math.max(0, shown.from - PAGE); accounts(); return; }
+  const all = !shown.query && !shown.banned;
+  $('found').textContent = !said.all ? 'There are no accounts yet. Players make their own in the game, under Battle.net.'
+    : all ? count(said.all, 'account', 'accounts') : `${said.found || 'None'} of ${count(said.all, 'account', 'accounts')}`;
+  show('pages', said.found > PAGE);
+  $('before').disabled = !shown.from;
+  $('after').disabled = shown.from + PAGE >= said.found;
+  fillList('account-list', said.accounts.map((a) => row(a.name, [a.online && 'online', a.banned && 'banned'], [
+    ...a.characters.map(hero),
+    a.characters.length ? `${count(a.characters.length, 'character', 'characters')}, last saved ${when(a.played * 1000)}` : 'no characters',
+  ], [
+    a.online && button('Kick', `Kick ${a.name}`, () => confirmKick(a.name)),
+    button('Reset password', `Reset the password of ${a.name}`, () => confirmReset(a.name)),
+    a.banned ? button('Unban', `Unban ${a.name}`, async () => { if (await run(() => ask('unban', { name: a.name }))) accounts(); })
+      : button('Ban', `Ban ${a.name}`, () => confirmBan(a.name)),
+    button('Delete', `Delete ${a.name}`, () => confirmDelete(a.name, a.characters.length)),
+  ].filter(Boolean))));
+}
+$('search').addEventListener('submit', (e) => { e.preventDefault(); shown = { ...shown, from: 0, query: $('query').value.trim() }; accounts(); });
+$('query').addEventListener('search', () => { if (!$('query').value && shown.query) { shown = { ...shown, from: 0, query: '' }; accounts(); } });
+$('only-banned').addEventListener('change', () => { shown = { ...shown, from: 0, banned: $('only-banned').checked }; accounts(); });
+$('before').addEventListener('click', () => { shown.from = Math.max(0, shown.from - PAGE); accounts(); });
+$('after').addEventListener('click', () => { shown.from += PAGE; accounts(); });
+
+// --- What is asked before something is done to a player.
+let question = null;  // { yes(): true once it is done and the question can go, ... }
+const tellAsked = (text) => { $('ask-note').textContent = text; };
+function confirm(what) {
+  question = what;
+  $('ask-title').textContent = what.title;
+  $('ask-text').textContent = what.text;
+  $('with-address').checked = false;
+  show('ask-address', what.address);
+  $('ask-address-text').textContent = what.address ?? '';
+  show('ask-shared', false);
+  $('typed').value = '';
+  show('ask-name', what.name);
+  $('ask-name-text').textContent = what.name ? `Type ${what.name} to go on` : '';
+  show('ask-code', false);
+  show('ask-yes', true);
+  $('ask-yes').textContent = what.button;
+  $('ask-yes').disabled = Boolean(what.name);
+  $('ask-no').textContent = 'Cancel';
+  tellAsked('');
+  $('ask').showModal();
+}
+const again = () => { if (tab === 'accounts') accounts(); else watch(); };
+$('typed').addEventListener('input', () => { $('ask-yes').disabled = $('typed').value.trim().toLowerCase() !== question.name.toLowerCase(); });
+$('with-address').addEventListener('change', () => {
+  const others = question.others ?? [];
+  $('ask-shared').textContent = `${others.join(', ')} ${others.length === 1 ? 'is' : 'are'} online from the same address and could not come back either.`;
+  show('ask-shared', $('with-address').checked && others.length);
+});
+$('ask-no').addEventListener('click', () => $('ask').close());
+$('ask-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!question || $('ask-yes').disabled || $('ask-yes').hidden) return;
+  $('ask-yes').disabled = true;
+  const done = await question.yes();
+  $('ask-yes').disabled = false;
+  if (done && $('ask').open) $('ask').close();
+  if (state && done !== null) again();
+});
+$('copy-code').addEventListener('click', () => copy('reset-code', 'copy-code', tellAsked));
+
+function confirmKick(name) {
+  confirm({ title: `Kick ${name}?`, button: 'Kick', text: 'They are disconnected, and their character is saved as it is. They can come back at once.',
+    yes: async () => (await run(() => ask('kick', { name }), tellAsked)) && true });
+}
+async function confirmBan(name) {
+  const { said } = await ask('online', {}).catch(() => ({ said: {} }));
+  const all = said.online ?? [];
+  const here = all.find((p) => p.account.toLowerCase() === name.toLowerCase());
+  confirm({ title: `Ban ${name}?`, button: 'Ban',
+    text: 'They are disconnected and cannot log on to this account again until you unban it. The account and its characters are kept.',
+    address: here && `Also ban the address they play from, ${here.address}. Everybody in the same home, or behind the same proxy, has the same one.`,
+    others: here && all.filter((p) => p !== here && p.address === here.address).map((p) => p.account),
+    yes: async () => (await run(() => ask('ban', { name, address: $('with-address').checked }), tellAsked)) && true });
+}
+function confirmDelete(name, characters) {
+  confirm({ title: `Delete ${name}?`, button: 'Delete for good', name,
+    text: `This deletes the account${characters ? ` and its ${count(characters, 'character', 'characters')}` : ''} for good. Only a backup brings ${characters ? 'them' : 'it'} back.`,
+    yes: async () => (await run(() => ask('delete', { name }), tellAsked)) && true });
+}
+function confirmReset(name) {
+  confirm({ title: `Reset the password of ${name}?`, button: 'Make a code',
+    text: 'This makes a one-time code, which they use to choose a new password. Their present password works until then.',
+    yes: async () => {
+      const said = await run(() => ask('reset', { name }), tellAsked);
+      if (!said) return null;
+      $('ask-title').textContent = `Code for ${name}`;
+      $('ask-text').textContent = 'It is shown only now: send it to them privately. In the game they open Battle.net, Account Settings, Change Password, and give the code as the old password. It works once, for 24 hours.';
+      $('reset-code').value = said.code;
+      $('copy-code').textContent = 'Copy';
+      show('ask-code', true);
+      show('ask-yes', false);
+      $('ask-no').textContent = 'Close';
+      return null;
+    } });
+}
+$('ask').addEventListener('close', () => { $('reset-code').value = ''; question = null; });
+
+// --- The way in.
 async function enter(text) {
   const code = text.slice(text.lastIndexOf('#') + 1).trim();
   if (!code) return;

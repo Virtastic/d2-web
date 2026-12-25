@@ -23,7 +23,8 @@
 import { createAudio } from './audio.mjs';
 import { createPresenter } from './present.mjs';
 import { createRenderer } from './renderer.mjs';
-import { setUpSaves } from './saves.mjs';
+import { chooseVersion, setUpSaves } from './saves.mjs';
+import { serverSaves, takeLink } from './saves-sync.mjs';
 import { setUpEnhancements } from './enhance-menu.mjs';
 import { settle, widthFor } from './shape.mjs';
 
@@ -129,6 +130,14 @@ async function playersFiles(root) {
   return { url: `page:${id}`, names: Object.keys(files) };
 }
 
+// The server's copies of the characters, brought together with this browser's before the game starts.
+async function charactersOnServer(url) {
+  const trouble = await takeLink(url, () => confirm('This link brings a player’s characters to this browser. Open it only if it is your own. Go on?'));
+  if (trouble) alert(trouble);
+  sync = serverSaves(player, { url, choose: chooseVersion, tell: showServer });
+  await sync.begin();
+}
+
 // The loading text stays until the game has drawn: before that it is reading its archives.
 function awaitFirstFrame() {
   const began = performance.now();
@@ -146,7 +155,8 @@ async function start() {
   // The saves are in this site's storage, which a browser short of disk space may clear unless asked not to.
   navigator.storage?.persist?.().catch(() => {});
   const root = new URL('.', location.href);
-  const own = (config ? config.assets === 'own' : query.has('door')) && await playersFiles(root);
+  if (config?.saves) characters = charactersOnServer(new URL('saves', root).href);
+  const own =(config ? config.assets === 'own' : query.has('door')) && await playersFiles(root);
   // The GPU draws the scene (D2WebGpu), with -gpucheck comparing it with the software renderer's frame;
   // with -software the software renderer draws it and the GPU only presents.
   const extra = (test.args ?? query.get('args') ?? '').split(' ').filter(Boolean);
@@ -239,6 +249,7 @@ async function start() {
       stop(`The game has closed (${code}). Reload the page to play again.`);
     },
   };
+  await characters;  // the game lists them once it is there
   state.module = await createDiablo2(Module);
   state.device = state.presenter.device;  // for the test of a lost device
   // The game is told while the tab is hidden, and then draws no frames between its ticks
@@ -369,12 +380,15 @@ widescreen.addEventListener('click', () => {
   location.reload();
 });
 
-setUpSaves(player, () => state.module !== null && state.exited === null);
+let characters = null;  // settled once they are the latest, or the server could not be asked
+let sync = null;
+const showServer = setUpSaves(player, () => state.module !== null && state.exited === null);
 
 // SDL asks to be told of the page closing; Emscripten's handler for that aborts on wasm64. A
 // player in a running game is asked first: what was not saved is lost.
 window.addEventListener('beforeunload', (e) => {
   e.stopImmediatePropagation();
+  sync?.look();
   if (config && state.presenter?.stats.drawn && state.exited === null && !state.failure) e.preventDefault();
 }, { capture: true });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());

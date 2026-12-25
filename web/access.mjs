@@ -108,7 +108,7 @@ export function invites(dir) {
 
 // What signs the cookies, and the mark in their names: cookies ignore ports, so two servers on one
 // machine need names of their own.
-function seal(dir) {
+export function seal(dir) {
   folders(dir);
   create(join(dir, 'key'), randomBytes(32).toString('hex'));
   const key = Buffer.from(readFileSync(join(dir, 'key'), 'utf8').trim(), 'hex');
@@ -117,18 +117,18 @@ function seal(dir) {
 }
 
 // The values a request's cookies of one name have.
-function* cookies(req, name) {
+export function* cookies(req, name) {
   for (const part of String(req.headers.cookie ?? '').split(';')) {
     const at = part.indexOf('=');
     if (part.slice(0, at).trim() === name) yield part.slice(at + 1).trim();
   }
 }
 
-const https = (req, fronts) => fronts.includes(plain(req.socket.remoteAddress))
+export const https = (req, fronts) => fronts.includes(plain(req.socket.remoteAddress))
   && String(req.headers['x-forwarded-proto'] ?? '').split(',').pop().trim() === 'https';
 
 // Wrong codes, counted by address.
-function limiter(now) {
+export function limiter(now) {
   const wrong = new Map();  // address -> times of its wrong codes
   function waiting(address) {
     const times = (wrong.get(address) ?? []).filter((t) => now() - t < WINDOW_MS);
@@ -147,18 +147,20 @@ function limiter(now) {
   return { count, refusing };
 }
 
-// A posted text, no longer than BODY; null when it is, or does not arrive.
-export function body(req) {
+// A posted text, no longer than `most` bytes; null when it is, or does not arrive.
+export const body = async (req, most = BODY) => (await bytes(req, most))?.toString('utf8').trim() ?? null;
+
+export function bytes(req, most) {
   return new Promise((done) => {
-    if (Number(req.headers['content-length'] ?? 0) > BODY) return done(null);
+    if (Number(req.headers['content-length'] ?? 0) > most) return done(null);
     const parts = [];
     let size = 0;
     const slow = setTimeout(() => done(null), 10000);
     req.on('data', (part) => {
       size += part.length;
-      if (size > BODY) { req.pause(); clearTimeout(slow); done(null); } else parts.push(part);
+      if (size > most) { req.pause(); clearTimeout(slow); done(null); } else parts.push(part);
     });
-    req.on('end', () => { clearTimeout(slow); done(Buffer.concat(parts).toString('utf8').trim()); });
+    req.on('end', () => { clearTimeout(slow); done(Buffer.concat(parts)); });
     req.on('error', () => { clearTimeout(slow); done(null); });
   });
 }

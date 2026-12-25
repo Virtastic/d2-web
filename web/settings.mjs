@@ -1,13 +1,14 @@
 // What the host chose on the server's admin page (admin.mjs): where the game files come from
-// (D2_ASSETS) and who gets in (D2_ACCESS). Kept in D2_ACCESS_DIR as settings.json.
+// (D2_ASSETS), who gets in (D2_ACCESS) and where single-player characters are saved (D2_SAVES). Kept
+// in D2_ACCESS_DIR as settings.json.
 //
-// The last word counts. selfhost/d2-host says in D2_ASSETS_AT and D2_ACCESS_AT when a setting was
-// given on its command line (seconds); a choice on the page made after that goes before it.
+// The last word counts. selfhost/d2-host says in D2_ASSETS_AT, D2_ACCESS_AT and D2_SAVES_AT when a
+// setting was given on its command line (seconds); a choice on the page made after that goes before it.
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const VALUES = { D2_ASSETS: ['hosted', 'own'], D2_ACCESS: ['invited', 'open'] };
+export const VALUES = { D2_ASSETS: ['hosted', 'own'], D2_ACCESS: ['invited', 'open'], D2_SAVES: ['server', 'browser'] };
 
 // Puts a file in place of another, whole or not at all.
 export function replace(path, content) {

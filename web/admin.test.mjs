@@ -142,7 +142,7 @@ test('another site cannot post, and what is no setting is refused', async (t) =>
     assert.equal((await admin.post('settings', bad)).status, 400, JSON.stringify(bad));
   }
   assert.equal((await admin.post('toString', {})).status, 400);
-  assert.equal((await admin.post('settings', { x: 'a'.repeat(600) })).status, 413);
+  assert.equal((await admin.post('settings', { x: 'a'.repeat(5000) })).status, 413);
   assert.equal((await admin.state()).assets, 'hosted');
 });
 
@@ -177,6 +177,41 @@ test('from hosted files to the players’ own and back, while it runs and after 
   assert.equal((await again.get(`/${now.data}/d2char.mpq`)).status, 200);
   // Who opened the page before the change plays on.
   assert.equal((await again.get(`/${patch}/patch_d2.mpq`)).status, 200);
+});
+
+test('single-player characters are saved here with hosted files, and where the host says otherwise', async (t) => {
+  const s = await host(t);
+  const h = await s.enter();
+  const saves = async (headers) => (await s.get('/saves', { headers })).status;
+  assert.equal((await s.config()).saves, true);
+  assert.equal(await saves(), 200);
+  await h.post('settings', { D2_ASSETS: 'own' });
+  assert.equal((await s.config()).saves, false, 'it goes with the files');
+  assert.equal(await saves(), 404);
+  assert.equal((await s.get('/saves/Anna.key', { method: 'PUT', body: 'x' })).status, 405);
+  await h.post('settings', { D2_SAVES: 'server' });
+  assert.equal((await s.config()).saves, true);
+  await h.post('settings', { D2_ASSETS: 'hosted', D2_SAVES: 'browser' });
+  assert.equal((await s.config()).saves, false);
+  const state = await h.state();
+  assert.deepEqual([state.saves, state.savesSaid, state.kept], ['browser', 'browser', { players: 0, characters: 0 }]);
+  assert.equal((await h.post('settings', { D2_SAVES: 'elsewhere' })).status, 400);
+  assert.equal((await s.get('/admin/characters')).status, 401);
+  const tar = await s.get('/admin/characters', { headers: { Cookie: h.cookie } });
+  assert.match(tar.headers['content-disposition'], /opend2-characters-.*\.tar/);
+
+  // Behind an invitation, and by its name.
+  const closed = await host(t, { env: { D2_ACCESS: 'invited' } });
+  assert.equal((await closed.get('/saves')).status, 401);
+  const anna = await closed.get('/invite', { method: 'POST', body: invite(closed.folder, 'anna') });
+  const Cookie = anna.headers['set-cookie'][0].split(';')[0];
+  assert.equal(JSON.parse((await closed.get('/saves', { headers: { Cookie } })).text).name, 'anna');
+
+  // A sign-in in front of the server names the player, and only that front does.
+  for (const [proxy, name] of [['127.0.0.1', 'eve@example.com'], ['192.0.2.9', undefined]]) {
+    const behind = await host(t, { env: { D2_ACCESS: 'open', D2_TRUSTED_PROXY: proxy, D2_USER_HEADER: 'X-Signed-In' } });
+    assert.equal(JSON.parse((await behind.get('/saves', { headers: { 'x-signed-in': 'Eve@example.com' } })).text).name, name);
+  }
 });
 
 test('files that are not there cannot be hosted', async (t) => {
@@ -221,6 +256,81 @@ test('closing the server puts out who has no invitation, and opening it lets the
 
   assert.equal((await admin.post('settings', { D2_ACCESS: 'open' })).status, 200);
   assert.equal((await s.get('/', { headers: { Host: 'game.example.com' } })).status, 200);
+});
+
+// A stand-in for the realm's socket (Admin.cpp), which its own test covers: the lines it was sent,
+// and what it answers each with.
+async function realm(t, answers) {
+  const path = join(temp(t), 'realm.sock');
+  const lines = [];
+  const server = tcpServer((s) => {
+    s.on('error', () => {});
+    s.once('data', (d) => {
+      const line = String(d);
+      lines.push(line);
+      const answer = answers[line.trim().split(' ')[0]];
+      s.end(typeof answer === 'function' ? answer(line) : answer);
+    });
+  });
+  await new Promise((ok) => { server.listen(path, ok); });
+  t.after(() => server.close());
+  return { path, lines, close: () => new Promise((ok) => server.close(ok)) };
+}
+
+test('the players: only the host asks the realm, and only what the page has', async (t) => {
+  let busy = 2;
+  const r = await realm(t, { state: '{"online":[],"games":[],"news":"Gr\\u00fc\\u00dfe"}', accounts: '{"accounts":[]}', kick: '{"kicked":true}', ban: '{"address":true}',
+    unban: '{}', reset: '{"code":"ABCD"}', news: '{}', delete: () => (busy-- > 0 ? '{"busy":true}' : '{}') });
+  const s = await host(t, { env: { D2_CONTROL: r.path, D2_ACCESS: 'open' } });
+  const posts = ['online', 'accounts', 'kick', 'ban', 'unban', 'reset', 'delete', 'news'];
+  for (const what of posts) assert.equal((await s.get(`/admin/${what}`, { method: 'POST', body: '{"name":"anna"}' })).status, 401, what);
+  assert.equal((await s.get('/admin/backup')).status, 401);
+  assert.deepEqual(r.lines, []);
+
+  const admin = await s.enter();
+  assert.equal((await admin.state()).players, true);
+  for (const what of posts) assert.equal((await admin.post(what, { name: 'anna' }, { Origin: 'http://elsewhere' })).status, 403, what);
+  assert.deepEqual(r.lines, []);
+  assert.equal(JSON.parse((await admin.post('online', {})).text).news, 'Grüße');
+  assert.equal((await admin.post('accounts', { from: 50, query: 'an na', banned: true })).status, 200);
+  await admin.post('kick', { name: 'anna\nunban eve' });
+  await admin.post('ban', { name: 'anna', address: true });
+  await admin.post('news', { text: 'Grüße\r\n100%' });
+  assert.deepEqual(r.lines, ['state\n', 'accounts 50 an%20na 1\n', 'kick anna%0Aunban%20eve\n', 'ban anna 1\n', 'news Gr%FC%DFe%0A100%25\n']);
+  assert.equal(JSON.parse((await admin.post('reset', { name: 'anna' })).text).code, 'ABCD');
+  assert.ok(!s.said().includes('ABCD'));
+  assert.equal((await admin.post('delete', { name: 'anna' })).status, 200, 'asked again while a character leaves its game');
+  assert.equal(r.lines.filter((l) => l === 'delete anna\n').length, 3);
+  assert.equal((await admin.post('news', { text: 'x'.repeat(501) })).status, 400);
+  assert.equal((await admin.post('news', { text: '“curly”' })).status, 400);
+
+  await r.close();
+  assert.deepEqual(JSON.parse((await admin.post('online', {})).text), { away: true });
+  assert.equal((await admin.post('kick', { name: 'anna' })).status, 503);
+});
+
+test('without a realm of this server’s own the page has no players', async (t) => {
+  const s = await host(t, { env: { D2_ACCESS: 'open' } });
+  const admin = await s.enter();
+  assert.equal((await admin.state()).players, false);
+  assert.equal((await admin.post('online', {})).status, 400);
+  assert.equal((await s.get('/admin/backup', { headers: { Cookie: admin.cookie } })).status, 404);
+});
+
+test('a backup comes whole or not at all', async (t) => {
+  const tar = Buffer.concat([Buffer.alloc(200000, 7), Buffer.alloc(1024)]);
+  let sent = tar;
+  const r = await realm(t, { backup: () => sent });
+  const s = await host(t, { env: { D2_CONTROL: r.path, D2_ACCESS: 'open' } });
+  const { cookie } = await s.enter();
+  const download = () => fetch(`http://127.0.0.1:${s.port}/admin/backup`, { headers: { Cookie: cookie } });
+  const whole = await download();
+  assert.match(whole.headers.get('content-disposition'), /^attachment; filename="opend2-accounts-\d{4}-\d\d-\d\d\.tar"$/);
+  assert.ok(Buffer.from(await whole.arrayBuffer()).equals(tar));
+  sent = tar.subarray(0, 100000);
+  await assert.rejects(async () => (await download()).arrayBuffer());
+  await r.close();
+  assert.equal((await download()).status, 503);
 });
 
 test('the last word counts: the page’s or the command line’s', async (t) => {

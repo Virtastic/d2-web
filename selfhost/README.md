@@ -78,12 +78,27 @@ bring their own, and who may play here; later it shows both as settings, with th
 at once and stays after a restart or an update. Hosting the files needs all of them in your folder: the page says
 which are missing.
 
+With the realm on, the page has two more parts:
+
+- **Players**: who is online, with character, game or channel and address, and the games that run. *Kick* ends a
+  player's connection; a character in a game is saved as it leaves. *Ban* also keeps the account out until you unban
+  it, and the address they play from if you tick that: everybody behind the same router or proxy shares it.
+- **Accounts**: every account with its characters, found by its name or by a character's whole name. Reset a
+  password, ban and unban, or delete an account with its characters.
+
+*Server* then also has the news players read on Battle.net, and a backup of all accounts to download (*Characters and
+backup*). Starting, stopping, updating and the port stay with `d2-host`: a web page that could do those would need
+control of Docker, and so of your machine.
+
 - The link is yours alone: whoever has it can change the server. `d2-host admin` again makes a new one and ends the
   old one everywhere; `d2-host admin off` ends it without a new one. A browser that opened it stays in for 30 days.
 - Going from hosted files to the players' own takes the files away from games in progress; those players reload the
   page. Going from open to invited disconnects whoever has no invitation.
-- `D2_ASSETS` and `D2_ACCESS` given to `d2-host` are the same two settings. The last one said counts, on the page or
-  on the command line. Everything else in the table below is set on the command line only.
+- *Server* also says where single-player characters are saved (*Characters and backup*).
+- `D2_ASSETS`, `D2_ACCESS` and `D2_SAVES` given to `d2-host` are the same three settings. The last one said counts, on
+  the page or on the command line. Everything else in the table below is set on the command line only.
+- The realm's log names what was done to which account, and never a code. The page reaches the realm through a socket
+  in a volume that only the two containers share; no port is opened for it.
 - Anyone may open `/admin`, and without the link sees only a box to paste it in. Ten wrong codes from one address in
   five minutes make it wait.
 
@@ -97,6 +112,8 @@ Environment variables, given to `d2-host` or, for the one line, to the `bash` af
 | `D2_PORT` | `8080` | port |
 | `D2_ASSETS` | `hosted` | `hosted`: players read your game archives through the page. `own`: each player chooses the files of their own copy on a title screen; the files stay on their computer. Of your folder the server then hands out only `patch_d2.mpq`, so that every version plays, and the title screen's pictures |
 | `D2_ACCESS` | see *Who gets in* | `invited` or `open` |
+| `D2_SAVES` | `server` with hosted files, `browser` with `own` | where single-player characters are saved: on the server and in the player's browser, or in the browser only (*Characters and backup*) |
+| `D2_USER_HEADER` | none | the request header in which your proxy's sign-in names the player (*Characters and backup*) |
 | `D2_URL` | `http://localhost:8080/` (with your port) | the address players open, for the invitation links |
 | `D2_UID`, `D2_GID` | yours | user the server runs as; must be able to read the folder; not root |
 | `D2_NAME` | `d2-selfhost` | Compose project name |
@@ -161,11 +178,11 @@ saved. Players can change their own password (*Account Settings*).
 
 ### A forgotten password
 
-The realm sends no mail. The player asks you, and you run
+The realm sends no mail. The player asks you, and you press *Reset password* on the admin page or run
 
     d2-host reset-password <account>
 
-which prints a one-time code. Pass it on privately. The player opens *Account Settings, Change Password*, gives the
+which gives a one-time code. Pass it on privately. The player opens *Account Settings, Change Password*, gives the
 account's name, the code as the old password, and a new password. The code works once and for 24 hours; a new one
 replaces the last. Only a verifier of it is kept, and it is in no log. Characters are not touched. The account's own
 password still logs on until the code is used, and logging on with it ends the code. After ten wrong tries in five
@@ -185,13 +202,10 @@ closed network only when a server is set, and a mailed code for *Get New Passwor
 ### In the lobby
 
 `/help` lists the chat commands: whispers, friends (`/f`), `/who`, `/whois`, `/away`, `/dnd`, `/me`, `/email`. There
-are no channel operators, so no kick or ban; `/ignore` is each player's own. The text in the news panel and the lobby
-is yours: put it in `motd.txt` in the accounts volume (500 characters), for example with
-
-    docker cp motd.txt d2-selfhost-realm-1:/accounts/motd.txt
-
-No restart is needed. The ladder lists the realm's ladder characters by experience. The profile a player writes
-(sex, location, description) is shown to whoever clicks them in a channel.
+are no channel operators: you kick and ban on the admin page, and `/ignore` is each player's own. The text in the news
+panel and the lobby is yours: write it on the admin page (500 letters). It is `motd.txt` in the accounts volume. The
+ladder lists the realm's ladder characters by experience. The profile a player writes (sex, location, description) is
+shown to whoever clicks them in a channel.
 
 Stop or update the server with `d2-host` or `docker stop`, which save every character in a game. The limits are
 kept in memory. In five minutes: ten wrong passwords for one account from one address, and fifty from one address
@@ -247,24 +261,54 @@ character files. In full screen, hold Escape to leave: a short press goes to the
 ## Characters and backup
 
 **Realm accounts and characters** are on the server, in the Docker volume `d2-selfhost_accounts` (the names here
-follow `D2_NAME`). Back them up with
+follow `D2_NAME`). *Download backup* on the admin page puts them in one `.tar` file while players play; on the server
+itself
 
-    docker cp d2-selfhost-realm-1:/accounts ./accounts-backup
+    docker cp -a d2-selfhost-realm-1:/accounts/. - > accounts.tar
+
+does the same. The invitations and the settings are not in it. It holds e-mail addresses and password verifiers: keep
+it private.
 
 To restore, start once with `d2-host` (which makes the volume), then
 
     docker stop d2-selfhost-realm-1
-    docker cp -a ./accounts-backup/. d2-selfhost-realm-1:/accounts
+    docker cp -a - d2-selfhost-realm-1:/accounts < accounts.tar
     docker start d2-selfhost-realm-1
 
-The files belong to `D2_UID`: keep it the same. `docker compose down -v` deletes the volume.
+What is in the backup goes back to how it was then; accounts made since stay. The files belong to `D2_UID`: keep it
+the same. `docker compose down -v` deletes the volume.
 
-Single-player characters are kept **in each player's browser**, not on the server, and belong to the exact address:
-another host name, port or `http`/`https` shows an empty list. Clearing the browser's site data deletes them.
+**Single-player characters** of a server that hosts the game files are saved on the server and in the player's
+browser. The game plays from the browser's copy; each save it finishes is sent within seconds, and what is newer on
+the server is fetched before the game starts. A character that was played in two browsers at once is asked about: the
+player picks the version that goes on. The automap and the video and sound options stay in the browser.
+
+Whose characters they are:
+
+- An invited player's go with the name of their invitation. A new link for the same name finds them again.
+- On an open server they belong to the browser that made them. *Characters* on the page's menu has a link that brings
+  them to another browser. Whoever has it can play and change them, and a player who clears the browser needs it to
+  get them back.
+- Behind a proxy with a sign-in of its own, `D2_USER_HEADER` names the request header with the player's name or
+  address (`Cf-Access-Authenticated-User-Email` with Cloudflare Access): they then find their characters wherever they
+  sign in. It is believed from `D2_TRUSTED_PROXY` only, and that proxy must not let a visitor set it.
+
+They are in the folder `saves` of the volume `d2-selfhost_access`. *Download characters* on the admin page puts them
+in one `.tar` file; it holds the players' names, or their e-mail addresses if the sign-in gives those. To put them
+back:
+
+    docker cp -a - d2-selfhost-web-1:/access/saves < characters.tar
+
+One player may keep about a hundred characters, all of them together 1 GB. When there is no room, or the server
+cannot be reached, the browser's copy is the only one and the page says so under *Characters*.
+
+Where players bring their own files, single-player characters are saved **in each player's browser** only.
+`D2_SAVES=server` or `browser`, or the admin page, changes that for either kind of server. The browser's copy belongs
+to the exact address: another host name, port or `http`/`https` has a list of its own, and clearing the browser's site
+data deletes it.
 
 - A player backs up with *Characters, Export* (a `.d2s` file) and restores with *Import*, then restarts the game.
 - Leave the game from its own menu (*Save and Exit Game*) before closing the tab.
-- Without a realm the host has nothing of the players' to back up: keep your MPQ folder and your settings.
 
 ## Building from source
 

@@ -164,6 +164,7 @@ struct Config {
        one set, the game server's own limit per address is off, and the proxy does that. */
     std::set<std::string> aTrustedProxies;
     int nMaxPerIp = 8;
+    std::string sAdmin; /* the host's channel (Admin.cpp), a Unix socket's path; empty: none */
     int nIdleSeconds = 15 * 60; /* a connection that sends nothing for this long is dropped */
 };
 

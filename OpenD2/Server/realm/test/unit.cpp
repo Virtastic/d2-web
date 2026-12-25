@@ -168,6 +168,7 @@ od2_result od2_game_create_ex(od2_server*, const od2_game_params*, uint32_t, od2
     return OD2_OK;
 }
 od2_result od2_game_get_ex(od2_server*, od2_game_id, od2_game_info*, uint32_t) { return OD2_ERR_NOT_FOUND; }
+od2_result od2_player_kick(od2_server*, const char*) { return OD2_OK; }
 od2_result od2_character_deliver(od2_server*, od2_request_id, const uint8_t*, uint32_t) { return OD2_OK; }
 od2_result od2_character_refuse(od2_server*, od2_request_id) { return OD2_OK; }
 const char* od2_result_string(od2_result) { return ""; }

@@ -4,7 +4,7 @@
 #   d2-host <folder with your .mpq files>     check the folder and start (from source: build first)
 #   d2-host stop | status | logs
 #   d2-host start                             installed: start again, with the remembered folder
-#   d2-host admin                             a link to your page with the server's settings
+#   d2-host admin                             a link to your page: players, accounts, settings
 #   d2-host invite <name> | invites | uninvite <name>
 #   d2-host reset-password <account>          a one-time code for a player who forgot theirs
 #   d2-host update                            installed: fetch the newest package and start it
@@ -22,10 +22,11 @@ die() {
 # A package (selfhost/pack) holds VERSION and lies in <home>/versions/<version>. It builds nothing,
 # names its images after its version and remembers the settings in <home>/settings.
 remembered=(D2_DATA D2_NAME D2_PORT D2_BIND D2_ASSETS D2_ACCESS D2_URL D2_REALM D2_UID D2_GID D2_NET
-  D2_MAX_PER_IP D2_TRUSTED_PROXY D2_BACKGROUNDS D2_GAME_SERVER D2_PACKAGE_URL D2_ASSETS_AT D2_ACCESS_AT)
-# The admin page changes these two as well, and the last word counts (web/settings.mjs): when one
+  D2_MAX_PER_IP D2_TRUSTED_PROXY D2_BACKGROUNDS D2_GAME_SERVER D2_PACKAGE_URL D2_ASSETS_AT D2_ACCESS_AT
+  D2_SAVES D2_SAVES_AT D2_USER_HEADER)
+# The admin page changes these three as well, and the last word counts (web/settings.mjs): when one
 # was given here. An update passes on what was remembered with its time, which is not a new word.
-for key in D2_ASSETS D2_ACCESS; do
+for key in D2_ASSETS D2_ACCESS D2_SAVES; do
   at="${key}_AT"
   if [ -n "${!key+set}" ] && [ -z "${!at+set}" ]; then export "$at=$(date +%s)"; fi
 done
@@ -71,7 +72,7 @@ compose=(docker compose -f "$root/selfhost/compose.yaml")
 services=(web)
 realm="${D2_REALM:-on}"  # on (the realm in this package), off, or another d2realm's host
 case "$realm" in
-  on) compose+=(--profile realm); services+=(realm); export D2_REALM_HOST=realm ;;
+  on) compose+=(--profile realm); services+=(realm); export D2_REALM_HOST=realm D2_CONTROL=/control/realm.sock ;;
   off) export D2_REALM_HOST= ;;
   *) export D2_REALM_HOST="$realm" ;;
 esac
@@ -123,6 +124,7 @@ uninstall() {
     fi
     docker image rm "$image" >/dev/null
   done < <(docker image ls --format '{{.Repository}}:{{.Tag}}')
+  docker volume rm "${name}_control" >/dev/null 2>&1 || true  # a socket, and nothing to keep
   for volume in "${name}_accounts" "${name}_access"; do
     docker volume inspect "$volume" >/dev/null 2>&1 || continue
     if [ -n "$delete" ]; then
@@ -141,7 +143,7 @@ uninstall() {
   fi
   echo "d2-host: the server $name is removed. Your .mpq folder was not touched."
   if [ ${#kept[@]} -gt 0 ]; then
-    echo "d2-host: kept, in Docker: ${kept[*]} (realm accounts and characters; invitations)."
+    echo "d2-host: kept, in Docker: ${kept[*]} (realm accounts and characters; invitations and single-player characters)."
     for volume in "${kept[@]}"; do
       echo "d2-host:   $volume is in $(docker volume inspect -f '{{.Mountpoint}}' "$volume")"
     done
