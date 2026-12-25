@@ -5,6 +5,7 @@
 //
 //   node web/scripts/make-character.mjs <base.d2s> <out.d2s> --act <1..5> [--name <name>]
 //     [--keys <skill ids>] [--left <skill id>] [--right <skill id>] [--gold <n>] [--unid]
+//     [--str <n>]   her strength (200): with little of it a weapon takes several blows for a kill
 //
 // drive.mjs --d2s <out.d2s> puts it in the save folder; --keep-saves fetches a base character.
 //
@@ -59,7 +60,7 @@ if (save.readUInt16LE(ITEMS) !== 0x4d4a) fail('no item list after the skills');
 const LEVEL = 60;
 const [STR, ENE, DEX, VIT, STATPTS, NEWSKILLS, HP, MAXHP, MANA, MAXMANA, STAMINA, MAXSTAMINA, LVL, EXP, GOLD] = [...WIDTH.keys()];
 const fixed = (n) => n * 256;  // life, mana and stamina are 8 bits of fraction
-const set = [[STR, 200], [ENE, 600], [DEX, 100], [VIT, 600], [HP, fixed(4000)], [MAXHP, fixed(4000)], [MANA, fixed(4000)],
+const set = [[STR, Number(option('str', 200))], [ENE, 600], [DEX, 100], [VIT, 600], [HP, fixed(4000)], [MAXHP, fixed(4000)], [MANA, fixed(4000)],
   [MAXMANA, fixed(4000)], [STAMINA, fixed(2000)], [MAXSTAMINA, fixed(2000)], [LVL, LEVEL],
   [GOLD, Number(option('gold', 10000))]];
 for (const [id, v] of set) stats.set(id, v);

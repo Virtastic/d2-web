@@ -31,9 +31,10 @@ run() {
 run sorceress 0-sorceress 200 --keep-saves
 node "$here/make-character.mjs" "$out/sorceress/wasm/Websorc.d2s" "$out/rich.d2s" --act 1 --name Webrich \
     --gold 300000 --keys 36 --left 0 >"$out/make.log" || exit 1
-# The same with an unidentified item in her pack.
+# With an unidentified item in her pack, and weak: a blow wears a weapon one time in twenty-five, so a
+# script that waits for wear needs many blows, not a kill with each.
 node "$here/make-character.mjs" "$out/sorceress/wasm/Websorc.d2s" "$out/unid.d2s" --act 1 --name Webrich \
-    --gold 300000 --keys 36 --left 0 --unid >>"$out/make.log" || exit 1
+    --gold 300000 --keys 36 --left 0 --unid --str 10 >>"$out/make.log" || exit 1
 run shop 7-shop 600 --d2s "$out/rich.d2s"
 run poor 7b-poor 300
 run stash 8a-stash 600 --d2s "$out/rich.d2s" --profile "$out/stash-profile"

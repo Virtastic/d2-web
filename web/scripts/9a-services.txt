@@ -21,26 +21,25 @@
 22100 expect merc == 1
 22200 state hired
 22300 shot /shots/hired.bmp
-# Into the Blood Moor: she comes along and fights.
+# Into the Blood Moor: she comes along. How far is chance: one left behind in a room no player is in
+# stops thinking and is not seen, until a warp brings her back. So she is asked for next to the player
+# after the town portal, and for her attacks once both fights are over.
 23000 travel 2
 23100 expect merc == 1
 23200 kill 15
-23300 expect merc == 1
-23400 expect mercattacks > 0
 23500 expect unid == 1
+# A blow wears the staff one time in twenty-five, and a level 1 monster hits this character one time in
+# twenty: both among the Cold Plains' untouched ones, not in what is left of the Blood Moor.
+23550 travel 3
 23600 kill damaged
 23700 expect dur:sst:body < maxdur:sst:body
-# A level 1 monster hits this character one time in twenty, and the fights leave few of the Blood
-# Moor's standing: stand among the Cold Plains' untouched ones.
-23720 travel 3
 23750 hurt
 23800 expect life < maxlife
 24000 state fought
 24100 items
 24200 shot /shots/fought.bmp
 24300 state afield
-# Back by town portal, not on foot: a warp brings the pets to the player, walking does not, and a
-# hireling left behind in a room no player is in stops thinking.
+# Back by town portal, not on foot: a warp brings the pets to the player, walking does not.
 24302 key I
 24304 waitfor ui 1
 24306 use tsc inv right
@@ -49,6 +48,7 @@
 24312 object portal
 24314 expect area == 1
 # She has come back with the player.
+24316 expect merc == 1
 24320 expect mercdist < 40
 # Identify the find with the scroll.
 24350 key I
@@ -79,12 +79,12 @@
 27400 expect gold == mark-price
 27500 expect dur:sst:body == maxdur:sst:body
 27600 key Escape
-# Wear it down again, then repair all. Wear falls on a random share of hits and Blood Moor can run
-# out first, so this time in the Cold Plains.
+# Wear it down again, then repair all.
 28000 travel 2
 28050 travel 3
 28100 kill damaged
 28200 expect dur:sst:body < maxdur:sst:body
+28220 expect mercattacks > 0
 28250 travel 2
 28300 travel 1
 28400 npc charsi

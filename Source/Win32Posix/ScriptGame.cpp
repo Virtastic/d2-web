@@ -46,6 +46,7 @@
 #include "Source/D2Client/D2Client.globals.h"
 #include "Source/D2Client/Game/Game.h"
 #include "Source/D2Client/Game/Select.h"
+#include "Source/D2Client/Game/Select.data.h"
 #include "Source/D2Client/UI/Dialog.h"
 #include "Source/D2Client/UI/Inv.h"
 #include "Source/D2Client/UI/Path.h"
@@ -911,9 +912,10 @@ bool ClickUnit(D2UnitStrc* pUnit) {
     const int* pOffset = pUnit->eUnitType == UNIT_ITEM ? aFlat[nTry] : aOffset[nTry];
     Point t = {s.nX + pOffset[0], s.nY + pOffset[1]};
     if (gtVerb.nHover && gtVerb.nHover % 45 == 0) {
-        fprintf(stderr, "script: the cursor at %d,%d does not select type %d guid=%u (selected %d)\n", t.nX, t.nY,
+        fprintf(stderr, "script: the cursor at %d,%d does not select type %d guid=%u (selected %d, locked %d)\n", t.nX, t.nY,
                 (int)pUnit->eUnitType, pUnit->nUnitGUID,
-                D2Client::GAME::Select::GetSelectedUnit() ? (int)D2Client::GAME::Select::GetSelectedUnit()->nUnitGUID : -1);
+                D2Client::GAME::Select::GetSelectedUnit() ? (int)D2Client::GAME::Select::GetSelectedUnit()->nUnitGUID : -1,
+                (int)D2Client::_Selection::bCanSelectUnit);
     }
     if (D2Client::GAME::Select::GetSelectedUnit() == pUnit) {
         Click(t);
@@ -921,6 +923,15 @@ bool ClickUnit(D2UnitStrc* pUnit) {
         return true;
     }
     gtVerb.nHover++;
+    // An attack whose target is gone when it starts leaves the game selecting nothing under the cursor
+    // until the next press (bCanSelectUnit is that lock, whatever its name says). A player just clicks
+    // again: so does this, and only then. Whatever else keeps a unit from being selected still fails.
+    if (gtVerb.nHover % 9 == 0 && D2Client::_Selection::bCanSelectUnit && !D2Client::GAME::Select::GetSelectedUnit()) {
+        fprintf(stderr, "script: the selection is locked: pressing at %d,%d\n", t.nX, t.nY);
+        Click(t);
+        gtVerb.nNext = gnNow + 600;
+        return false;
+    }
     Queue(0, 0, t);
     gtVerb.nNext = gnNow + 80;
     return false;
