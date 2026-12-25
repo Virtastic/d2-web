@@ -355,9 +355,8 @@ TEST_CASE("storm: every next-link, next and raw-next copy walks a two-item list"
     CHECK(((TSList<CMDDEF, TSGetLink<CMDDEF>> *)&list)->Link((CMDDEF *)&n[1]) == (TSLink<CMDDEF> *)&n[1]);
 }
 
-// 64-bit divergence: the TSListIsEmpty copies test the sign of (int)head.pNext, the low 32 bits of a pointer
-// (an item) or of its complement (the empty terminator).
-TEST_CASE("storm: every TSListIsEmpty copy follows the first item" * doctest::may_fail()) {
+// The sign of the whole head.pNext tells an item's address from the empty terminator, its complement.
+TEST_CASE("storm: every TSListIsEmpty copy follows the first item") {
     StormLinkedListStrc list;
     Init(&list);
     Node n[2];

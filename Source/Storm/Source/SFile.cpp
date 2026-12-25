@@ -2488,7 +2488,7 @@ StormLinkedListStrc * __fastcall TSListConstruct3(StormLinkedListStrc * pList) {
 }
 
 int __fastcall TSListIsEmpty(StormLinkedListStrc * pList) {
-    return (uint32_t)!((int)pList->head.pNext <= 0 ? 0 : pList->head.pNext);
+    return (intptr_t)pList->head.pNext <= 0;
 }
 
 void __thiscall InsertFileRecordIntoList5(int * * ppListContainer, int * * pNode, int32_t nInsertMode, int * * ppListHead) {
@@ -2550,7 +2550,7 @@ void __thiscall TSListUnlinkNode2(StormLinkedListStrc * pThis, StormLinkStrc * p
 }
 
 int __fastcall TSListIsEmpty2(StormLinkedListStrc * pList) {
-    return (uint32_t)!((int)pList->head.pNext <= 0 ? 0 : pList->head.pNext);
+    return (intptr_t)pList->head.pNext <= 0;
 }
 
 intptr_t __thiscall TSListRawNext(StormLinkedListStrc * pThis, StormLinkStrc * pLink) {

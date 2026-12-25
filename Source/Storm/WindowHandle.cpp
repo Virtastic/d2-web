@@ -210,7 +210,7 @@ StormLinkedListStrc * __fastcall TSListConstruct2(StormLinkedListStrc * pList) {
 }
 
 int __fastcall TSListIsEmpty(StormLinkedListStrc * pList) {
-    return (uint32_t)!((int)pList->head.pNext <= 0 ? 0 : pList->head.pNext);
+    return (intptr_t)pList->head.pNext <= 0;
 }
 
 intptr_t __thiscall WndGetNodeData(StormLinkedListStrc * pThis, StormLinkStrc * pNode) {
