@@ -197,6 +197,7 @@
 #include "Source/D2Common/Units/Units.twin.inline.h"
 #include "Source/D2Game/Monster/Ai/AI.h"
 #include "Source/D2Headers/D2UnitAccess.h"
+#include "Source/Win32Posix/WideScreen.h"
 
 #ifndef D2_ALLOC_AT
 #define D2_ALLOC_AT(size, szFile, nLine) Fog::Memory::AllocClientMemory((size), (szFile), (nLine), 0)
@@ -357,7 +358,8 @@ void __stdcall InitPosition() {
       bNotMercPurchase = Hireables::IsNotInMercPurchaseMode();
       nAutomapCenterY = bNotMercPurchase ? 0x60 : 0;
     } else {
-      gnAutomapCenterX = ui::ScreenSizeX * 2 / 3;
+      // Ours: the mini map keeps its size and its place by the right edge in a wider view.
+      gnAutomapCenterX = (ui::ScreenSizeX - 2 * WideScreen_PanelShift()) * 2 / 3 + 2 * WideScreen_PanelShift();
       nAutomapCenterY = 0x4e;
     }
 
@@ -365,7 +367,7 @@ void __stdcall InitPosition() {
       case 1:
         {
           gnAutomapClipLeft = gnAutomapCenterX - 8;
-          gnAutomapClipRight = ui::ScreenSizeX / 3 + gnAutomapCenterX;
+          gnAutomapClipRight = (ui::ScreenSizeX - 2 * WideScreen_PanelShift()) / 3 + gnAutomapCenterX;
           gnAutomapClipTop = nAutomapCenterY;
           gnAutomapClipBottom = Inv::ScreenSizeY / 3 + nAutomapCenterY;
           return;
@@ -390,7 +392,7 @@ void __fastcall CenterOnPlayer(int32_t bForceCenter) {
     switch (MiniMapType) {
       case 1:
         {
-          AutoMapMoveX = ui::ScreenSizeX / 3 - gnAutomapCenterX - 0x10;
+          AutoMapMoveX = (ui::ScreenSizeX - 2 * WideScreen_PanelShift()) / 3 - gnAutomapCenterX - 0x10;
           AutoMapMoveY = Inv::ScreenSizeY / 3 - nAutomapCenterY - 0x10;
           break;
         }
@@ -1714,7 +1716,11 @@ void __stdcall DrawMap() {
 
     const int nViewX = Path::GetMouseXOffset() / nAutoMapZoomDivisor - SpellSel::WindowSizeX / 2 - nBorderOffsetX;
     const int nViewY = Path::GetMouseYOffset() / nAutoMapZoomDivisor - ui::WindowSizeY / 2;
-    nAutoMapScrollX = AutoMapMoveX + nViewX + 0x28;
+    // Ours: 0x28 goes with a screen 800 wide. In a wider view (WideScreen.h) the whole map takes
+    // what the view's half gains at the map's scale, and the mini map, whose box does not widen,
+    // the view's half as well: else the map and its markers drift right of the player, or of the box.
+    const int nShift = WideScreen_PanelShift();
+    nAutoMapScrollX = AutoMapMoveX + nViewX + 0x28 + (MiniMapType == 1 ? nShift + nShift / 20 : nShift / 10);
     nAutoMapScrollY = AutoMapMoveY + nViewY + 0xf;
 
     D2AutomapDrawCtxStrc pDC6;
