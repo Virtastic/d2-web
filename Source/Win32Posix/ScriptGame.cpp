@@ -20,7 +20,9 @@
 //   <ms> kill <count> [radius]  attack the nearest monster until <count> have died, roaming the area
 //   <ms> kill level <n>         the same, until the player has level <n>
 //   <ms> clear                  kill every monster of the area
-//   <ms> pickup <code|any|gold> [radius]   walk to the nearest such item on the ground and click it
+//   <ms> hurt                   stand by a monster until life has been lost
+//   <ms> mercfight              stand by a monster, the hireling near, until she has attacked
+//   <ms> pickup <code|any|gold> [radius]  walk to the nearest such item on the ground and click it
 //   <ms> use <code> [inv|belt|body|shop|stash] [right|shift|ctrl|shiftright]   click an item where
 //                               it is shown; the code may be @unid or @damaged
 //   <ms> put <code> <where> <inv|stash|belt|ground> [col row | x y]   pick an item up and put it down
@@ -816,6 +818,7 @@ struct Verb {
     int nFromArea;
     int nOptional;
     bool bWear;  // "kill damaged"
+    bool bFetch;  // "mercfight": on the way back to her
 };
 Verb gtVerb;
 uint64_t gnLimitMs = 120000;
@@ -1228,6 +1231,8 @@ D2UnitStrc* Merc() {
 
 // Attacks the hireling was seen to begin (monster modes 4, 5 and 7: the two attacks and a cast).
 int gnMercAttacks;
+// Where she was last seen.
+Point gtMercAt;
 // Spells the player was seen to begin (player mode 10). Mana does not show one: it is back at once.
 int gnCasts;
 // Attacks the player was seen to begin (player modes 7 and 8).
@@ -1254,6 +1259,7 @@ void Track() {
     gnCasts += bCast && !bCasting;
     bCasting = bCast;
     D2UnitStrc* pMerc = Player() ? Merc() : nullptr;
+    gtMercAt = pMerc ? Pos(pMerc) : gtMercAt;
     int nMode = pMerc ? (int)pMerc->eAnimMode.eMonsterMode : 1;
     bool bNow = nMode == 4 || nMode == 5 || nMode == 7;
     gnMercAttacks += bNow && !bAttacking;
@@ -1364,6 +1370,42 @@ Status Travel(int nTo) {
         tGoal = gtVerb.tRoam;
     }
     WalkToward(tGoal);
+    return kRunning;
+}
+
+// Stands by the nearest monster without attacking it, going from room to room to find one.
+Status StandByMonster() {
+    D2UnitStrc* pNear = nullptr;
+    Point tMe = Pos(Player());
+    ForUnits([&](D2UnitStrc* pUnit) {
+        if (IsEnemy(pUnit) && !Skipped(pUnit->nUnitGUID) && RoomLevel(UnitGetRoom(pUnit)) == Area() &&
+            (!pNear || Dist(tMe, Pos(pUnit)) < Dist(tMe, Pos(pNear)))) {
+            pNear = pUnit;
+        }
+    });
+    // One that nothing has come of in 20 s (out of reach, or a poor aim) is passed over.
+    if (pNear && pNear->nUnitGUID != gtVerb.nTarget) {
+        gtVerb.nTarget = pNear->nUnitGUID;
+        gtVerb.nTargetSince = gnNow;
+    } else if (pNear && gnNow > gtVerb.nTargetSince + 20000 && gtVerb.nSkip < 256) {
+        gtVerb.aSkip[gtVerb.nSkip++] = gtVerb.nTarget;
+    }
+    if (pNear) {
+        if (Dist(tMe, Pos(pNear)) > 3) {
+            WalkToward(Pos(pNear));
+        }
+    } else if (!gtVerb.tRoam.nX || Dist(tMe, gtVerb.tRoam) < 12 || gnNow > gtVerb.nRoamSince + 25000) {
+        if (gtVerb.tRoam.nX) {
+            Visit(gtVerb.tRoam);
+        }
+        gtVerb.nRoamSince = gnNow;
+        if (!NextRoom(&gtVerb.tRoam)) {
+            fprintf(stderr, "script: no monster left to stand by\n");
+            return kFailed;
+        }
+    } else {
+        WalkToward(gtVerb.tRoam);
+    }
     return kRunning;
 }
 
@@ -1781,7 +1823,7 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
     static const char* const aVerbs[] = {"waitfor", "timeout", "state", "look", "items", "presets", "goto",
                                          "npc", "object", "travel", "kill", "clear", "pickup", "use", "end",
                                          "mark", "expect", "equip", "loot", "trade", "pick", "price", "put",
-                                         "menu", "hurt", "corpse", "strike"};
+                                         "menu", "hurt", "mercfight", "corpse", "strike"};
     bool bOurs = false;
     for (const char* sz : aVerbs) {
         bOurs = bOurs || !strcmp(sz, szVerb);
@@ -1881,38 +1923,35 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
         }
     } else if (!strcmp(szVerb, "hurt")) {
         // Stand by the nearest monster, without attacking it, until life has been lost.
-        D2UnitStrc* pNear = nullptr;
-        Point tMe = Pos(pPlayer);
-        ForUnits([&](D2UnitStrc* pUnit) {
-            if (IsEnemy(pUnit) && !Skipped(pUnit->nUnitGUID) && RoomLevel(UnitGetRoom(pUnit)) == Area() &&
-                (!pNear || Dist(tMe, Pos(pUnit)) < Dist(tMe, Pos(pNear)))) {
-                pNear = pUnit;
-            }
-        });
-        // One that has not landed a hit in 20 s (out of reach, or a poor aim) is passed over.
-        if (pNear && pNear->nUnitGUID != gtVerb.nTarget) {
-            gtVerb.nTarget = pNear->nUnitGUID;
-            gtVerb.nTargetSince = gnNow;
-        } else if (pNear && gnNow > gtVerb.nTargetSince + 20000 && gtVerb.nSkip < 256) {
-            gtVerb.aSkip[gtVerb.nSkip++] = gtVerb.nTarget;
-        }
         if (Stat(pPlayer, UNITSTAT_hitpoints) < Stat(pPlayer, UNITSTAT_maxhp)) {
             eStatus = kDone;
-        } else if (pNear) {
-            if (Dist(tMe, Pos(pNear)) > 3) {
-                WalkToward(Pos(pNear));
-            }
-        } else if (!gtVerb.tRoam.nX || Dist(tMe, gtVerb.tRoam) < 12 || gnNow > gtVerb.nRoamSince + 25000) {
-            if (gtVerb.tRoam.nX) {
-                Visit(gtVerb.tRoam);
-            }
-            gtVerb.nRoamSince = gnNow;
-            if (!NextRoom(&gtVerb.tRoam)) {
-                fprintf(stderr, "script: no monster left to be hit by\n");
-                eStatus = kFailed;
-            }
         } else {
-            WalkToward(gtVerb.tRoam);
+            eStatus = StandByMonster();
+        }
+    } else if (!strcmp(szVerb, "mercfight")) {
+        if (bFirst) {
+            gtVerb.nLevel = gnMercAttacks;
+            gtVerb.nFromArea = Area();
+            gtVerb.nProgress = gnNow;
+        }
+        Point tMe = Pos(pPlayer);
+        const int nAway = Dist(tMe, gtMercAt);
+        // She follows from 24 subtiles on. Farther behind, she is fetched, all the way.
+        gtVerb.bFetch = gtMercAt.nX && nAway > (gtVerb.bFetch ? 4 : 28);
+        if (Merc() || nAway > 6) {
+            gtVerb.nProgress = gnNow;
+        }
+        if (gnMercAttacks > gtVerb.nLevel) {
+            eStatus = kDone;
+        } else if (gnNow > gtVerb.nProgress + 10000) {
+            fprintf(stderr, "script: the hireling is not where she was last seen\n");
+            eStatus = kFailed;
+        } else if (gtVerb.bFetch) {
+            WalkToward(gtMercAt);
+        } else if (Area() != gtVerb.nFromArea) {
+            eStatus = Travel(gtVerb.nFromArea) == kFailed ? kFailed : kRunning;
+        } else {
+            eStatus = StandByMonster();
         }
     } else if (!strcmp(szVerb, "corpse")) {
         D2UnitStrc* pBody = Corpse();

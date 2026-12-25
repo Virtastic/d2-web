@@ -22,8 +22,8 @@
 22200 state hired
 22300 shot /shots/hired.bmp
 # Into the Blood Moor: she comes along. How far is chance: one left behind in a room no player is in
-# stops thinking and is not seen, until a warp brings her back. So she is asked for next to the player
-# after the town portal, and for her attacks once both fights are over.
+# stops thinking and is not seen, until the player or a warp comes for her. So she is asked for next to
+# the player after the town portal, and for an attack in a fight the player stays near her for.
 23000 travel 2
 23100 expect merc == 1
 23200 kill 15
@@ -79,12 +79,14 @@
 27400 expect gold == mark-price
 27500 expect dur:sst:body == maxdur:sst:body
 27600 key Escape
-# Wear it down again, then repair all.
+# Out again, with her: she fights too.
 28000 travel 2
+28010 mercfight
+28020 expect mercattacks > 0
+# Wear it down again, then repair all.
 28050 travel 3
 28100 kill damaged
 28200 expect dur:sst:body < maxdur:sst:body
-28220 expect mercattacks > 0
 28250 travel 2
 28300 travel 1
 28400 npc charsi

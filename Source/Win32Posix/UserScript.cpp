@@ -273,7 +273,7 @@ bool IsGameVerb(const char* szVerb) {
     static const char* const aVerbs[] = {"waitfor", "timeout", "state", "look", "items", "presets", "goto",
                                          "npc", "object", "travel", "kill", "clear", "pickup", "use", "end",
                                          "mark", "expect", "equip", "loot", "trade", "pick", "price", "put",
-                                         "menu", "hurt", "corpse", "strike"};
+                                         "menu", "hurt", "mercfight", "corpse", "strike"};
     for (const char* sz : aVerbs) {
         if (!strcmp(sz, szVerb)) {
             return true;
