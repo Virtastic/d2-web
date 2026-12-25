@@ -60,7 +60,56 @@ fetch() {
 # Every variable d2-host remembers, taken out of the environment: what is left is what was saved.
 without_settings() {
   env -u D2_DATA -u D2_NAME -u D2_PORT -u D2_BIND -u D2_ASSETS -u D2_ACCESS -u D2_URL -u D2_REALM -u D2_UID -u D2_GID \
-    -u D2_NET -u D2_MAX_PER_IP -u D2_TRUSTED_PROXY -u D2_BACKGROUNDS -u D2_GAME_SERVER -u D2_PACKAGE_URL "$@"
+    -u D2_NET -u D2_MAX_PER_IP -u D2_TRUSTED_PROXY -u D2_BACKGROUNDS -u D2_GAME_SERVER -u D2_PACKAGE_URL \
+    -u D2_ASSETS_AT -u D2_ACCESS_AT "$@"
+}
+
+# One question on the terminal with numbered answers, the first taken by Enter. Prints the number.
+choice() {
+  local question="$1" answer number=1
+  shift
+  {
+    printf '\n%s\n' "$question"
+    for answer in "$@"; do
+      printf '  %d  %s\n' "$number" "$answer"
+      number=$((number + 1))
+    done
+  } >/dev/tty
+  while :; do
+    printf 'Your choice [1]: ' >/dev/tty
+    read -r answer </dev/tty || answer=
+    answer="${answer:-1}"
+    if [[ $answer =~ ^[1-9]$ ]] && [ "$answer" -le "$#" ]; then
+      printf '%s' "$answer"
+      return 0
+    fi
+    printf 'Type a number from 1 to %d.\n' "$#" >/dev/tty
+  done
+}
+
+# A first installation asks what the host has not said, where there is a terminal to ask on.
+questions() {
+  [ ! -e "$home/current" ] && [ ! -f "$home/settings" ] || return 0
+  { : </dev/tty; } 2>/dev/null || return 0
+  if [ -z "${D2_ASSETS+set}" ]; then
+    case "$(choice 'Where do the game files come from?' \
+      'This server hosts them: players open the page and play. Whoever gets in can also download your files.' \
+      'Players bring their own: each picks the files of their own copy, which stay on their computer.')" in
+      1) export D2_ASSETS=hosted ;;
+      2) export D2_ASSETS=own ;;
+    esac
+  fi
+  # Reachable from outside, a server that was told nothing lets in only the invited.
+  if [ -z "${D2_ACCESS+set}" ] && [ -z "${D2_BIND:-}" ] && [ -z "${D2_TRUSTED_PROXY:-}" ]; then
+    case "$(choice 'Who may play here?' \
+      'Only this computer, for now' \
+      'People I invite, each with a link of their own' \
+      'Anyone who has the address')" in
+      2) export D2_ACCESS=invited ;;
+      3) export D2_ACCESS=open ;;
+    esac
+  fi
+  printf '\nBoth can be changed later, on the server'"'"'s admin page.\n\n' >/dev/tty
 }
 
 # On the way out: the download goes, and so does a D2_HOME in which nothing got installed.
@@ -115,6 +164,7 @@ main() {
   else
     [ -z "$(running "$name")" ] || die "a server named $name is already running and was not installed here: stop it, or give another D2_NAME."
   fi
+  questions
 
   mkdir -p "$home/versions"
   home="$(cd "$home" && pwd)"
@@ -157,7 +207,7 @@ main() {
       docker image rm "$name:${old##*/}" "$name-realm:${old##*/}" >/dev/null 2>&1 || true
       rm -rf "$old"
     done
-    say "installed version $version. Commands: $home/d2-host status | logs | stop | start | invite <name> | update | uninstall"
+    say "installed version $version. Commands: $home/d2-host status | logs | stop | start | admin | invite <name> | update | uninstall"
     return 0
   fi
 

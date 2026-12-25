@@ -4,6 +4,7 @@
 #   d2-host <folder with your .mpq files>     check the folder and start (from source: build first)
 #   d2-host stop | status | logs
 #   d2-host start                             installed: start again, with the remembered folder
+#   d2-host admin                             a link to your page with the server's settings
 #   d2-host invite <name> | invites | uninvite <name>
 #   d2-host reset-password <account>          a one-time code for a player who forgot theirs
 #   d2-host update                            installed: fetch the newest package and start it
@@ -21,7 +22,13 @@ die() {
 # A package (selfhost/pack) holds VERSION and lies in <home>/versions/<version>. It builds nothing,
 # names its images after its version and remembers the settings in <home>/settings.
 remembered=(D2_DATA D2_NAME D2_PORT D2_BIND D2_ASSETS D2_ACCESS D2_URL D2_REALM D2_UID D2_GID D2_NET
-  D2_MAX_PER_IP D2_TRUSTED_PROXY D2_BACKGROUNDS D2_GAME_SERVER D2_PACKAGE_URL)
+  D2_MAX_PER_IP D2_TRUSTED_PROXY D2_BACKGROUNDS D2_GAME_SERVER D2_PACKAGE_URL D2_ASSETS_AT D2_ACCESS_AT)
+# The admin page changes these two as well, and the last word counts (web/settings.mjs): when one
+# was given here. An update passes on what was remembered with its time, which is not a new word.
+for key in D2_ASSETS D2_ACCESS; do
+  at="${key}_AT"
+  if [ -n "${!key+set}" ] && [ -z "${!at+set}" ]; then export "$at=$(date +%s)"; fi
+done
 if [ -f "$root/VERSION" ]; then
   version="$(cat "$root/VERSION")"
   home="$(cd "$root/../.." && pwd)"
@@ -70,7 +77,7 @@ case "$realm" in
 esac
 
 usage() {
-  sed -n '2,12s/^# \{0,1\}//p' "$self"
+  sed -n '2,13s/^# \{0,1\}//p' "$self"
   exit 2
 }
 
@@ -153,7 +160,7 @@ case "${1:-}" in
   stop) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm down ;;
   status) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm ps ;;
   logs) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm logs -f ;;
-  invite|invites|uninvite)
+  admin|invite|invites|uninvite)
     D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile admin run --rm --no-deps -T --quiet-pull admin "$@" ;;
   reset-password)
     [ "$#" -eq 2 ] || die "usage: $me reset-password <account>"
@@ -212,7 +219,7 @@ fi
 save
 # The server names the command as the source tree has it.
 log="$("${compose[@]}" logs --no-log-prefix web)"
-printf '%s\n' "$log" | tail -n 6 | sed "s|selfhost/d2-host|$me|g"
+printf '%s\n' "$log" | tail -n 7 | sed "s|selfhost/d2-host|$me|g"
 if grep -q '^d2-host: access: invited only' <<<"$log"; then
   echo "d2-host: only the invited get in. $me invite <name> prints a person's link."
 else

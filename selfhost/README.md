@@ -37,10 +37,14 @@ they are never copied into an image.
 3. Unpacks it into `~/.local/share/d2-host` (`D2_HOME` names another folder), makes the two images from it, checks
    your folder, starts the server and waits until it is healthy.
 
-Without a folder argument it asks for one when there is a terminal. The server starts again with the machine unless
-you stop it. The command is then `~/.local/share/d2-host/d2-host`:
+Without a folder argument it asks for one when there is a terminal. The first time it also asks there whether the
+server hosts the game files or players bring their own, and who may play; Enter takes the first answer. Given
+`D2_ASSETS` and `D2_ACCESS` (*Settings*), or without a terminal, it asks nothing.
+
+The server starts again with the machine unless you stop it. The command is then `~/.local/share/d2-host/d2-host`:
 
     d2-host status | logs | stop | start
+    d2-host admin
     d2-host invite <name> | invites | uninvite <name>
     d2-host reset-password <account>
     d2-host update | uninstall
@@ -64,6 +68,24 @@ received it. Back the accounts up first all the same (*Characters and backup*).
 removes the containers, the images and the installed files, and keeps the Docker volumes with the realm accounts,
 characters and invitations, and the settings, so that installing again finds them. It prints the volumes' names and
 where Docker keeps them. `d2-host uninstall --delete-accounts` deletes those too. Your game folder is never touched.
+
+## The admin page
+
+    d2-host admin
+
+prints a link to `/admin` on your server, once. The page asks whether this server hosts the game files or players
+bring their own, and who may play here; later it shows both as settings, with the invitations. A change is in effect
+at once and stays after a restart or an update. Hosting the files needs all of them in your folder: the page says
+which are missing.
+
+- The link is yours alone: whoever has it can change the server. `d2-host admin` again makes a new one and ends the
+  old one everywhere; `d2-host admin off` ends it without a new one. A browser that opened it stays in for 30 days.
+- Going from hosted files to the players' own takes the files away from games in progress; those players reload the
+  page. Going from open to invited disconnects whoever has no invitation.
+- `D2_ASSETS` and `D2_ACCESS` given to `d2-host` are the same two settings. The last one said counts, on the page or
+  on the command line. Everything else in the table below is set on the command line only.
+- Anyone may open `/admin`, and without the link sees only a box to paste it in. Ten wrong codes from one address in
+  five minutes make it wait.
 
 ## Settings
 
@@ -96,7 +118,7 @@ machine lets in only the people you invite:
     d2-host invites            # the names, when each was made and last used
     d2-host uninvite anna      # ends it
 
-These work once the server has been started (they use its image), running or stopped.
+These work once the server has been started (they use its image), running or stopped. The admin page does the same.
 Send each person their own link, privately. Opening it gives that browser a cookie for a year and goes on to the
 game; a browser without one gets a page saying that an invitation is needed, where the link or the code after its
 `#` can be pasted, and nothing else of the server. `uninvite` works while the server runs: within a second the

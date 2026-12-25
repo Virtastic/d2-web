@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Server settings</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+  <h1 id="title">Server settings</h1>
+  <p id="lead"></p>
+
+  <form id="enter" hidden>
+    <p>Run <code>d2-host admin</code> on the server and open the link it prints, or paste it here.</p>
+    <div class="row">
+      <input id="code" type="password" autocomplete="off" spellcheck="false" aria-label="Admin link or code" placeholder="Link or code">
+      <button type="submit">Enter</button>
+    </div>
+  </form>
+
+  <form id="settings" hidden>
+    <fieldset id="assets">
+      <legend>Where do the game files come from?</legend>
+      <label><input type="radio" name="assets" value="hosted">
+        <span><b>This server hosts them</b>
+        Players open the page and play. The game reads your .mpq files from this server, so whoever gets in can also download them.</span></label>
+      <label><input type="radio" name="assets" value="own">
+        <span><b>Players bring their own</b>
+        Each player picks the files of their own copy on the title screen. The files stay on their computer; this server hands out only the 1.14d patch and the title screen's pictures.</span></label>
+      <div id="missing" class="warn" hidden>
+        <p>This server cannot host the files yet:</p>
+        <ul></ul>
+        <p>Put them in the game folder and reload this page.</p>
+      </div>
+    </fieldset>
+
+    <fieldset id="access">
+      <legend>Who may play here?</legend>
+      <label id="here"><input type="radio" name="access" value="">
+        <span><b>Only this computer</b>
+        Nobody else gets in until you choose one of the others.</span></label>
+      <label><input type="radio" name="access" value="invited">
+        <span><b>People I invite</b>
+        Each person gets a link of their own, which you can end at any time. You need one too, to play.</span></label>
+      <label><input type="radio" name="access" value="open">
+        <span><b>Anyone who has the address</b>
+        No invitation is asked for.</span></label>
+    </fieldset>
+
+    <p id="caution" class="warn" hidden>With these two choices anyone who finds the address can download your game files. Let players bring their own, or invite people.</p>
+    <p id="cut" class="warn" hidden>Players who are in a game now lose the files it reads, and have to reload the page.</p>
+    <p id="out" class="warn" hidden>Players who are in without an invitation are disconnected.</p>
+    <div class="row">
+      <button type="button" id="back">Back</button>
+      <button type="submit" id="save">Save</button>
+      <span id="saved" role="status"></span>
+    </div>
+  </form>
+
+  <section id="people" hidden>
+    <h2>Invitations</h2>
+    <p id="unused" hidden>This server asks nobody for an invitation at the moment.</p>
+    <form id="invite" class="row">
+      <input id="name" maxlength="32" autocomplete="off" spellcheck="false" aria-label="Name" placeholder="Name, for example anna">
+      <button type="submit">Create link</button>
+    </form>
+    <div id="link" hidden>
+      <p>The link for <b id="whose"></b>. It is shown only now: send it to them privately.</p>
+      <div class="row"><input id="url" readonly aria-label="Invitation link"><button type="button" id="copy">Copy</button></div>
+    </div>
+    <ul id="list"></ul>
+  </section>
+
+  <p id="note" role="alert"></p>
+  <p id="about" hidden></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const show = (id, on) => { $(id).hidden = !on; };
+const WIZARD = 'd2setup';
+let state = null;
+let step = 0;  // of the setup: 1 the files, 2 the people; 0 the settings all at once
+
+async function ask(path, what) {
+  const answer = await fetch(`admin/${path}`, what === undefined ? { cache: 'no-store' }
+    : { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: typeof what === 'string' ? what : JSON.stringify(what), cache: 'no-store' });
+  const text = await answer.text();
+  let said = {};
+  try { said = JSON.parse(text); } catch { /* an empty answer, or a proxy's page */ }
+  return { status: answer.status, said };
+}
+
+function note(text) { $('note').textContent = text; }
+
+// Runs one request: what fails is said, and a session that ended asks for the link again.
+async function run(work) {
+  note('');
+  $('saved').textContent = '';
+  try {
+    const { status, said } = await work();
+    if (status === 401 || said.locked) { locked(); return null; }
+    if (status === 200) return said;
+    note([said.error ?? `The server answered with an error (${status}).`, ...said.list ?? []].join(' '));
+  } catch { note('The server did not answer. Try again.'); }
+  return null;
+}
+
+function locked() {
+  state = null;
+  $('title').textContent = 'Server settings';
+  $('lead').textContent = 'Only the host of this server gets in here.';
+  show('enter', true);
+  for (const id of ['settings', 'people', 'about']) show(id, false);
+}
+
+const picked = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
+const pick = (name, value) => { document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true; };
+const accessNow = () => (state.access === 'open' && !state.decided.access ? '' : state.access);
+
+// What the two questions' answers mean, and which buttons there are.
+function weigh() {
+  const assets = picked('assets');
+  const access = picked('access');
+  const people = step !== 1;
+  show('caution', people && assets === 'hosted' && access === 'open');
+  show('cut', !step && assets === 'own' && state.assets === 'hosted');
+  show('out', !step && access === 'invited' && state.access === 'open');
+  show('back', step === 2);
+  $('save').textContent = step === 1 ? 'Next' : step ? 'Finish' : 'Save';
+  $('save').disabled = !step && assets === state.assets && access === accessNow();
+}
+
+function fill() {
+  pick('assets', state.assets);
+  pick('access', accessNow());
+  const missing = state.assets !== 'hosted' && state.missing.length > 0;
+  document.querySelector('input[value="hosted"]').disabled = missing;
+  show('missing', missing);
+  $('missing').querySelector('ul').replaceChildren(...state.missing.map((text) => line(text)));
+}
+
+function line(text) {
+  const item = document.createElement('li');
+  item.textContent = text;
+  return item;
+}
+
+function draw() {
+  show('enter', false);
+  show('settings', true);
+  show('assets', step !== 2);
+  show('access', step !== 1);
+  show('here', accessNow() === '');
+  show('people', !step);
+  show('about', !step);
+  $('title').textContent = step ? 'Set up your server' : 'Server settings';
+  $('lead').textContent = step ? `Question ${step} of 2. You can change both answers here later.` : '';
+  $('about').textContent = `Players open ${state.url}. ${state.realm ? 'Battle.net play is on.' : 'Battle.net play is off.'}`;
+  show('unused', state.access !== 'invited');
+  const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
+  $('list').replaceChildren(...state.invites.map(({ name, made, used }) => {
+    const item = line('');
+    const who = document.createElement('b');
+    who.textContent = name;
+    const times = document.createElement('span');
+    times.textContent = `made ${when(made)}, last used ${when(used)}`;
+    const end = document.createElement('button');
+    end.type = 'button';
+    end.textContent = 'Remove';
+    end.setAttribute('aria-label', `Remove ${name}`);
+    end.addEventListener('click', () => {
+      if (end.textContent === 'Remove') {
+        end.textContent = 'Remove for good?';
+        end.setAttribute('aria-label', `Remove ${name} for good?`);
+        return;
+      }
+      run(() => ask('uninvite', { name })).then((said) => { if (said) { state = said; if ($('whose').textContent === name) show('link', false); draw(); } });
+    });
+    item.append(who, times, end);
+    return item;
+  }));
+  weigh();
+}
+
+async function load() {
+  const said = await run(() => ask('state'));
+  if (!said) return;
+  state = said;
+  let done = null;
+  try { done = localStorage.getItem(WIZARD); } catch { /* no storage: asked again next time */ }
+  step = state.decided.assets || done ? 0 : 1;
+  fill();
+  draw();
+}
+
+$('settings').addEventListener('change', weigh);
+$('back').addEventListener('click', () => { step = 1; draw(); });
+$('settings').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state) return;
+  if (step === 1) { step = 2; draw(); return; }
+  const wanted = { assets: picked('assets'), access: picked('access') };
+  const changes = {};
+  // The setup writes the answers down even where they are what the server does already.
+  if (step || wanted.assets !== state.assets) changes.D2_ASSETS = wanted.assets;
+  if (wanted.access && (step || wanted.access !== accessNow())) changes.D2_ACCESS = wanted.access;
+  if (!Object.keys(changes).length) return;
+  $('save').disabled = true;
+  const said = await run(() => ask('settings', changes));
+  if (!state) return;
+  if (said) {
+    state = said;
+    if (step) { try { localStorage.setItem(WIZARD, 'done'); } catch { /* as above */ } }
+    step = 0;
+    fill();
+    draw();
+    $('saved').textContent = 'Saved. It is in effect now.';
+  } else weigh();
+});
+
+$('invite').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('name').value.trim();
+  const said = await run(() => ask('invite', { name }));
+  if (!said) return;
+  state = said;
+  $('name').value = '';
+  $('whose').textContent = name;
+  $('url').value = `${state.url.replace(/\/*$/, '/')}invite#${said.code}`;
+  $('copy').textContent = 'Copy';
+  show('link', true);
+  draw();
+});
+$('copy').addEventListener('click', async () => {
+  $('url').select();
+  try { await navigator.clipboard.writeText($('url').value); $('copy').textContent = 'Copied'; } catch { note('Copying was refused. The link is selected: copy it with Ctrl+C.'); }
+});
+
+async function enter(text) {
+  const code = text.slice(text.lastIndexOf('#') + 1).trim();
+  if (!code) return;
+  note('Checking');
+  try {
+    const { status } = await ask('enter', code);
+    if (status === 204) { await load(); return; }
+    locked();
+    note(status === 429 ? 'Too many tries. Wait a few minutes.' : 'That link does not work. "d2-host admin" prints a new one.');
+  } catch { locked(); note('The server did not answer. Try again.'); }
+}
+// The secret leaves the address, and the history, before anything else happens.
+function fromAddress() {
+  const { hash } = location;
+  if (!hash) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  enter(hash);
+  return true;
+}
+$('enter').addEventListener('submit', (e) => { e.preventDefault(); enter($('code').value); $('code').value = ''; });
+addEventListener('hashchange', fromAddress);
+if (!fromAddress()) load();
+</script>
+</body>
+</html>

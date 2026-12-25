@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 // Who may open a hosted server: the invitations, the cookie one is exchanged for, and the
-// commands selfhost/d2-host runs.
+// commands selfhost/d2-host runs. The host's own way in, to the admin page, works the same.
 //
-//   node web/access.mjs invite <name> | invites | uninvite <name>
+//   node web/access.mjs invite <name> | invites | uninvite <name> | admin [off]
 //
 // Kept in D2_ACCESS_DIR: "key" signs the cookies, invites/<name> holds one invitation (its id and
-// the hash of its secret, never the secret), used/<name> when it was last used, "url" the address
-// the server was started for. The commands only add and remove files and the server reads them at
-// each request, so the two need no lock and an invitation ends at once.
+// the hash of its secret, never the secret), used/<name> when it was last used, "admin" the same
+// for the admin page's one link, "url" the address the server was started for. The commands only
+// add and remove files and the server reads them at each request, so the two need no lock and an
+// invitation ends at once.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { playerAddress, plain } from './bridge.mjs';
+import { replace, withChoices } from './settings.mjs';
 
 const YEAR = 365 * 24 * 3600;  // seconds
+const MONTH = 30 * 24 * 3600;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 const WRONG = 10;  // wrong codes from one address in WINDOW_MS, as the realm counts passwords
 const WINDOW_MS = 5 * 60 * 1000;
@@ -103,15 +106,117 @@ export function invites(dir) {
   });
 }
 
-// The server's side. fronts: the trusted proxies (see bridge.mjs, playerAddress).
-export function gate(dir, { fronts = [], log = () => {}, now = Date.now } = {}) {
+// What signs the cookies, and the mark in their names: cookies ignore ports, so two servers on one
+// machine need names of their own.
+function seal(dir) {
   folders(dir);
   create(join(dir, 'key'), randomBytes(32).toString('hex'));
   const key = Buffer.from(readFileSync(join(dir, 'key'), 'utf8').trim(), 'hex');
   if (key.length !== 32) throw new Error(`${join(dir, 'key')} is not a key: remove it, and everybody opens their link again.`);
-  // Cookies ignore ports, so two servers on one machine need names of their own.
-  const cookie = `d2invite-${sha256(key).toString('hex').slice(0, 8)}`;
-  const sign = (text) => createHmac('sha256', key).update(text).digest('base64url');
+  return { mark: sha256(key).toString('hex').slice(0, 8), sign: (text) => createHmac('sha256', key).update(text).digest('base64url') };
+}
+
+// The values a request's cookies of one name have.
+function* cookies(req, name) {
+  for (const part of String(req.headers.cookie ?? '').split(';')) {
+    const at = part.indexOf('=');
+    if (part.slice(0, at).trim() === name) yield part.slice(at + 1).trim();
+  }
+}
+
+const https = (req, fronts) => fronts.includes(plain(req.socket.remoteAddress))
+  && String(req.headers['x-forwarded-proto'] ?? '').split(',').pop().trim() === 'https';
+
+// Wrong codes, counted by address.
+function limiter(now) {
+  const wrong = new Map();  // address -> times of its wrong codes
+  function waiting(address) {
+    const times = (wrong.get(address) ?? []).filter((t) => now() - t < WINDOW_MS);
+    if (times.length) wrong.set(address, times); else wrong.delete(address);
+    return times.length >= WRONG;
+  }
+  function count(address) {
+    if (!wrong.has(address) && wrong.size >= ADDRESSES) {
+      for (const known of [...wrong.keys()]) waiting(known);
+    }
+    if (wrong.has(address)) wrong.get(address).push(now());
+    else if (wrong.size < ADDRESSES) wrong.set(address, [now()]);
+  }
+  // A full table of running limits takes nobody new, as the realm's does.
+  const refusing = (address) => waiting(address) || (!wrong.has(address) && wrong.size >= ADDRESSES);
+  return { count, refusing };
+}
+
+// A posted text, no longer than BODY; null when it is, or does not arrive.
+export function body(req) {
+  return new Promise((done) => {
+    if (Number(req.headers['content-length'] ?? 0) > BODY) return done(null);
+    const parts = [];
+    let size = 0;
+    const slow = setTimeout(() => done(null), 10000);
+    req.on('data', (part) => {
+      size += part.length;
+      if (size > BODY) { req.pause(); clearTimeout(slow); done(null); } else parts.push(part);
+    });
+    req.on('end', () => { clearTimeout(slow); done(Buffer.concat(parts).toString('utf8').trim()); });
+    req.on('error', () => { clearTimeout(slow); done(null); });
+  });
+}
+
+// Whether a post comes from this server's own page: another site's must not use up a player's
+// tries from their own browser.
+export function ourPage({ headers: { origin, host } }) {
+  if (origin === undefined) return true;
+  try { return new URL(origin).host === host; } catch { return false; }  // "null"
+}
+
+// The admin page's one link: a new one ends the last, and every browser that opened it.
+export function makeAdmin(dir) {
+  folders(dir);
+  const code = randomBytes(16).toString('base64url');
+  replace(join(dir, 'admin'), JSON.stringify({ id: randomBytes(9).toString('base64url'), hash: sha256(code).toString('hex'), made: new Date().toISOString() }));
+  return code;
+}
+
+export function adminGate(dir, { fronts = [], log = () => {}, now = Date.now } = {}) {
+  const { mark, sign } = seal(dir);
+  const cookie = `d2admin-${mark}`;
+  const { count, refusing } = limiter(now);
+  const link = () => { try { return JSON.parse(readFileSync(join(dir, 'admin'), 'utf8')); } catch { return null; } };
+  // No invitation's name begins with "!", so an invitation's cookie never reads as this one.
+  const text = (id, expires) => `!admin.${id}.${expires}`;
+
+  function claims(req) {
+    for (const value of cookies(req, cookie)) {
+      const [id, expires, signed, ...more] = value.split('.');
+      if (!signed || more.length || !same(Buffer.from(signed), Buffer.from(sign(text(id, expires))))) continue;
+      if (now() / 1000 < Number(expires) && link()?.id === id) return true;
+    }
+    return false;
+  }
+
+  function redeem(req, code) {
+    const address = playerAddress(req, fronts);
+    if (refusing(address)) return { status: 429 };
+    const made = link();
+    if (!made || !same(sha256(code), Buffer.from(made.hash, 'hex'))) {
+      count(address);
+      log(`a wrong admin code from ${address}`);
+      return { status: 403 };
+    }
+    const expires = Math.floor(now() / 1000) + MONTH;
+    log(`the admin page was opened from ${address}`);
+    return { status: 204, cookie: `${cookie}=${made.id}.${expires}.${sign(text(made.id, expires))}; Path=/admin; Max-Age=${MONTH}; HttpOnly; SameSite=Strict${https(req, fronts) ? '; Secure' : ''}` };
+  }
+
+  return { claims, redeem };
+}
+
+// The server's side. fronts: the trusted proxies (see bridge.mjs, playerAddress).
+export function gate(dir, { fronts = [], log = () => {}, now = Date.now } = {}) {
+  const { mark, sign } = seal(dir);
+  const cookie = `d2invite-${mark}`;
+  const { count, refusing } = limiter(now);
 
   const touched = new Map();  // name -> when its last use was written down
   function used(name) {
@@ -137,10 +242,8 @@ export function gate(dir, { fronts = [], log = () => {}, now = Date.now } = {}) 
 
   // The invitation a request's cookie stands for, or null.
   function claims(req) {
-    for (const part of String(req.headers.cookie ?? '').split(';')) {
-      const at = part.indexOf('=');
-      if (part.slice(0, at).trim() !== cookie) continue;
-      const fields = part.slice(at + 1).trim().split('.');
+    for (const value of cookies(req, cookie)) {
+      const fields = value.split('.');
       if (fields.length !== 4) continue;
       const [name, id, expires, signed] = fields;
       if (!same(Buffer.from(signed), Buffer.from(sign(`${name}.${id}.${expires}`)))) continue;
@@ -167,25 +270,6 @@ export function gate(dir, { fronts = [], log = () => {}, now = Date.now } = {}) 
     }
   }, SWEEP_MS).unref();
 
-  const wrong = new Map();  // address -> times of its wrong codes
-  function waiting(address) {
-    const times = (wrong.get(address) ?? []).filter((t) => now() - t < WINDOW_MS);
-    if (times.length) wrong.set(address, times); else wrong.delete(address);
-    return times.length >= WRONG;
-  }
-  function count(address) {
-    if (!wrong.has(address) && wrong.size >= ADDRESSES) {
-      for (const known of [...wrong.keys()]) waiting(known);
-    }
-    if (wrong.has(address)) wrong.get(address).push(now());
-    else if (wrong.size < ADDRESSES) wrong.set(address, [now()]);
-  }
-  // A full table of running limits takes nobody new, as the realm's does.
-  const refusing = (address) => waiting(address) || (!wrong.has(address) && wrong.size >= ADDRESSES);
-
-  const https = (req) => fronts.includes(plain(req.socket.remoteAddress))
-    && String(req.headers['x-forwarded-proto'] ?? '').split(',').pop().trim() === 'https';
-
   // The answer to a code: { status, cookie? }. Every wrong one looks alike.
   function redeem(req, code) {
     const address = playerAddress(req, fronts);
@@ -204,38 +288,31 @@ export function gate(dir, { fronts = [], log = () => {}, now = Date.now } = {}) 
     const text = `${found.name}.${found.id}.${Math.floor(now() / 1000) + YEAR}`;
     used(found.name);
     log(`${found.name} opened their invitation from ${address}`);
-    return { status: 204, cookie: `${cookie}=${text}.${sign(text)}; Path=/; Max-Age=${YEAR}; HttpOnly; SameSite=Strict${https(req) ? '; Secure' : ''}` };
+    return { status: 204, cookie: `${cookie}=${text}.${sign(text)}; Path=/; Max-Age=${YEAR}; HttpOnly; SameSite=Strict${https(req, fronts) ? '; Secure' : ''}` };
   }
 
-  // A posted code, no longer than BODY; null when it is, or does not arrive.
-  function body(req) {
-    return new Promise((done) => {
-      if (Number(req.headers['content-length'] ?? 0) > BODY) return done(null);
-      const parts = [];
-      let size = 0;
-      const slow = setTimeout(() => done(null), 10000);
-      req.on('data', (part) => {
-        size += part.length;
-        if (size > BODY) { req.pause(); clearTimeout(slow); done(null); } else parts.push(part);
-      });
-      req.on('end', () => { clearTimeout(slow); done(Buffer.concat(parts).toString('utf8').trim()); });
-      req.on('error', () => { clearTimeout(slow); done(null); });
-    });
-  }
-
-  return { claims, hold, redeem, body, count: () => names(dir).length };
+  return { claims, hold, redeem, count: () => names(dir).length };
 }
 
 function command([what, name, ...more]) {
   const dir = accessDir();
-  if (what === 'invite' && name && !more.length) {
-    const code = invite(dir, name);
+  const link = (page, code) => {
     let url = process.env.D2_URL;
     try { url ||= readFileSync(join(dir, 'url'), 'utf8').trim(); } catch { /* never started */ }
-    url ||= 'http://localhost:8080/';
+    return `  ${(url || 'http://localhost:8080/').replace(/\/*$/, '/')}${page}#${code}\n`;
+  };
+  if (what === 'admin' && !name) {
+    console.log('The admin page. The link is shown this once and is yours alone: who has it can change this');
+    console.log('server until "admin" makes a new one or "admin off" ends it.\n');
+    console.log(link('admin', makeAdmin(dir)));
+  } else if (what === 'admin' && name === 'off' && !more.length) {
+    rmSync(join(dir, 'admin'), { force: true });
+    console.log('Nobody can open the admin page now. "admin" makes a new link.');
+  } else if (what === 'invite' && name && !more.length) {
+    const code = invite(dir, name);
     console.log(`Invitation for ${name}. The link is shown this once; who has it is in until "uninvite ${name}".\n`);
-    console.log(`  ${url.replace(/\/*$/, '/')}invite#${code}\n`);
-    if (accessMode(process.env).mode === 'open') {
+    console.log(link('invite', code));
+    if (accessMode(withChoices(process.env, dir)).mode === 'open') {
       console.log('Note: with these settings the server is open to anyone who reaches it. D2_ACCESS=invited closes it.');
     }
   } else if (what === 'invites' && !name) {
@@ -247,7 +324,7 @@ function command([what, name, ...more]) {
     if (!uninvite(dir, name)) throw new Error(`${name} is not invited.`);
     console.log(`${name} is no longer invited.`);
   } else {
-    throw new Error('use: invite <name> | invites | uninvite <name>');
+    throw new Error('use: invite <name> | invites | uninvite <name> | admin [off]');
   }
 }
 

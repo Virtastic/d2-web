@@ -23,10 +23,12 @@ services:
     volumes:
       - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:ro"
       - "${D2_BACKGROUNDS:-.}:/backgrounds:ro"  # this folder has no manifest.json: none
-      - access:/access  # the invitations and the cookies' key
+      - access:/access  # the invitations, the cookies' key and the admin page's choices
     environment:
-      D2_ASSETS: "${D2_ASSETS:-hosted}"
+      D2_ASSETS: "${D2_ASSETS:-}"  # empty: "hosted", and the admin page asks
+      D2_ASSETS_AT: "${D2_ASSETS_AT:-}"  # when it was given, set by d2-host
       D2_ACCESS: "${D2_ACCESS:-}"
+      D2_ACCESS_AT: "${D2_ACCESS_AT:-}"
       D2_BIND: "${D2_BIND:-127.0.0.1}"  # the published address: decides D2_ACCESS when unset
       D2_URL: "${D2_URL:-http://localhost:${D2_PORT:-8080}/}"
       D2_BACKGROUNDS: /backgrounds
@@ -52,12 +54,14 @@ services:
     network_mode: none
     command: ["--check"]
     environment:
-      D2_ASSETS: "${D2_ASSETS:-hosted}"  # which archives it asks for
+      D2_ASSETS: "${D2_ASSETS:-}"  # which archives it asks for, with the admin page's choice
+      D2_ASSETS_AT: "${D2_ASSETS_AT:-}"
     volumes:
       - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:ro"
+      - access:/access:ro
 
-  # "d2-host invite, invites, uninvite": the server's own image at the invitations, whether or not
-  # the server runs. Its output holds a link, so Docker keeps none of it.
+  # "d2-host admin, invite, invites, uninvite": the server's own image at the invitations, whether
+  # or not the server runs. Its output holds a link, so Docker keeps none of it.
   admin:
     profiles: [admin]
     image: ${D2_NAME:-d2-selfhost}:${D2_TAG:-local}
@@ -74,6 +78,7 @@ services:
       - access:/access
     environment:
       D2_ACCESS: "${D2_ACCESS:-}"
+      D2_ACCESS_AT: "${D2_ACCESS_AT:-}"
       D2_BIND: "${D2_BIND:-127.0.0.1}"
       D2_TRUSTED_PROXY: "${D2_TRUSTED_PROXY:-}"
       D2_URL: "${D2_URL:-}"  # unset: the one the server was started for
