@@ -59,9 +59,17 @@ std::vector<GameView> AllGames();
 /* Takes a character out of its game, saved as when a player leaves, and lets it into none it was
    on the way to. False when it was in neither. */
 bool KickCharacter(const std::string& sCharacter);
+/* The same for everybody. True once no character is in a game or on the way into one. */
+bool KickEveryone();
+/* Saves everybody in the game, puts them out and destroys it. False when there is none. */
+bool EndGame(const std::string& sName);
 
-/* Both answer with the client's own result codes (ChatDlg.cpp), 0 for success. */
-uint32_t CreateGame(const Conn& tConn, const GameParams& tParams, uint32_t& nId);
+/* Ends the ladder's games: everyone in them is saved and put out, before it returns. */
+void EndLadderGames();
+
+/* Both answer with the client's own result codes (ChatDlg.cpp), 0 for success. pWhy: what the
+   player is told where the rules of the realm refuse a game. */
+uint32_t CreateGame(const Conn& tConn, const GameParams& tParams, uint32_t& nId, std::string* pWhy = nullptr);
 uint32_t JoinGame(const Conn& tConn, const std::string& sName, const std::string& sPassword,
     uint32_t& nId, uint32_t& nHash);
 std::vector<GameEntry> ListGames(const Conn& tConn);

@@ -6,6 +6,7 @@
 #include "Realm.h"
 #include "Account.h"
 #include "Admin.h"
+#include "Restore.h"
 #include "Store.h"
 
 #include <arpa/inet.h>
@@ -407,7 +408,8 @@ bool OpenServices(const Config& tConfig) {
     signal(SIGINT, OnSignal);
     signal(SIGTERM, OnSignal);
     signal(SIGPIPE, SIG_IGN);
-    if (!StoreOpen(tConfig.sData)) {
+    /* A restore cut short is finished before anything makes or reads a file. */
+    if (!RestoreRecover(tConfig.sData) || !StoreOpen(tConfig.sData)) {
         return false;
     }
     gaListeners = {{tConfig.nBncsPort, SERVICE_BNCS, -1}, {tConfig.nMcpPort, SERVICE_MCP, -1}};

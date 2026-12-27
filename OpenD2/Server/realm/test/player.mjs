@@ -67,7 +67,7 @@ export class Player {
       if (await page.evaluate('navigator.gpu?.requestAdapter().then((a) => !!a)').catch(() => false)) break;
     }
     await page.viewport(800, 601);
-    await page.preload(`window.d2test = ${JSON.stringify({ args: this.args, script: '0 timeout 90\n', skipBootVideos: true })}; localStorage.setItem('d2wide', '800');`);
+    await page.preload(`window.d2test = ${JSON.stringify({ args: this.args, script: '0 timeout 90\n', skipBootVideos: true })}; if (self.origin !== 'null') localStorage.setItem('d2wide', '800');`);
     if (this.link) await page.navigate('about:blank');
     await page.navigate(this.link || this.url);
     // A link's page moves on to the game by itself: an ask made as it moves fails and is repeated.

@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -64,6 +65,19 @@ struct LadderRow {
 /* The ladder characters of one kind (0x04 hardcore, 0x20 expansion), most experience first;
    nClass -1 for all. The saves are read at most twice a minute. */
 std::vector<LadderRow> Ladder(uint32_t nKind, int nClass);
+/* A save's line, when it is a ladder character's; the board's order; and whether a line is of a kind and class. */
+bool LadderRowOf(const std::string& sName, const std::vector<uint8_t>& aData, LadderRow& tRow);
+bool LadderBefore(const LadderRow& x, const LadderRow& y);
+bool LadderKind(const LadderRow& tRow, uint32_t nKind, int nClass);
+/* The characters the host keeps off the board (seasons/off), by name, with whose they were. */
+std::map<std::string, std::string> OffLadder();
+/* The board is read anew when next asked for. */
+void ForgetLadder();
+/* Whether a season is ending (AdminSeason.cpp). */
+bool SeasonChanging();
+/* Takes the ladder flag from a save, by its path in the data folder; every other byte and its time
+   stay as they were. */
+bool EndLadder(const std::string& sPath);
 
 /* A classic character becomes an expansion one, for good. */
 bool UpgradeCharacter(const std::string& sAccount, const std::string& sName);
@@ -72,11 +86,26 @@ bool UpgradeCharacter(const std::string& sAccount, const std::string& sName);
    writing an empty one removes it. Never written for an account that does not exist. */
 std::string ReadAccountFile(const std::string& sAccount, const char* szSuffix);
 bool WriteAccountFile(const std::string& sAccount, const char* szSuffix, const std::string& sData);
-/* Whether the host has banned it (Account.h). */
+/* Whether the host has banned it (Account.h), and until when (0: for good) and why. */
+struct AccountBan {
+    int64_t nUntil = 0;
+    std::string sReason;
+};
+bool ReadBan(const std::string& sAccount, AccountBan& tBan);
 bool Banned(const std::string& sAccount);
+/* The accounts a ban is kept for, those that have run out included. */
+std::vector<std::string> BanFiles();
 /* A file of the host's own in the data folder, such as motd.txt; writing an empty one removes it. */
 std::string ReadHostFile(const char* szName, size_t nMax = 1024);
 bool WriteHostFile(const char* szName, const std::string& sData);
+bool MakeHostFolder(const std::string& sName);
+/* Adds to the end of one, on the disk when it returns. */
+bool AppendHostFile(const std::string& sName, const std::string& sData);
+/* Removes a folder of files, as much of it as there is time for until nUntilMs (NowMs); true once
+   it is gone. */
+bool RemoveHostFolder(const std::string& sName, int64_t nUntilMs);
+/* A second name in the data folder for a file that is there; true also when the name is taken. */
+bool LinkHostFile(const std::string& sFrom, const std::string& sTo);
 
 /* For the host (Admin.cpp). Accounts by name, in lower case. */
 std::vector<std::string> ListAccounts();
@@ -91,6 +120,10 @@ bool DeleteAccount(const std::string& sAccount);
    before what is in it), and one of them with the time it was written. */
 std::vector<std::string> DataFiles();
 bool ReadDataFile(const std::string& sPath, std::string& sData, int64_t& nTime);
+/* The files have been put back from a backup, or a season has begun to end: whatever keeps some
+   of them in memory reads them again once this number has changed. */
+uint32_t DataGeneration();
+void DataReplaced();
 
 /* Whom a limit counts: an IPv4 address, or the /64 a player has of IPv6. */
 std::string Guesser(const std::string& sIp);

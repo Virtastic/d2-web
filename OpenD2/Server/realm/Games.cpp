@@ -4,10 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <list>
 #include <map>
 
 #include "Games.h"
+#include "Rules.h"
 #include "Store.h"
 #include "opend2/server.h"
 
@@ -209,9 +211,27 @@ void OD2_CALL OnLog(void*, int32_t nLevel, const char* szMessage) {
 
 int32_t OD2_CALL OnTick(void*) { return !PollServices(0); }
 
+/* Why the rules refuse a new game of this kind, or empty. */
+std::string Refused(uint32_t nStatus) {
+    const RealmRules& tRules = Rules();
+    if ((nStatus & 0x40) && !tRules.bLadderGames) {
+        return "This realm takes no new ladder games.";
+    }
+    if ((nStatus & 0x04) && !tRules.bHardcoreGames) {
+        return "This realm takes no new hardcore games.";
+    }
+    if (!(nStatus & 0x20) && !tRules.bClassicGames) {
+        return "This realm takes no new classic games.";
+    }
+    if (tRules.nMaxGames && (int)gaGames.size() >= tRules.nMaxGames) {
+        return "This realm has as many games as it allows. Join one, or try again later.";
+    }
+    return std::string();
+}
+
 }  // namespace
 
-uint32_t CreateGame(const Conn& tConn, const GameParams& tParams, uint32_t& nId) {
+uint32_t CreateGame(const Conn& tConn, const GameParams& tParams, uint32_t& nId, std::string* pWhy) {
     uint32_t nStatus;
     int nProgression, nLevel;
     if (tParams.sName.empty() || !Printable(tParams.sName, 15) || !Printable(tParams.sPassword, 15) ||
@@ -225,6 +245,16 @@ uint32_t CreateGame(const Conn& tConn, const GameParams& tParams, uint32_t& nId)
     if (FindGame(tParams.sName)) {
         return 0x1f;
     }
+    const std::string sRefused = Refused(nStatus);
+    if (!sRefused.empty()) {
+        if (pWhy) {
+            *pWhy = sRefused;
+        }
+        return 0x22; /* "Error Creating Game": the client has no words for why */
+    }
+    if ((nStatus & 0x40) && SeasonChanging()) {
+        return 0x22; /* "Error Creating Game": no ladder games until the season has ended */
+    }
     if (!Allow("games by " + Lower(tConn.sAccount), 10, 10 * 60 * 1000) ||
         !Allow("games from " + Guesser(tConn.sIp), 30, 10 * 60 * 1000)) {
         return 0x20;
@@ -235,7 +265,8 @@ uint32_t CreateGame(const Conn& tConn, const GameParams& tParams, uint32_t& nId)
     tGame.sDescription = tParams.sDescription;
     tGame.nDifficulty = tParams.nDifficulty;
     tGame.nStatus = nStatus & kStatusKind;
-    tGame.nMaxPlayers = tParams.nMaxPlayers < 1 || tParams.nMaxPlayers > 8 ? 8 : tParams.nMaxPlayers;
+    tGame.nMaxPlayers = std::min(tParams.nMaxPlayers < 1 || tParams.nMaxPlayers > 8 ? 8 : tParams.nMaxPlayers,
+        Rules().nMaxPlayers);
     tGame.nLevelDiff = tParams.nLevelDiff;
     tGame.nMakerLevel = nLevel;
 
@@ -406,6 +437,41 @@ bool KickCharacter(const std::string& sCharacter) {
     gaTickets.remove_if([&sName](const Ticket& t) { return Lower(t.sCharacter) == sName; });
     /* The engine knows the character by the name it plays under, and finds it in any case. */
     return (gaSeats.count(sName) && od2_player_kick(gpServer, sCharacter.c_str()) == OD2_OK) || gaTickets.size() != nTickets;
+}
+
+void EndLadderGames() {
+    std::vector<uint32_t> aEnd; /* closing one takes it from the list */
+    for (const Game& tGame : gaGames) {
+        if (tGame.nStatus & 0x40) {
+            aEnd.push_back(tGame.nId);
+        }
+    }
+    for (uint32_t nId : aEnd) {
+        gaTickets.remove_if([nId](const Ticket& t) { return t.nGame == nId; });
+        od2_game_close(gpServer, nId);
+    }
+}
+
+bool EndGame(const std::string& sName) {
+    const Game* pGame = FindGame(sName);
+    if (!pGame) {
+        return false;
+    }
+    const uint32_t nId = pGame->nId; /* closing it takes it off the list */
+    gaTickets.remove_if([nId](const Ticket& t) { return t.nGame == nId; });
+    return od2_game_close(gpServer, nId) == OD2_OK;
+}
+
+bool KickEveryone() {
+    gaTickets.clear();
+    std::vector<std::string> aSeated; /* a leave takes its seat from the map */
+    for (const auto& tSeat : gaSeats) {
+        aSeated.push_back(tSeat.first);
+    }
+    for (const std::string& sName : aSeated) {
+        od2_player_kick(gpServer, sName.c_str());
+    }
+    return gaSeats.empty();
 }
 
 bool CharacterBusy(const std::string& sCharacter) {

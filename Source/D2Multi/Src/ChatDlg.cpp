@@ -3186,14 +3186,8 @@ BOOL __stdcall OnPressChatCommandsOK(D2ControlMsg * pControlMsg) {
 }
 
 void __stdcall RefreshGameNameDisplay() {
-    int nClearCount;
     BOOL bActive;
-    uint16_t awszGameNames[512];
     char aszGameNames[512];
-    for (nClearCount = 0; nClearCount < (int)_countof(awszGameNames); nClearCount++) {
-      awszGameNames[nClearCount] = L'\0';
-    }
-
     if (!pGameListCache) {
       return;
     }
@@ -3203,11 +3197,11 @@ void __stdcall RefreshGameNameDisplay() {
     pszNameNode = gpChatPlayerNameListHead;
     int nUsedLen = 0;
     while (pszNameNode) {
-      if (nUsedLen >= 0x200) {
+      if (nUsedLen >= 0x1ff) {
         break;
       }
 
-      strncat(aszGameNames, pszNameNode->szName, 0x200 - nUsedLen);
+      strncat(aszGameNames, pszNameNode->szName, 0x1ff - nUsedLen);
       int nLen = (int)strlen(aszGameNames);
       pszNameNode = pszNameNode->pNext;
       nUsedLen = nLen;
@@ -3220,8 +3214,8 @@ void __stdcall RefreshGameNameDisplay() {
     }
 
     D2Win::Src::D2WinMain::SetControlActive(ghWndGameNameEditBox, bActive);
-    D2Lang::Unicode::UNISYS::StringConvertCharToWchar(awszGameNames, aszGameNames, 0x200);
-    D2Win::Src::D2WinTextBox::SetText(pGameListCache, awszGameNames, 1, false, 0);
+    // Departs from the original game: each line by itself, because the box draws a text with line breaks out of order.
+    sAddMultiLineText(pGameListCache, 0, aszGameNames, 1);
 }
 
 void __stdcall FreePlayerNameList() {

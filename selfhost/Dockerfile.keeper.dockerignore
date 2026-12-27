@@ -1,0 +1,4 @@
+# Only the keeper's own files.
+*
+!selfhost/keeper
+selfhost/keeper/*.test.mjs

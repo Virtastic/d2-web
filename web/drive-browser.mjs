@@ -203,7 +203,10 @@ async function firefox({ profile, env, timeout, detached, gesture, args = [] }) 
       return () => send('browsingContext.close', { context: other });
     },
     errors: () => events.flatMap((e) => {
-      if (e.method === 'log.entryAdded' && e.params.level === 'error') return [e.params.text ?? ''];
+      if (e.method === 'log.entryAdded' && e.params.level === 'error') {
+        const at = e.params.stackTrace?.callFrames.map((f) => `${f.functionName}@${f.url}:${f.lineNumber + 1}`).slice(0, 4).join(' < ');
+        return [`${e.params.text ?? ''}${at ? ` (${at})` : ''}`];
+      }
       // Chromium logs these as errors itself.
       if (e.method === 'network.responseCompleted' && e.params.response.status >= 400) return [`Failed to load resource: status ${e.params.response.status} ${e.params.request.url}`];
       if (e.method === 'network.fetchError' && !/NS_BINDING_ABORTED/.test(e.params.errorText)) return [`Failed to load resource: ${e.params.errorText} ${e.params.request.url}`];

@@ -42,7 +42,12 @@ export function savesPages({ dir, accessDir, fronts = [], log = () => {}, who = 
   const inside = (folder) => { try { return readdirSync(folder); } catch { return []; } };
   const sizeOf = (path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0;
   let used = 0;
-  for (const player of players()) for (const file of inside(join(dir, player))) used += sizeOf(join(dir, player, file));
+  // Also after a restore has put other files in the folder.
+  function recount() {
+    used = 0;
+    for (const player of players()) for (const file of inside(join(dir, player))) used += sizeOf(join(dir, player, file));
+  }
+  recount();
 
   function mayBegin(address) {
     const at = now();
@@ -194,5 +199,5 @@ export function savesPages({ dir, accessDir, fronts = [], log = () => {}, who = 
     yield Buffer.alloc(1024);
   }
 
-  return { answer, kept, tar };
+  return { answer, kept, tar, recount };
 }

@@ -12,9 +12,14 @@
  *   kick <account>
  *   ban <account> <address>            address: 1 bans where they are connected from as well
  *   unban <account>
- *   delete <account>                   with its characters, for good
+ *   delete <account>                   with its characters, into the bin (Bin.h)
  *   news <text>                        motd.txt; empty removes it
  *   backup                             the data folder, as a tar file
+ *   restore <bytes>                    that many bytes of such a tar follow the line, to put back;
+ *   restore-account <account> <bytes>  everything, or one account. Answers {"ready":true} once whom
+ *                                      it touches are out, and waits for "go" (Restore.cpp)
+ *
+ * and those of its parts: AdminPlayers.cpp, AdminSeason.cpp, AdminChannels.cpp, AdminRules.cpp.
  *
  * The answer is JSON (but for backup), then the connection closes. {"error":"..."} is for the host
  * to read. It all runs on the server's thread, from its tick, and never waits.
@@ -34,8 +39,11 @@
 
 #include "Account.h"
 #include "Admin.h"
+#include "AdminParts.h"
+#include "Bin.h"
 #include "Games.h"
 #include "Realm.h"
+#include "Restore.h"
 #include "Store.h"
 
 namespace Realm {
@@ -57,13 +65,16 @@ struct Caller {
     bool bAnswered = false;
     bool bBackup = false;
     std::vector<std::string> aFiles; /* still to go into the backup, the next one last */
+    uint32_t nData = 0;              /* DataGeneration() when the backup began */
+    std::shared_ptr<Restore> pRestore;
 };
 
 int gnListener = -1;
 std::string gsPath;
 std::list<Caller> gaCallers;
 
-/* A JSON string. Bytes past ASCII, which a game's name may have, go as Latin-1. */
+}  // namespace
+
 std::string Quote(const std::string& s) {
     std::string r = "\"";
     for (char c : s) {
@@ -83,8 +94,10 @@ const char* Bool(bool b) { return b ? "true" : "false"; }
 
 std::string Error(const std::string& sWhat) { return "{\"error\":" + Quote(sWhat) + "}"; }
 
-std::vector<std::string> Words(const std::string& sLine) {
-    std::vector<std::string> aWords(1);
+namespace {
+
+Words Split(const std::string& sLine) {
+    Words aWords(1);
     auto Hex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
     for (size_t i = 0; i < sLine.size(); i++) {
         if (sLine[i] == ' ') {
@@ -99,7 +112,8 @@ std::vector<std::string> Words(const std::string& sLine) {
     return aWords;
 }
 
-/* The logon an account has now, or null. */
+}  // namespace
+
 Conn* LogonOf(const std::string& sAccount) {
     for (Conn& tConn : Connections()) {
         if (tConn.eService == SERVICE_BNCS && !tConn.bDead && Lower(tConn.sAccount) == Lower(sAccount)) {
@@ -109,8 +123,7 @@ Conn* LogonOf(const std::string& sAccount) {
     return nullptr;
 }
 
-/* A character as the save's header has it; empty when there is none. */
-std::string Character(const std::string& sAccount, const std::string& sName) {
+std::string CharacterJson(const std::string& sAccount, const std::string& sName) {
     std::vector<uint8_t> a;
     if (!LoadCharacterSave(sAccount, sName, a)) {
         return std::string();
@@ -120,6 +133,8 @@ std::string Character(const std::string& sAccount, const std::string& sName) {
         Bool(a[0x24] & 0x08) + ",\"expansion\":" + Bool(a[0x24] & 0x20) + ",\"ladder\":" + Bool(a[0x24] & 0x40) + "}";
 }
 
+namespace {
+
 std::string State() {
     std::string sOnline, sGames;
     for (const Conn& tConn : Connections()) {
@@ -127,7 +142,7 @@ std::string State() {
             continue;
         }
         bool bPrivate = false;
-        const std::string sCharacter = tConn.sCharacter.empty() ? "" : Character(tConn.sAccount, tConn.sCharacter);
+        const std::string sCharacter = tConn.sCharacter.empty() ? "" : CharacterJson(tConn.sAccount, tConn.sCharacter);
         const std::string sGame = tConn.sCharacter.empty() ? "" : GameOf(tConn.sCharacter, bPrivate);
         sOnline += (sOnline.empty() ? "" : ",") + ("{\"account\":" + Quote(tConn.sAccount)) + ",\"address\":" +
             Quote(tConn.sIp) + ",\"character\":" + (sCharacter.empty() ? "null" : sCharacter) + ",\"channel\":" +
@@ -163,7 +178,7 @@ std::string Accounts(size_t nFrom, const std::string& sQuery, bool bBanned) {
     for (size_t i = nFrom; i < aFound.size() && i - nFrom < kPage; i++) {
         std::string sCharacters;
         for (const std::string& sName : ListCharacters(aFound[i])) {
-            const std::string s = Character(aFound[i], sName);
+            const std::string s = CharacterJson(aFound[i], sName);
             sCharacters += (sCharacters.empty() || s.empty() ? "" : ",") + s;
         }
         sList += (sList.empty() ? "" : ",") + ("{\"name\":" + Quote(aFound[i])) + ",\"online\":" +
@@ -174,9 +189,9 @@ std::string Accounts(size_t nFrom, const std::string& sQuery, bool bBanned) {
         std::to_string(nFrom) + ",\"accounts\":[" + sList + "]}";
 }
 
-/* Ends an account's connections and takes its characters out of their games, saved as when a
-   player leaves. False when it had none. */
-bool Kick(const std::string& sAccount) {
+}  // namespace
+
+bool KickAccount(const std::string& sAccount) {
     bool bAny = false;
     for (Conn& tConn : Connections()) {
         if (!tConn.bDead && !tConn.sAccount.empty() && Lower(tConn.sAccount) == Lower(sAccount)) {
@@ -188,6 +203,8 @@ bool Kick(const std::string& sAccount) {
     }
     return bAny;
 }
+
+namespace {
 
 /* A file's place in a tar archive (POSIX ustar): its header, its bytes, and zeros to a whole
    block. A folder's name ends with a slash. */
@@ -218,7 +235,11 @@ void TarEntry(std::string& sOut, const std::string& sName, const std::string& sD
     sOut.append((512 - sData.size() % 512) % 512, '\0');
 }
 
-std::string Answer(const std::vector<std::string>& a) {
+std::string Answer(const Words& a) {
+    std::string sOut;
+    if (AnswerPlayers(a, sOut) || AnswerSeason(a, sOut) || AnswerChannels(a, sOut) || AnswerRules(a, sOut)) {
+        return sOut;
+    }
     const std::string& sWhat = a[0];
     if (sWhat == "state" && a.size() == 1) {
         return State();
@@ -245,7 +266,7 @@ std::string Answer(const std::vector<std::string>& a) {
         return sCode.empty() ? Error("The code could not be written.") : "{\"code\":" + Quote(sCode) + "}";
     }
     if (sWhat == "kick" && a.size() == 2) {
-        const bool bAny = Kick(sAccount);
+        const bool bAny = KickAccount(sAccount);
         Log("admin: kicked %s", sAccount.c_str());
         return std::string("{\"kicked\":") + Bool(bAny) + "}";
     }
@@ -255,7 +276,7 @@ std::string Answer(const std::vector<std::string>& a) {
         if (!Ban(sAccount, sAddress)) {
             return Error("The ban could not be written.");
         }
-        Kick(sAccount);
+        KickAccount(sAccount);
         Log("admin: banned %s%s%s", sAccount.c_str(), sAddress.empty() ? "" : " and ", sAddress.c_str());
         return std::string("{\"address\":") + Bool(!sAddress.empty()) + "}";
     }
@@ -265,14 +286,14 @@ std::string Answer(const std::vector<std::string>& a) {
         return bOk ? "{}" : Error("The ban could not be removed.");
     }
     if (sWhat == "delete" && a.size() == 2) {
-        Kick(sAccount);
+        KickAccount(sAccount);
         /* A game stores a character as it leaves, a moment after it was told to go. */
         for (const std::string& sName : ListCharacters(sAccount)) {
             if (CharacterBusy(sName)) {
                 return "{\"busy\":true}";
             }
         }
-        const bool bOk = Unban(sAccount) && DeleteAccount(sAccount);
+        const bool bOk = BinAccount(sAccount);
         Log("admin: account %s %s", sAccount.c_str(), bOk ? "deleted" : "NOT deleted");
         return bOk ? "{}" : Error("Not all of the account could be deleted.");
     }
@@ -298,13 +319,19 @@ void Take(Caller& tCaller) {
         const std::string sLine = tCaller.sIn.substr(0, nEnd);
         if (nEnd == std::string::npos || nEnd > kMaxRequest) {
             tCaller.sOut = Error("The request is too long.");
+        } else if (sLine == "backup" && SeasonChanging() && !SeasonStuck()) {
+            /* Half of one season and half of the next is no backup. */
+            tCaller.sOut = Error("The season is ending. Try again when it has.");
         } else if (sLine == "backup") {
             tCaller.bBackup = true;
             tCaller.aFiles = DataFiles();
+            tCaller.nData = DataGeneration();
             std::reverse(tCaller.aFiles.begin(), tCaller.aFiles.end());
             Log("admin: backup of %zu files", tCaller.aFiles.size());
+        } else if (!sLine.compare(0, 8, "restore ") || !sLine.compare(0, 16, "restore-account ")) {
+            tCaller.pRestore = StartRestore(Split(sLine), tCaller.sIn.substr(nEnd + 1), tCaller.sOut);
         } else {
-            tCaller.sOut = Answer(Words(sLine));
+            tCaller.sOut = Answer(Split(sLine));
         }
         return;
     }
@@ -317,7 +344,12 @@ void MoreBackup(Caller& tCaller) {
         std::string sData;
         int64_t nTime = 0;
         if (ReadDataFile(tCaller.aFiles.back(), sData, nTime)) { /* or deleted meanwhile */
-            TarEntry(tCaller.sOut, tCaller.aFiles.back(), sData, nTime);
+            /* What a restore would refuse would make the whole backup useless. */
+            if (DataPath(tCaller.aFiles.back(), sData.size())) {
+                TarEntry(tCaller.sOut, tCaller.aFiles.back(), sData, nTime);
+            } else {
+                Log("admin: %s is not the realm's, and not in the backup", tCaller.aFiles.back().c_str());
+            }
         }
         tCaller.aFiles.pop_back();
     }
@@ -328,6 +360,10 @@ void MoreBackup(Caller& tCaller) {
 }
 
 }  // namespace
+
+bool BackupRunning() {
+    return std::any_of(gaCallers.begin(), gaCallers.end(), [](const Caller& tCaller) { return tCaller.bBackup; });
+}
 
 void OpenAdmin(const std::string& sPath) {
     sockaddr_un tAddr = {};
@@ -356,6 +392,10 @@ void OpenAdmin(const std::string& sPath) {
 }
 
 void PollAdmin() {
+    TickPlayers();
+    TickSeason();
+    TickChannels();
+    TickRules();
     if (gnListener < 0) {
         return;
     }
@@ -376,8 +416,16 @@ void PollAdmin() {
         if (tCaller.bBackup) {
             MoreBackup(tCaller);
         }
-        bool bGone = false;
-        while (!tCaller.sOut.empty()) {
+        if (tCaller.pRestore) {
+            /* It has its own patience. */
+            tCaller.nMovedMs = NowMs();
+            if (!StepRestore(*tCaller.pRestore, tCaller.nFd, tCaller.sOut)) {
+                tCaller.pRestore.reset();
+            }
+        }
+        /* A backup half of before a restore or a season's end and half of after it is cut short instead. */
+        bool bGone = tCaller.bBackup && tCaller.nData != DataGeneration();
+        while (!bGone && !tCaller.sOut.empty()) {
             const ssize_t n = send(tCaller.nFd, tCaller.sOut.data(), tCaller.sOut.size(), MSG_NOSIGNAL);
             if (n <= 0) {
                 bGone = n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR;
@@ -386,7 +434,7 @@ void PollAdmin() {
             tCaller.sOut.erase(0, (size_t)n);
             tCaller.nMovedMs = NowMs();
         }
-        const bool bDone = tCaller.bAnswered && tCaller.sOut.empty() && !tCaller.bBackup;
+        const bool bDone = tCaller.bAnswered && tCaller.sOut.empty() && !tCaller.bBackup && !tCaller.pRestore;
         if (bDone || bGone || NowMs() - tCaller.nMovedMs > (tCaller.bAnswered ? kStalledMs : kSilentMs)) {
             close(tCaller.nFd);
             it = gaCallers.erase(it);

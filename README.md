@@ -27,15 +27,19 @@ stay on your computer.
 
 ## Host it
 
-Page and realm together, with one line on a Linux machine with Docker:
+Page and realm together, with one line on a Linux machine:
 
 ```sh
-curl -fsSL https://github.com/Virtastic/d2-web/releases/latest/download/install.sh | D2_PACKAGE_URL=https://github.com/Virtastic/d2-web/releases/latest/download bash -s -- /path/to/your/mpq-folder
+curl -fsSL https://github.com/Virtastic/d2-web/releases/latest/download/install.sh | bash
 ```
 
+It prints a link to your admin page. There you choose a password, send in your game files and say who may play. The same
+page runs the server afterwards: players and characters, the ladder and its seasons, chat channels, bans, backups,
+restarts and updates.
+
 Players make accounts on your realm, and their realm characters are kept on your server; so are their single-player
-characters when it hosts the game files. `d2-host admin` prints the link of your admin page. Who may come in, a public
-address, updates and backups: [selfhost/README.md](selfhost/README.md).
+characters when it hosts the game files. What the line does, a public address with HTTPS and every setting:
+[selfhost/README.md](selfhost/README.md).
 
 ## Build it
 

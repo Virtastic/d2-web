@@ -21,11 +21,15 @@ services:
     ports:
       - "${D2_BIND:-127.0.0.1}:${D2_PORT:-8080}:8080"
     volumes:
-      - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:ro"
+      # Read only, but for the installation's own game folder (D2_UPLOADS), filled on the admin page.
+      - "${D2_DATA:?set D2_DATA to the folder with your .mpq files}:/data:${D2_DATA_MODE:-ro}"
       - "${D2_BACKGROUNDS:-.}:/backgrounds:ro"  # this folder has no manifest.json: none
       - access:/access  # the invitations, the cookies' key, the admin page's choices, single-player characters
       - control:/control  # the realm's socket, for the admin page
+      - keeper:/keeper  # the keeper's socket
     environment:
+      D2_UPLOADS: "${D2_UPLOADS:-}"  # set by d2-host
+      D2_KEEPER_SOCKET: "${D2_KEEPER_SOCKET:-}"  # set by d2-host where the keeper runs
       D2_CONTROL: "${D2_CONTROL:-}"  # that socket, set by d2-host for D2_REALM=on
       D2_ASSETS: "${D2_ASSETS:-}"  # empty: "hosted", and the admin page asks
       D2_ASSETS_AT: "${D2_ASSETS_AT:-}"  # when it was given, set by d2-host
@@ -59,6 +63,7 @@ services:
     network_mode: none
     command: ["--check"]
     environment:
+      D2_UPLOADS: "${D2_UPLOADS:-}"
       D2_ASSETS: "${D2_ASSETS:-}"  # which archives it asks for, with the admin page's choice
       D2_ASSETS_AT: "${D2_ASSETS_AT:-}"
     volumes:
@@ -132,8 +137,77 @@ services:
       inner:
         ipv4_address: ${D2_NET:-172.31.62}.3
 
+  # Restart, update and settings from the admin page (D2_KEEPER=on). It alone has Docker's socket,
+  # which is as good as root on this machine: no port, not on the realm's network, and only the
+  # web server shares the socket it listens on.
+  keeper:
+    logging: *logging
+    profiles: [keeper]
+    build:
+      context: ..
+      dockerfile: selfhost/Dockerfile.keeper
+    image: ${D2_NAME:-d2-selfhost}-keeper:${D2_TAG:-local}
+    pull_policy: never
+    user: "${D2_KEEPER_USER:-${D2_UID:-1000}:${D2_GID:-1000}}"
+    group_add: ["${D2_DOCKER_GID:-65534}"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    tmpfs: [/tmp]
+    volumes:
+      - "${D2_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock"
+      - keeper:/keeper
+      # The installation, at the path it has on this machine: d2-host is run on it from inside.
+      - "${D2_HOME:-/nonexistent}:${D2_HOME:-/nonexistent}"
+      # The host's folders, which d2-host looks at, where they are not in the installation.
+      - "${D2_KEEPER_DATA:-/dev/null}:${D2_KEEPER_DATA:-/nodata}:ro"
+      - "${D2_KEEPER_BACKGROUNDS:-/dev/null}:${D2_KEEPER_BACKGROUNDS:-/nobackgrounds}:ro"
+    environment:
+      D2_HOME: "${D2_HOME:-}"
+      D2_NAME: "${D2_NAME:-d2-selfhost}"
+      D2_UID: "${D2_UID:-1000}"
+      D2_GID: "${D2_GID:-1000}"
+      D2_DOCKER_GID: "${D2_DOCKER_GID:-}"
+      D2_DOCKER_SOCK: "${D2_DOCKER_SOCK:-}"
+      D2_KEEPER_USER: "${D2_KEEPER_USER:-}"
+
+  # HTTPS (D2_HTTPS=on): Caddy gets the certificate for D2_URL's name and passes everything on to
+  # web, which then believes X-Forwarded-For from its address alone (compose.https.yaml).
+  https:
+    logging: *logging
+    profiles: [https]
+    image: caddy:2.11.9-alpine
+    user: "${D2_UID:-1000}:${D2_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    tmpfs: [/tmp]
+    volumes:
+      - "./Caddyfile:/etc/caddy/Caddyfile:ro"
+      # The certificates. At /var/tmp because a new volume takes that folder's mode, which lets
+      # the server's user write it.
+      - caddy:/var/tmp
+      - "${D2_ACME_ROOT:-/dev/null}:/ca.pem:ro"
+    environment:
+      XDG_DATA_HOME: /var/tmp
+      XDG_CONFIG_HOME: /tmp
+      D2_HOST: "${D2_HOST:-localhost}"
+      # For tests: another certificate authority, and the root to trust it by.
+      D2_ACME: "${D2_ACME_CA:+acme_ca ${D2_ACME_CA:-}}"
+      D2_ACME_TRUST: "${D2_ACME_ROOT:+acme_ca_root /ca.pem}"
+    networks:
+      front:
+        ipv4_address: ${D2_FRONT:-172.31.63}.3
+
 networks:
   default:
+  front:
+    ipam:
+      config:
+        - subnet: ${D2_FRONT:-172.31.63}.0/24
   inner:
     internal: true
     ipam:
@@ -144,3 +218,5 @@ volumes:
   accounts:
   access:
   control:
+  keeper:
+  caddy:

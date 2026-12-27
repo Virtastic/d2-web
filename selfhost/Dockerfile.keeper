@@ -1,0 +1,17 @@
+# The keeper (selfhost/keeper): Docker's own command line, and what d2-host and install.sh call.
+# It alone is given the Docker socket.
+FROM docker:cli AS docker
+
+FROM node:24-alpine
+RUN apk add --no-cache bash coreutils curl tar gzip
+COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/
+COPY selfhost/keeper /app
+# The socket's volume takes this folder's mode when Docker first makes it, as the others' do.
+RUN mkdir /keeper && chmod 1777 /keeper
+ENV NODE_ENV=production DOCKER_CONFIG=/tmp/docker HOME=/tmp
+USER node
+# A request that is no request: the answer shows that it listens, and asks Docker for nothing.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s \
+  CMD ["node", "-e", "require('net').connect(process.env.D2_KEEPER_SOCKET||'/keeper/keeper.sock').on('data',()=>process.exit(0)).on('error',()=>process.exit(1)).write('\\n')"]
+ENTRYPOINT ["node", "/app/keeper.mjs"]

@@ -18,12 +18,22 @@ die() {
   echo "d2-host: $*" >&2
   exit 2
 }
+# Whether this runs inside the server's own keeper container, which sees the installation at the
+# same path and no other folder of the machine.
+inside() { [ -f /.dockerenv ] && [ -f /app/job.mjs ]; }
+
+# A shell from before the user was added to the group docker takes the group for this command.
+if ! inside && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ] && [ -z "${D2_IN_SG:-}" ] &&
+  command -v sg >/dev/null && id -nG "$(id -un)" | tr ' ' '\n' | grep -qx docker &&
+  ! id -nG | tr ' ' '\n' | grep -qx docker; then
+  D2_IN_SG=1 exec sg docker -c "bash $(printf '%q ' "$self" "$@")"
+fi
 
 # A package (selfhost/pack) holds VERSION and lies in <home>/versions/<version>. It builds nothing,
 # names its images after its version and remembers the settings in <home>/settings.
 remembered=(D2_DATA D2_NAME D2_PORT D2_BIND D2_ASSETS D2_ACCESS D2_URL D2_REALM D2_UID D2_GID D2_NET
   D2_MAX_PER_IP D2_TRUSTED_PROXY D2_BACKGROUNDS D2_GAME_SERVER D2_PACKAGE_URL D2_ASSETS_AT D2_ACCESS_AT
-  D2_SAVES D2_SAVES_AT D2_USER_HEADER)
+  D2_SAVES D2_SAVES_AT D2_USER_HEADER D2_KEEPER D2_HTTPS D2_ACME_CA D2_ACME_ROOT D2_DOCKER_SOCK)
 # The admin page changes these three as well, and the last word counts (web/settings.mjs): when one
 # was given here. An update passes on what was remembered with its time, which is not a new word.
 for key in D2_ASSETS D2_ACCESS D2_SAVES; do
@@ -46,29 +56,40 @@ if [ -f "$root/VERSION" ]; then
   fi
 else
   version=
+  home=
   me=selfhost/d2-host
   unset D2_TAG
 fi
-# What save writes, taken before any default is filled in.
+# What save writes, taken before any default is filled in or anything is set for HTTPS.
 given=()
 for key in "${remembered[@]}"; do
   [ -n "${!key:-}" ] || continue
   [[ ${!key} != *$'\n'* ]] || die "$key holds a line break"
-  given+=("$key")
+  [ "$key" = D2_DATA ] || [ "$key" = D2_DOCKER_SOCK ] || given+=("$key=${!key}")
 done
 save() {
   [ -n "$version" ] || return 0
-  local key
   (
     umask 077
-    for key in "${given[@]}" D2_DATA; do printf '%s=%s\n' "$key" "${!key}"; done |
-      awk -F= '!seen[$1]++' >"$home/settings.new"
+    {
+      printf 'D2_DATA=%s\n' "$D2_DATA"
+      [ ${#given[@]} -eq 0 ] || printf '%s\n' "${given[@]}"
+      [ -z "${D2_DOCKER_SOCK:-}" ] || printf 'D2_DOCKER_SOCK=%s\n' "$D2_DOCKER_SOCK"
+    } >"$home/settings.new"
   )
   mv "$home/settings.new" "$home/settings"
 }
 
 name="${D2_NAME:-d2-selfhost}"
+keeper="${D2_KEEPER:-off}"
+https="${D2_HTTPS:-off}"
+[ "$keeper" = on ] || [ "$keeper" = off ] || die "D2_KEEPER is on or off, not $keeper"
+[ "$https" = on ] || [ "$https" = off ] || die "D2_HTTPS is on or off, not $https"
+[ "$keeper" = off ] || [ -n "$version" ] || die "D2_KEEPER=on is for an installed package"
 compose=(docker compose -f "$root/selfhost/compose.yaml")
+# Everything there may be, whatever is turned on now: to stop, to look and to remove.
+all=(docker compose -f "$root/selfhost/compose.yaml" -f "$root/selfhost/compose.https.yaml"
+  --profile realm --profile keeper --profile https)
 services=(web)
 realm="${D2_REALM:-on}"  # on (the realm in this package), off, or another d2realm's host
 case "$realm" in
@@ -76,6 +97,29 @@ case "$realm" in
   off) export D2_REALM_HOST= ;;
   *) export D2_REALM_HOST="$realm" ;;
 esac
+export D2_KEEPER_SOCKET=
+if [ "$keeper" = on ]; then
+  compose+=(--profile keeper)
+  services+=(keeper)
+  export D2_KEEPER_SOCKET=/keeper/keeper.sock D2_HOME="$home"
+fi
+# Without this, an image built again from the same files is a new image, and every start would
+# replace the running containers and throw the players out.
+export BUILDX_NO_DEFAULT_ATTESTATIONS=1
+# Caddy's network is the /24 after the realm's (D2_NET). What it asks of web is set here and never
+# remembered: web on this computer only, and the player's address taken from Caddy alone.
+net="${D2_NET:-172.31.62}"
+export D2_FRONT="${net%.*}.$(((10#${net##*.} + 1) % 256))"
+host=
+if [ "$https" = on ]; then
+  compose+=(-f "$root/selfhost/compose.https.yaml" --profile https)
+  services+=(https)
+  if [[ ${D2_URL:-} =~ ^https://([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)(:443)?/?$ ]]; then
+    host="${BASH_REMATCH[1],,}"
+    [[ ${host##*.} =~ [a-z] ]] || host=
+  fi
+  export D2_HOST="$host" D2_BIND=127.0.0.1 D2_TRUSTED_PROXY="$D2_FRONT.3"
+fi
 
 usage() {
   sed -n '2,13s/^# \{0,1\}//p' "$self"
@@ -94,7 +138,10 @@ update() {
   fi
   script="$(mktemp)"
   if curl -fsSL --proto "=$scheme" --proto-redir =https --noproxy localhost,127.0.0.1 -o "$script" "$url/install.sh"; then
-    D2_HOME="$home" D2_PACKAGE_URL="$url" bash "$script" </dev/null || status=$?
+    # The installer reads the settings itself; what HTTPS set for this run stays here.
+    local drop=()
+    [ "$https" = off ] || drop=(-u D2_BIND -u D2_TRUSTED_PROXY)
+    env "${drop[@]}" D2_HOME="$home" D2_PACKAGE_URL="$url" bash "$script" </dev/null || status=$?
   else
     echo "d2-host: could not download $url/install.sh. Nothing was changed." >&2
     status=1
@@ -110,11 +157,11 @@ uninstall() {
     --delete-accounts) delete=1 ;;
     *) die "usage: $me uninstall [--delete-accounts]" ;;
   esac
-  D2_DATA="${D2_DATA:-/}" "${compose[@]}" --profile realm --profile admin down --remove-orphans </dev/null
+  D2_DATA="${D2_DATA:-/}" "${all[@]}" --profile admin down --remove-orphans </dev/null
   # The images of this server: a package's carry versions, the source tree's "local".
   while read -r image; do
     case "$image" in
-      "$name":* | "$name"-realm:*) ;;
+      "$name":* | "$name"-realm:* | "$name"-keeper:*) ;;
       *) continue ;;
     esac
     if [ -n "$version" ]; then
@@ -124,8 +171,13 @@ uninstall() {
     fi
     docker image rm "$image" >/dev/null
   done < <(docker image ls --format '{{.Repository}}:{{.Tag}}')
-  docker volume rm "${name}_control" >/dev/null 2>&1 || true  # a socket, and nothing to keep
-  for volume in "${name}_accounts" "${name}_access"; do
+  # Caddy's image, if this server used it; Docker keeps it where something else does.
+  if docker volume inspect "${name}_caddy" >/dev/null 2>&1; then
+    image="$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' "$root/selfhost/compose.yaml")"
+    docker image rm "$image" >/dev/null 2>&1 || true
+  fi
+  docker volume rm "${name}_control" "${name}_keeper" >/dev/null 2>&1 || true  # sockets, and nothing to keep
+  for volume in "${name}_accounts" "${name}_access" "${name}_caddy"; do
     docker volume inspect "$volume" >/dev/null 2>&1 || continue
     if [ -n "$delete" ]; then
       docker volume rm "$volume" >/dev/null
@@ -134,16 +186,29 @@ uninstall() {
       kept+=("$volume")
     fi
   done
+  local files=
   if [ -n "$version" ]; then
-    rm -rf "$home/versions" "$home/current" "$home/d2-host" "$home/settings.new" "$home/.lock"
+    # The game files added on the admin page are the host's to keep, like the accounts.
+    if [ -d "$home/game" ]; then
+      if [ -n "$delete" ]; then
+        rm -rf "$home/game"
+      else
+        rmdir "$home/game" 2>/dev/null || files="$home/game"
+      fi
+    fi
+    rm -rf "$home/versions" "$home/current" "$home/d2-host" "$home/settings.new" "$home/.lock" \
+      "$home/job.json" "$home/job.log"
     if [ -n "$delete" ]; then
       rm -f "$home/settings"
       rmdir "$home" 2>/dev/null || true
     fi
   fi
-  echo "d2-host: the server $name is removed. Your .mpq folder was not touched."
+  echo "d2-host: the server $name is removed. A .mpq folder you named was not touched."
+  [ -z "$files" ] || echo "d2-host: kept: the game files you added, in $files"
   if [ ${#kept[@]} -gt 0 ]; then
-    echo "d2-host: kept, in Docker: ${kept[*]} (realm accounts and characters; invitations and single-player characters)."
+    local certificates=
+    [[ " ${kept[*]} " != *" ${name}_caddy "* ]] || certificates='; certificates'
+    echo "d2-host: kept, in Docker: ${kept[*]} (realm accounts and characters; invitations and single-player characters$certificates)."
     for volume in "${kept[@]}"; do
       echo "d2-host:   $volume is in $(docker volume inspect -f '{{.Mountpoint}}' "$volume")"
     done
@@ -159,9 +224,9 @@ esac
 export D2_UID="${D2_UID:-$(id -u)}" D2_GID="${D2_GID:-$(id -g)}"
 
 case "${1:-}" in
-  stop) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm down ;;
-  status) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm ps ;;
-  logs) D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile realm logs -f ;;
+  stop) D2_DATA="${D2_DATA:-/}" exec "${all[@]}" down ;;
+  status) D2_DATA="${D2_DATA:-/}" exec "${all[@]}" ps ;;
+  logs) D2_DATA="${D2_DATA:-/}" exec "${all[@]}" logs -f ;;
   admin|invite|invites|uninvite)
     D2_DATA="${D2_DATA:-/}" exec "${compose[@]}" --profile admin run --rm --no-deps -T --quiet-pull admin "$@" ;;
   reset-password)
@@ -170,6 +235,8 @@ case "${1:-}" in
       --data /accounts --reset-password "$2" ;;
   uninstall) shift; uninstall "$@"; exit ;;
   start)
+    # No folder was named: an installation has one of its own.
+    [ -n "${D2_DATA:-}" ] || [ -z "$home" ] || { mkdir -p "$home/game" && D2_DATA="$home/game"; }
     [ -n "${D2_DATA:-}" ] || die "no folder is remembered: $me <folder with your .mpq files>"
     set -- "$D2_DATA" ;;
   ''|-h|--help) usage ;;
@@ -178,12 +245,56 @@ esac
 [ -d "$1" ] || die "$1 is not a folder"
 D2_DATA="$(cd "$1" && pwd)"
 export D2_DATA
+# The installation's own game folder is the one the web server may write.
+unset D2_UPLOADS
+export D2_DATA_MODE=ro
+if [ -n "$home" ] && [ "$D2_DATA" -ef "$home/game" ]; then
+  export D2_UPLOADS=on D2_DATA_MODE=rw
+fi
 if [ -n "${D2_BACKGROUNDS:-}" ]; then
   [ -f "$D2_BACKGROUNDS/manifest.json" ] || die "$D2_BACKGROUNDS has no manifest.json (D2_BACKGROUNDS)"
   D2_BACKGROUNDS="$(cd "$D2_BACKGROUNDS" && pwd)"
   export D2_BACKGROUNDS
 fi
 [ "$D2_UID" != 0 ] || die "do not run the server as root: set D2_UID and D2_GID"
+if [ "$https" = on ]; then
+  [ -n "$host" ] || die "D2_HTTPS=on needs D2_URL=https://name, without a port: a certificate is for a name."
+  # The testers' root is not in the keeper's sight, and is taken as remembered there.
+  if [ -n "${D2_ACME_ROOT:-}" ] && { ! inside || [ -e "$D2_ACME_ROOT" ]; }; then
+    [ -f "$D2_ACME_ROOT" ] || die "$D2_ACME_ROOT is not a file (D2_ACME_ROOT)"
+    D2_ACME_ROOT="$(readlink -f "$D2_ACME_ROOT")"
+    export D2_ACME_ROOT
+    case "$(stat -c '%u %A' "$D2_ACME_ROOT")" in
+      "$D2_UID "* | *' '???????r*) ;;
+      *) die "$D2_ACME_ROOT must be readable by everybody: the container reads it as user $D2_UID (chmod a+r)" ;;
+    esac
+  fi
+fi
+if [ "$keeper" = on ]; then
+  # The keeper is given Docker's socket, and its group to use it by. D2_DOCKER_SOCK is its path on
+  # this machine, which only a start on the machine itself can find out: one that is there stays.
+  if [ -z "${D2_DOCKER_SOCK:-}" ]; then
+    D2_DOCKER_SOCK="${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null || true)}"
+    case "$D2_DOCKER_SOCK" in
+      unix://*) D2_DOCKER_SOCK="${D2_DOCKER_SOCK#unix://}" ;;
+      *) D2_DOCKER_SOCK=/var/run/docker.sock ;;
+    esac
+  fi
+  if inside; then socket=/var/run/docker.sock; else socket="$D2_DOCKER_SOCK"; fi
+  [ -S "$socket" ] || die "no Docker socket at $socket, which the keeper needs: D2_KEEPER=off leaves it out."
+  D2_DOCKER_GID="$(stat -c %g "$socket")"
+  D2_KEEPER_USER=
+  # A rootless Docker: in its containers, root is the user it runs as.
+  if docker info -f '{{.SecurityOptions}}' 2>/dev/null | grep -q name=rootless; then
+    D2_DOCKER_GID=0
+    D2_KEEPER_USER=0:0
+  fi
+  export D2_DOCKER_SOCK D2_DOCKER_GID D2_KEEPER_USER
+  # What of the host's folders the keeper needs beside the installation, which it has already.
+  unset D2_KEEPER_DATA D2_KEEPER_BACKGROUNDS
+  case "$D2_DATA/" in "$home"/*) ;; *) export D2_KEEPER_DATA="$D2_DATA" ;; esac
+  case "${D2_BACKGROUNDS:-$home}/" in "$home"/*) ;; *) export D2_KEEPER_BACKGROUNDS="$D2_BACKGROUNDS" ;; esac
+fi
 
 # From the source tree: everything is built in Emscripten's own image, which Docker fetches by
 # itself, so this machine needs no compiler. It has make and no ninja. A folder already configured
@@ -213,16 +324,58 @@ if [ -z "$version" ] && [ "$realm" = on ] && { [ -z "${D2_SKIP_BUILD:-}" ] || [ 
   "$root/cmake/wasm-docker.sh" cmake --build build-realm -j "${D2_JOBS:-6}" --target d2realm
 fi
 
-"${compose[@]}" build "${services[@]}"
-"${compose[@]}" run --rm check </dev/null
-# A realm left running from a start that had it on is taken down; its accounts volume stays.
-[ "$realm" = on ] || "${compose[@]}" --profile realm rm --stop --force realm
+# A package's images carry its version: one that is here is not built again, so that the keeper,
+# whose Docker programs may be newer than this machine's, leaves the same images.
+build=()
+for service in "${services[@]}"; do
+  case "$service" in
+    web) image="$name:${D2_TAG:-local}" ;;
+    https) continue ;;
+    *) image="$name-$service:${D2_TAG:-local}" ;;
+  esac
+  [ -n "$version" ] && docker image inspect "$image" >/dev/null 2>&1 || build+=("$service")
+done
+[ ${#build[@]} -eq 0 ] || "${compose[@]}" build "${build[@]}"
+# A root installation: the folder is the server's user's, who writes into it.
+if [ -n "${D2_UPLOADS:-}" ] && [ "$(id -u)" = 0 ] && ! inside; then chown "$D2_UID:$D2_GID" "$D2_DATA"; fi
+# The installation's own folder may still be empty (D2_UPLOADS): the check says so and passes, the
+# admin page takes the files, and the realm is healthy while it waits for them.
+if [ -n "${D2_UPLOADS:-}" ]; then
+  # Files that are yet to be added are no news worth a list: only a failure is shown.
+  said="$("${compose[@]}" run --rm check </dev/null 2>&1)" || {
+    printf '%s\n' "$said" >&2
+    exit 1
+  }
+else
+  "${compose[@]}" run --rm check </dev/null
+fi
+# What a start had on and this one has off is taken down; its volumes stay.
+[ "$realm" = on ] || "${all[@]}" rm --stop --force realm
+[ "$keeper" = on ] || "${all[@]}" rm --stop --force keeper
+[ "$https" = on ] || "${all[@]}" rm --stop --force https
 "${compose[@]}" up -d --wait "${services[@]}"
 save
 # The server names the command as the source tree has it.
 log="$("${compose[@]}" logs --no-log-prefix web)"
-printf '%s\n' "$log" | tail -n 7 | sed "s|selfhost/d2-host|$me|g"
-if grep -q '^d2-host: access: invited only' <<<"$log"; then
+printf '%s\n' "$log" | grep -Ev '^d2-host: (  - |note: |the game folder is not ready|add the files on the admin page)' |
+  tail -n 7 | sed "s|selfhost/d2-host|$me|g"
+if [ "$https" = on ] && ! inside; then
+  # Whether the certificate is there: any answer over TLS. The name is asked for here, not looked up.
+  echo "d2-host: waiting for the certificate for $host"
+  got=
+  for _ in $(seq 45); do
+    if curl -ksS -o /dev/null --max-time 3 --noproxy '*' --resolve "$host:443:127.0.0.1" "https://$host/healthz" 2>/dev/null; then
+      got=1
+      break
+    fi
+    sleep 1
+  done
+  [ -n "$got" ] ||
+    echo "d2-host: no certificate yet. Caddy goes on trying; why it fails is in: $me logs (service https)." >&2
+fi
+if grep -q '^d2-host: add the files on the admin page' <<<"$log"; then
+  echo "d2-host: the game files are not all there yet: add them on the admin page ($me admin prints its link)."
+elif grep -q '^d2-host: access: invited only' <<<"$log"; then
   echo "d2-host: only the invited get in. $me invite <name> prints a person's link."
 else
   echo "d2-host: play at ${D2_URL:-http://localhost:${D2_PORT:-8080}/}"

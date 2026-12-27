@@ -104,8 +104,10 @@ std::string Upper(const std::string& s) {
 bool StoreOpen(const std::string& sFolder) {
     gsFolder = sFolder;
     return MakeFolder(gsFolder) && MakeFolder(gsFolder + "/accounts") && MakeFolder(gsFolder + "/chars") &&
-        MakeFolder(gsFolder + "/names");
+        MakeFolder(gsFolder + "/names") && MakeFolder(gsFolder + "/seasons");
 }
+
+bool SeasonChanging() { return !access((gsFolder + "/seasons/journal").c_str(), F_OK); }
 
 bool LoadAccount(const std::string& sName, uint8_t aSalt[32], uint8_t aVerifier[32]) {
     if (!ValidAccountName(sName)) {
@@ -257,6 +259,10 @@ StoreResult CreateCharacter(const std::string& sAccount, const std::string& sNam
     memset(a + 0x88, 0xff, 32); /* wearing nothing */
     Put32(a + 0x0c, Checksum(a, sizeof(a)));
     bOk = bOk && WriteWhole(SavePath(sAccount, sName), a, sizeof(a));
+    /* One made while a season ends belongs to the next, and keeps its ladder flag. */
+    if (bOk && SeasonChanging()) {
+        bOk = AppendHostFile("seasons/born", Lower(sName) + "\n");
+    }
     if (!bOk) {
         unlink(NamePath(sName).c_str());
     }
@@ -389,7 +395,29 @@ bool WriteAccountFile(const std::string& sAccount, const char* szSuffix, const s
     return WriteWhole(sPath, sData.data(), sData.size());
 }
 
-bool Banned(const std::string& sAccount) { return !ReadAccountFile(sAccount, ".banned").empty(); }
+/* "banned\n", as 1.1.3 wrote it and as a ban without end or reason still is, or "banned", the
+   time it ends (0: never) and the reason, a line each. */
+bool ReadBan(const std::string& sAccount, AccountBan& tBan) {
+    const std::string s = ReadAccountFile(sAccount, ".banned");
+    tBan = AccountBan();
+    if (s.empty()) {
+        return false;
+    }
+    const size_t nUntil = s.find('\n');
+    if (nUntil != std::string::npos && nUntil + 1 < s.size()) {
+        tBan.nUntil = strtoll(s.c_str() + nUntil + 1, nullptr, 10);
+        const size_t nReason = s.find('\n', nUntil + 1);
+        if (nReason != std::string::npos) {
+            tBan.sReason = s.substr(nReason + 1);
+        }
+    }
+    return !tBan.nUntil || (int64_t)time(nullptr) < tBan.nUntil;
+}
+
+bool Banned(const std::string& sAccount) {
+    AccountBan tBan;
+    return ReadBan(sAccount, tBan);
+}
 
 std::string ReadHostFile(const char* szName, size_t nMax) { return ReadWhole(gsFolder + "/" + szName, nMax); }
 
@@ -428,7 +456,13 @@ bool EndsWith(const std::string& s, const std::string& sEnd) {
 void Gather(const std::string& sUnder, std::vector<std::string>& aPaths) {
     for (const std::string& sName : Entries(gsFolder + "/" + sUnder)) {
         struct stat t;
-        if (lstat((gsFolder + "/" + sUnder + sName).c_str(), &t)) {
+        /* .restore: a restore's own (Restore.cpp). */
+        if ((sUnder.empty() && (sName == ".restore" || sName == "lost+found")) ||
+            lstat((gsFolder + "/" + sUnder + sName).c_str(), &t)) {
+            continue;
+        }
+        /* A season's copies of the saves as they were (AdminSeason.cpp) are in no backup. */
+        if (sName == "before" && !sUnder.compare(0, 8, "seasons/")) {
             continue;
         }
         if (S_ISDIR(t.st_mode)) {
@@ -441,6 +475,16 @@ void Gather(const std::string& sUnder, std::vector<std::string>& aPaths) {
 }
 
 }  // namespace
+
+std::vector<std::string> BanFiles() {
+    std::vector<std::string> aNames;
+    for (const std::string& s : Entries(gsFolder + "/accounts")) {
+        if (EndsWith(s, ".banned") && ValidAccountName(s.substr(0, s.size() - 7))) {
+            aNames.push_back(s.substr(0, s.size() - 7));
+        }
+    }
+    return aNames;
+}
 
 std::vector<std::string> ListAccounts() {
     std::vector<std::string> aNames;
@@ -488,6 +532,12 @@ bool DeleteAccount(const std::string& sAccount) {
     }
     return !unlink(AccountPath(sAccount).c_str());
 }
+
+namespace {
+uint32_t gnData = 0;
+}
+uint32_t DataGeneration() { return gnData; }
+void DataReplaced() { gnData++; }
 
 std::vector<std::string> DataFiles() {
     std::vector<std::string> aPaths;
@@ -552,6 +602,11 @@ uint32_t Experience(const std::vector<uint8_t>& a) {
     return 0;
 }
 
+std::vector<LadderRow> gaLadder;
+std::string gsLadderFolder;
+int64_t gnLadderMs = 0;
+uint32_t gnLadderData = 0;
+
 std::vector<LadderRow> ReadLadder() {
     std::vector<LadderRow> aRows;
     DIR* pFolder = opendir((gsFolder + "/chars").c_str());
@@ -562,49 +617,131 @@ std::vector<LadderRow> ReadLadder() {
         const std::string sAccount = pEntry->d_name;
         for (const std::string& sName : ListCharacters(sAccount)) {
             std::vector<uint8_t> a;
-            if (!LoadCharacterSave(sAccount, sName, a) || !(a[0x24] & 0x40) || a[0x28] > 6) {
-                continue;
-            }
             LadderRow tRow;
-            tRow.sName = sName;
-            tRow.nExperience = Experience(a);
-            tRow.nStats = a[0x28] | ((a[0x24] & 0x08) << 1) | ((a[0x24] & 0x04) << 3) | ((a[0x24] & 0x20) << 1) |
-                (uint32_t)(a[0x25] & 0x1f) << 8 | (uint32_t)(a[0x2b] ? a[0x2b] : 1) << 16;
-            aRows.push_back(tRow);
+            if (LoadCharacterSave(sAccount, sName, a) && LadderRowOf(sName, a, tRow)) {
+                aRows.push_back(tRow);
+            }
         }
     }
     closedir(pFolder);
-    std::sort(aRows.begin(), aRows.end(), [](const LadderRow& x, const LadderRow& y) {
-        if (x.nExperience != y.nExperience) {
-            return x.nExperience > y.nExperience;
-        }
-        if ((x.nStats >> 16) != (y.nStats >> 16)) {
-            return (x.nStats >> 16) > (y.nStats >> 16);
-        }
-        return Lower(x.sName) < Lower(y.sName);
-    });
+    std::sort(aRows.begin(), aRows.end(), LadderBefore);
     return aRows;
 }
 
 }  // namespace
 
-std::vector<LadderRow> Ladder(uint32_t nKind, int nClass) {
-    static std::vector<LadderRow> aAll;
-    static std::string sFolder;
-    static int64_t nRead = 0;
-    if (sFolder != gsFolder || NowMs() - nRead >= 30 * 1000) {
-        aAll = ReadLadder();
-        sFolder = gsFolder;
-        nRead = NowMs();
+bool LadderRowOf(const std::string& sName, const std::vector<uint8_t>& a, LadderRow& tRow) {
+    if (a.size() < kHeaderSize || !(a[0x24] & 0x40) || a[0x28] > 6) {
+        return false;
     }
+    tRow.sName = sName;
+    tRow.nExperience = Experience(a);
+    tRow.nStats = a[0x28] | ((a[0x24] & 0x08) << 1) | ((a[0x24] & 0x04) << 3) | ((a[0x24] & 0x20) << 1) |
+        (uint32_t)(a[0x25] & 0x1f) << 8 | (uint32_t)(a[0x2b] ? a[0x2b] : 1) << 16;
+    return true;
+}
+
+bool LadderBefore(const LadderRow& x, const LadderRow& y) {
+    if (x.nExperience != y.nExperience) {
+        return x.nExperience > y.nExperience;
+    }
+    if ((x.nStats >> 16) != (y.nStats >> 16)) {
+        return (x.nStats >> 16) > (y.nStats >> 16);
+    }
+    return Lower(x.sName) < Lower(y.sName);
+}
+
+bool LadderKind(const LadderRow& tRow, uint32_t nKind, int nClass) {
+    const uint32_t nOwn = ((tRow.nStats >> 3) & 0x04) | ((tRow.nStats >> 1) & 0x20);
+    return nOwn == (nKind & 0x24) && (nClass < 0 || (tRow.nStats & 0xf) == (uint32_t)nClass);
+}
+
+std::map<std::string, std::string> OffLadder() {
+    std::map<std::string, std::string> aOff;
+    std::string sData;
+    int64_t nTime = 0;
+    if (ReadDataFile("seasons/off", sData, nTime)) {
+        for (size_t i = 0, nEnd; (nEnd = sData.find('\n', i)) != std::string::npos; i = nEnd + 1) {
+            const size_t nSpace = sData.find(' ', i);
+            if (nSpace < nEnd) {
+                aOff[sData.substr(i, nSpace - i)] = sData.substr(nSpace + 1, nEnd - nSpace - 1);
+            }
+        }
+    }
+    return aOff;
+}
+
+void ForgetLadder() { gsLadderFolder.clear(); }
+
+std::vector<LadderRow> Ladder(uint32_t nKind, int nClass) {
     std::vector<LadderRow> aRows;
-    for (const LadderRow& tRow : aAll) {
-        const uint32_t nOwn = ((tRow.nStats >> 3) & 0x04) | ((tRow.nStats >> 1) & 0x20);
-        if (nOwn == (nKind & 0x24) && (nClass < 0 || (tRow.nStats & 0xf) == (uint32_t)nClass)) {
+    if (SeasonChanging()) {
+        return aRows; /* between two seasons the board is empty */
+    }
+    if (gsLadderFolder != gsFolder || gnLadderData != DataGeneration() || NowMs() - gnLadderMs >= 30 * 1000) {
+        gnLadderData = DataGeneration();
+        gaLadder = ReadLadder();
+        gsLadderFolder = gsFolder;
+        gnLadderMs = NowMs();
+    }
+    const std::map<std::string, std::string> aOff = OffLadder();
+    for (const LadderRow& tRow : gaLadder) {
+        if (!LadderKind(tRow, nKind, nClass)) {
+            continue;
+        }
+        const auto it = aOff.find(Lower(tRow.sName));
+        if (it == aOff.end() || it->second != OwnerOf(tRow.sName)) {
             aRows.push_back(tRow);
         }
     }
     return aRows;
+}
+
+bool EndLadder(const std::string& sPath) {
+    const std::string sFile = gsFolder + "/" + sPath;
+    std::string s;
+    int64_t nTime = 0;
+    struct stat t;
+    if (!ReadDataFile(sPath, s, nTime) || s.size() < kHeaderSize || s.size() > kMaxSave || stat(sFile.c_str(), &t)) {
+        return false;
+    }
+    std::vector<uint8_t> a(s.begin(), s.end());
+    a[0x24] &= (uint8_t)~0x40;
+    Put32(a.data() + 0x0c, 0);
+    Put32(a.data() + 0x0c, Checksum(a.data(), a.size()));
+    if (!WriteWhole(sFile, a.data(), a.size())) {
+        return false;
+    }
+    /* "Last saved" stays when the player last played. */
+    const timespec aTimes[2] = {t.st_atim, t.st_mtim};
+    utimensat(AT_FDCWD, sFile.c_str(), aTimes, 0);
+    return true;
+}
+
+bool MakeHostFolder(const std::string& sName) { return MakeFolder(gsFolder + "/" + sName); }
+
+bool LinkHostFile(const std::string& sFrom, const std::string& sTo) {
+    return !link((gsFolder + "/" + sFrom).c_str(), (gsFolder + "/" + sTo).c_str()) || errno == EEXIST;
+}
+
+bool RemoveHostFolder(const std::string& sName, int64_t nUntilMs) {
+    const std::string sPath = gsFolder + "/" + sName;
+    if (DIR* pFolder = opendir(sPath.c_str())) {
+        while (dirent* pEntry = NowMs() < nUntilMs ? readdir(pFolder) : nullptr) {
+            unlinkat(dirfd(pFolder), pEntry->d_name, 0); /* not "." and "..", which are folders */
+        }
+        closedir(pFolder);
+    }
+    return !rmdir(sPath.c_str()) || errno == ENOENT;
+}
+
+bool AppendHostFile(const std::string& sName, const std::string& sData) {
+    const int nFd = open((gsFolder + "/" + sName).c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (nFd < 0) {
+        return false;
+    }
+    bool bOk = write(nFd, sData.data(), sData.size()) == (ssize_t)sData.size() && !fsync(nFd);
+    return !close(nFd) && bOk;
 }
 
 std::string Guesser(const std::string& sIp) {

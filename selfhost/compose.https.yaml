@@ -1,0 +1,7 @@
+# Added by d2-host with D2_HTTPS=on: web is on Caddy's network too, at a fixed address. In a file of
+# its own, so that a server without HTTPS makes no such network.
+services:
+  web:
+    networks:
+      front:
+        ipv4_address: ${D2_FRONT:-172.31.63}.2

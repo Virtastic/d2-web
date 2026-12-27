@@ -7,12 +7,64 @@
  * the port the client dials). Listens on 127.0.0.1 unless told otherwise. It makes no account
  * by itself.
  */
+#include <dirent.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <strings.h>
+#include <unistd.h>
 
 #include "Account.h"
 #include "Games.h"
 #include "Store.h"
+
+namespace {
+
+/* Where the image's health check looks: a realm that waits for its files is well. */
+const char* const WAITING = "/tmp/d2realm.waiting";
+
+void Leave(int) {
+    unlink(WAITING);
+    _exit(0);
+}
+
+bool HasArchives(const std::string& sFolder) {
+    DIR* pFolder = opendir(sFolder.c_str());
+    if (!pFolder) {
+        return false;
+    }
+    int nFound = 0;
+    while (const dirent* pEntry = readdir(pFolder)) {
+        for (const char* szName : {"d2data.mpq", "d2exp.mpq", "patch_d2.mpq"}) {
+            nFound += !strcasecmp(pEntry->d_name, szName);
+        }
+    }
+    closedir(pFolder);
+    return nFound >= 3;
+}
+
+/* A server may start before its host has added the game files. */
+void AwaitArchives(const std::string& sFolder) {
+    if (sFolder.empty() || HasArchives(sFolder)) {
+        return;
+    }
+    /* In a container this is the first process, which ignores what it does not catch. */
+    signal(SIGINT, Leave);
+    signal(SIGTERM, Leave);
+    if (FILE* pMark = fopen(WAITING, "w")) {
+        fclose(pMark);
+    }
+    printf("d2realm: waiting for d2data.mpq, d2exp.mpq and patch_d2.mpq in %s\n", sFolder.c_str());
+    fflush(stdout);
+    while (!HasArchives(sFolder)) {
+        sleep(2);
+    }
+    unlink(WAITING);
+    printf("d2realm: the game files are here, starting\n");
+    fflush(stdout);
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
     Realm::Config tConfig;
@@ -73,6 +125,8 @@ int main(int argc, char** argv) {
         }
         tConfig.sPublicIp = tConfig.sListen;
     }
+    unlink(WAITING); /* left by a run that was killed */
+    AwaitArchives(tConfig.sMpq);
     if (!Realm::OpenServices(tConfig)) {
         return 1;
     }

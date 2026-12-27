@@ -9,7 +9,8 @@ RUN mkdir /accounts /control && chmod 1777 /accounts /control
 USER 65532:65532
 WORKDIR /tmp
 ENV HOME=/tmp
-# Listening on 6112, read from the kernel's table: a probe that connected would be a client.
+# Listening on 6112, read from the kernel's table: a probe that connected would be a client. A
+# server whose host has yet to add the game files is well too, while it waits for them.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s \
-  CMD grep -q ':17E0 00000000:0000 0A' /proc/net/tcp
+  CMD grep -q ':17E0 00000000:0000 0A' /proc/net/tcp || test -e /tmp/d2realm.waiting
 ENTRYPOINT ["d2realm"]

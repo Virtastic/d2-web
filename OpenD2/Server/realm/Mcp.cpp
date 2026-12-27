@@ -10,6 +10,7 @@
 
 #include "Games.h"
 #include "Realm.h"
+#include "Rules.h"
 #include "Store.h"
 
 namespace Realm {
@@ -129,7 +130,12 @@ bool CharCreate(Conn& tConn, Reader& tBody) {
         return false;
     }
     uint32_t nResult = kResultBadName;
-    if (ValidCharacterName(sName) && nClass <= 6 &&
+    const RealmRules& tRules = Rules();
+    /* A kind the rules take no new characters of: the client has words for a name that is taken
+       and for one it could not make, and this is the second. */
+    const bool bClosed = ((nFlags & 0x40) && !tRules.bLadderCharacters) ||
+        ((nFlags & 0x04) && !tRules.bHardcoreCharacters) || (!(nFlags & 0x20) && !tRules.bClassicCharacters);
+    if (!bClosed && ValidCharacterName(sName) && nClass <= 6 &&
         Allow("character " + Guesser(tConn.sIp), 30, 60 * 60 * 1000)) {
         StoreResult eResult = CreateCharacter(tConn.sAccount, sName, (int)nClass, nFlags);
         nResult = eResult == STORE_OK ? 0 : eResult == STORE_EXISTS ? kResultNameTaken : kResultBadName;
@@ -264,7 +270,12 @@ bool GameCreate(Conn& tConn, Reader& tBody) {
     }
     tParams.nDifficulty = (nFlags >> 12) & 7;
     uint32_t nId = 0;
-    uint32_t nResult = CreateGame(tConn, tParams, nId);
+    std::string sWhy;
+    uint32_t nResult = CreateGame(tConn, tParams, nId, &sWhy);
+    Conn* pBncs = sWhy.empty() ? nullptr : FindConn(tConn.nBncsConn);
+    if (pBncs) {
+        Notice(*pBncs, sWhy);
+    }
     Writer tReply;
     tReply.U16(nRequest).U16(nId).U16(0).U32(nResult);
     SendMcp(tConn, 0x03, tReply);

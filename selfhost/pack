@@ -1,18 +1,34 @@
 #!/usr/bin/env bash
 # The package a host installs from, out of a finished build:
 #
-#   selfhost/pack <output folder> [<tree with build-wasm/ and build-realm/>]
+#   selfhost/pack <output folder> [<tree with build-wasm/ and build-realm/>] [<address>] [<notes>]
 #
 # It writes d2-host-<version>.tar.gz, its .sha256 and install.sh. Nothing is built and nothing is
-# sent anywhere. The package is as private as the tree it comes from.
+# sent anywhere. The package is as private as the tree it comes from. <address> is where the files
+# will be offered: written into install.sh, so that nobody has to say it. <notes> is a text file
+# about what is new, offered beside them as notes.txt and shown on the admin page before an update.
 set -euo pipefail
 export LC_ALL=C
 root="$(cd "$(dirname "$0")/.." && pwd)"
 die() { echo "pack: $*" >&2; exit 1; }
-[ $# -ge 1 ] && [ $# -le 2 ] || die "usage: selfhost/pack <output folder> [<tree with the builds>]"
-built="$(cd "${2:-$root}" && pwd)"
-mkdir -p "$1"
-out="$(cd "$1" && pwd)"
+usage='usage: selfhost/pack <output folder> [<tree with the builds>] [<address>] [<notes file>]'
+[ $# -ge 1 ] && [ $# -le 4 ] || die "$usage"
+output="$1"
+shift
+tree_with_builds="$root"
+address=
+notes=
+for arg in "$@"; do
+  case "$arg" in
+    http://* | https://*) address="${arg%/}" ;;
+    *) if [ -f "$arg" ]; then notes="$(readlink -f "$arg")"; else tree_with_builds="$arg"; fi ;;
+  esac
+done
+[[ -z $address || $address =~ ^(https://[A-Za-z0-9.-]+|http://(localhost|127\.0\.0\.1))(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]] ||
+  die "not an address to offer a package at (https; http only from this machine): $address"
+built="$(cd "$tree_with_builds" && pwd)"
+mkdir -p "$output"
+out="$(cd "$output" && pwd)"
 for f in build-wasm/opend2.js build-wasm/opend2.wasm build-realm/d2realm; do
   [ -s "$built/$f" ] || die "$built/$f is missing: build first (selfhost/d2-host)"
 done
@@ -34,13 +50,14 @@ for f in web/*.mjs; do
   case "$f" in web/drive.mjs | web/drive-browser.mjs | web/serve.mjs | web/*.test.mjs) continue ;; esac
   add "$root" "$f"
 done
-for f in web/door/*.mjs web/door/vendor/libarchive/*; do
+for f in web/admin/*.mjs web/door/*.mjs web/door/vendor/libarchive/*; do
   case "$f" in *.test.mjs) continue ;; esac
   add "$root" "$f"
 done
 for f in web/audio-worklet.js web/freeres/*.dc6 web/freeres/*.md web/*.html web/*.css \
-  selfhost/{d2-host,compose.yaml,README.md,Dockerfile,Dockerfile.dockerignore,Dockerfile.realm,Dockerfile.realm.dockerignore} \
-  LICENSE LICENSE.MIT NOTICE; do
+  selfhost/{d2-host,compose.yaml,compose.https.yaml,Caddyfile,README.md,Dockerfile,Dockerfile.dockerignore,Dockerfile.realm,Dockerfile.realm.dockerignore} \
+  selfhost/Dockerfile.keeper* selfhost/keeper/* LICENSE LICENSE.MIT NOTICE; do
+  case "$f" in *.test.mjs) continue ;; esac
   add "$root" "$f"
 done
 add "$built" build-wasm/opend2.js
@@ -85,11 +102,18 @@ mv "$tree" "$stage/$top"
 tar -C "$stage" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf - "$top" | gzip -n9 >"$stage/$top.tar.gz"
 (cd "$stage" && sha256sum "$top.tar.gz" >"$top.tar.gz.sha256")
 template="$(cat "$root/selfhost/install.sh")"
-printf '%s\n' "${template//@VERSION@/$version}" >"$stage/install.sh"
+template="${template//@VERSION@/$version}"
+printf '%s\n' "${template//@ADDRESS@/$address}" >"$stage/install.sh"
 chmod 644 "$stage/$top.tar.gz" "$stage/$top.tar.gz.sha256" "$stage/install.sh"
 # install.sh last: it names the archive, which must be there first.
 mv "$stage/$top.tar.gz" "$stage/$top.tar.gz.sha256" "$out/"
 mv "$stage/install.sh" "$out/"
+# Notes of an earlier package say nothing about this one.
+rm -f "$out/notes.txt"
+if [ -n "$notes" ]; then
+  cp "$notes" "$out/notes.txt"
+  chmod 644 "$out/notes.txt"
+fi
 
 echo "pack: packed:"
 tar -tvzf "$out/$top.tar.gz" | awk '$1 !~ /^d/ { printf "  %10d  %s\n", $3, $6 }'

@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <vector>
 
 namespace Realm {
 
@@ -17,10 +18,20 @@ void ClearReset(const std::string& sAccount);
 
 /* The host's bans (Admin.cpp): an account, and with it the address it came from, if one is given.
    A banned address reaches neither service. Ending an account's ban ends its addresses' too.
-   Store.h has Banned(). */
+   nMinutes 0: for good. Store.h has Banned(). */
 bool AddressBanned(const std::string& sIp);
-bool Ban(const std::string& sAccount, const std::string& sIp);
+bool Ban(const std::string& sAccount, const std::string& sIp, int nMinutes = 0,
+    const std::string& sReason = std::string());
 bool Unban(const std::string& sAccount);
+struct BannedAddress {
+    std::string sFrom, sAccount;
+    int64_t nUntil = 0;
+};
+/* The addresses still banned, and one of them lifted alone (false: it was not). */
+std::vector<BannedAddress> BannedAddresses();
+bool UnbanAddress(const std::string& sFrom);
+/* What a banned player is told at logon: the client's box takes 127 letters. */
+std::string BanNotice(const std::string& sAccount);
 
 /* An account's address, optional: kept in accounts/<account>.email, in no log and in no answer.
    SetEmail takes an empty one to remove it. ChangeEmail needs the one kept (the client's

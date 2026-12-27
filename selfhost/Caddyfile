@@ -1,0 +1,15 @@
+# HTTPS in front of the server (compose.yaml, service https). Caddy passes WebSockets, large
+# uploads and long downloads through as they are, keeps the Host header and sets X-Forwarded-For.
+{
+	admin off
+	# No HTTP/3: only TCP ports are open.
+	servers {
+		protocols h1 h2
+	}
+	{$D2_ACME}
+	{$D2_ACME_TRUST}
+}
+
+{$D2_HOST} {
+	reverse_proxy web:8080
+}

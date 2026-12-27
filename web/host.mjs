@@ -1,13 +1,19 @@
 #!/usr/bin/env node
 // The server a host runs: the page, the wasm build and the host's own game archives. The
-// development server is serve.mjs; this one is read-only and settled by the environment.
+// development server is serve.mjs; this one is settled by the environment.
 //
 //   D2_DATA         folder with the .mpq files                          /data
+//   D2_UPLOADS      "on": that folder is this server's own, and the host    off
+//                   adds the files on the admin page. It starts without them
+//                   then, telling players that it is being set up. Otherwise it
+//                   is only read, and the server does not start without them
 //   D2_LISTEN       address to listen on                                127.0.0.1
 //   D2_PORT         port                                                8080
 //   D2_BUILD        folder with opend2.js and opend2.wasm             ../build-wasm
 //   D2_GAME_SERVER  host:port of a game server for network play         off
 //   D2_CONTROL      the realm's socket for the admin page (d2realm --admin)  off
+//   D2_KEEPER_SOCKET  the keeper's socket, for restart, update and address  off
+//                   on the admin page (selfhost/keeper)
 //   D2_REALM        host of a Battle.net realm (d2realm): its ports     off
 //                   6112, 6113 and 4000, the realm's games
 //   D2_MAX_PER_IP   game connections one player's address may hold       8
@@ -38,15 +44,16 @@
 //
 //   --check         only check the game folder
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { accessDir, accessMode, body, fromHere, gate, ourPage } from './access.mjs';
+import { maintenance } from './admin-server.mjs';
 import { adminPages } from './admin.mjs';
-import { SERVER_ARCHIVES, checkArchives } from './archives.mjs';
+import * as archives from './archives.mjs';
 import { plain } from './bridge.mjs';
 import { doorArt } from './door-art.mjs';
 import { savesPages } from './saves-store.mjs';
@@ -66,16 +73,23 @@ for (const [name, value] of [['D2_ASSETS', assetsOf(settings)], ['D2_SAVES', sav
   process.exit(1);
 }
 const data = resolve(env('D2_DATA', '/data'));
-const look = (assets) => checkArchives(data, assets === 'own' ? SERVER_ARCHIVES : undefined);
+const look = (assets) => archives.checkArchives(data, assets === 'own' ? archives.SERVER_ARCHIVES : undefined);
+const uploads = process.env.D2_UPLOADS === 'on' ? {
+  dir: data, archives: archives.ARCHIVES, server: archives.SERVER_ARCHIVES, check: archives.checkArchive,
+  free: () => { const disk = statfsSync(data); return disk.bavail * disk.bsize; },
+} : null;
+if (uploads) try { mkdirSync(data, { recursive: true }); } catch { /* the check says what is wrong with it */ }
 const checked = look(assetsOf(settings));
 for (const w of checked.warnings) say(`note: ${w}`);
 if (checked.errors.length) {
   say(`the game folder is not ready (${data} in the server):`);
   for (const e of checked.errors) say(`  - ${e}`);
-  process.exit(1);
-}
-say(`game folder ready: ${[...checked.files.keys()].join(', ')}`);
+  if (!uploads) process.exit(1);
+  say('add the files on the admin page: players are told that the server is being set up until then.');
+} else say(`game folder ready: ${[...checked.files.keys()].join(', ')}`);
 if (process.argv.includes('--check')) process.exit(0);
+// Whether this server ran before: then its host has set it up (admin-files.mjs).
+const existed = existsSync(join(accessDir(), 'key'));
 
 const build = resolve(env('D2_BUILD', join(here, '..', 'build-wasm')));
 const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8',
@@ -86,9 +100,9 @@ const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8'
 // The page's modules are every one that is not the server's or a test's, so a new one needs no list.
 const app = new Map();
 const digest = createHash('sha256');
-const SERVER_SIDE = ['access.mjs', 'admin.css', 'admin.mjs', 'archives.mjs', 'audio-report.mjs', 'bridge.mjs', 'door-art.mjs', 'drive.mjs', 'host.mjs', 'linktime.mjs',
+const SERVER_SIDE = ['access.mjs', 'archives.mjs', 'audio-report.mjs', 'bridge.mjs', 'door-art.mjs', 'drive.mjs', 'host.mjs', 'linktime.mjs',
   'mpq.mjs', 'realm-admin.mjs', 'saves-store.mjs', 'serve.mjs', 'settings.mjs', 'slowlink.mjs', 'warm-list.mjs'];
-const pageFiles = [...readdirSync(here).filter((f) => /(?<!\.test)\.(mjs|css)$/.test(f) && !SERVER_SIDE.includes(f)), 'audio-worklet.js'].sort();
+const pageFiles = [...readdirSync(here).filter((f) => /(?<!\.test)\.(mjs|css)$/.test(f) && !SERVER_SIDE.includes(f) && !/^admin[.-]/.test(f)), 'audio-worklet.js'].sort();
 const doorFiles = readdirSync(join(here, 'door'), { recursive: true }).filter((f) => /(?<!\.test)\.(mjs|js|wasm)$/.test(f)).sort();
 for (const [path, file] of [
   ...pageFiles.map((f) => [`web/${f}`, join(here, f)]),
@@ -156,9 +170,10 @@ async function offer(assets, files, saves) {
   if (assets === 'own') say('players choose their own game files: of the folder only patch_d2.mpq is served.');
   return { assets, saves, files, served, dataVersion, index };
 }
-let offered = await offer(assetsOf(settings), checked.files, savesHere(settings));
+// null while the game files are not all here.
+let offered = checked.errors.length ? null : await offer(assetsOf(settings), checked.files, savesHere(settings));
 // The files of earlier offers a page opened before a change may go on reading: address -> archives.
-const addresses = new Map([[offered.dataVersion, offered.served]]);
+const addresses = new Map(offered ? [[offered.dataVersion, offered.served]] : []);
 
 // Network play: slots the other services fill. A browser has no TCP, so both are reached
 // through a WebSocket bridge (bridge.mjs) when that part is in the package.
@@ -181,9 +196,11 @@ try { access = accessMode(settings); } catch (error) { say(error.message); proce
 const url = env('D2_URL', `http://localhost:${env('D2_PORT', 8080)}/`);
 let door = null;  // the invitations
 let admin = null;
+const closed = maintenance(accessDir(), send);  // the admin page's "closed for maintenance"
 try {
   door = gate(accessDir(), { fronts: options.fronts, log: say });
-  admin = adminPages({ dir: accessDir(), fronts: options.fronts, log: say, state, apply, send, control: env('D2_CONTROL', ''), characters });
+  admin = adminPages({ dir: accessDir(), fronts: options.fronts, log: say, host: { state, apply, refresh, existed, uploads, closed }, send,
+    control: env('D2_CONTROL', ''), characters, keeper: env('D2_KEEPER_SOCKET', '') });
   writeFileSync(join(accessDir(), 'url'), url);  // for the links "d2-host invite" and "admin" print
 } catch (error) {
   if (access.mode === 'invited') throw error;  // an open server needs no folder for invitations
@@ -193,6 +210,7 @@ try {
 let invited = access.mode === 'invited' ? door : null;
 const strangers = new Set();  // connections let in without an invitation
 options.admit = (req, socket) => {
+  if (!closed.admit(socket)) return false;
   if (!invited) {
     if (unasked(req)) return false;
     strangers.add(socket);
@@ -206,37 +224,61 @@ options.admit = (req, socket) => {
 
 // What the admin page shows.
 function state() {
-  return { assets: offered.assets, access: access.mode, url, realm: Boolean(process.env.D2_REALM), version,
+  return { assets: offered?.assets ?? assetsOf(settings), access: access.mode, url, realm: Boolean(process.env.D2_REALM), version,
     // Whether anybody has decided: until then the page asks.
     decided: { assets: Boolean(settings.D2_ASSETS), access: access.said },
     // Where the characters are saved, the host's own word on it if there is one, and what is here.
-    saves: offered.saves ? 'server' : 'browser', savesSaid: settings.D2_SAVES || null, kept: characters?.kept() ?? null,
-    archives: [...offered.served.keys()], missing: look('hosted').errors };
+    saves: (offered?.saves ?? savesHere(settings)) ? 'server' : 'browser', savesSaid: settings.D2_SAVES || null, kept: characters?.kept() ?? null,
+    archives: [...offered?.served.keys() ?? []], missing: look('hosted').errors, ready: Boolean(offered) };
 }
 
 // Puts what the host chose on the admin page into effect, one change after the other.
 let applying = Promise.resolve();
+function inTurn(work) {
+  const done = applying.then(work);
+  applying = done.catch(() => {});
+  return done;
+}
+function put(next) {
+  // Files no longer offered are not read again, not even by a page that has them open.
+  if (next.assets === 'own') addresses.clear();
+  addresses.set(next.dataVersion, next.served);
+  offered = next;
+}
 function apply(changes) {
-  const done = applying.then(async () => {
+  return inTurn(async () => {
     const next = { ...settings, ...changes };
     let offer_ = offered;
-    if (assetsOf(next) !== offered.assets) {
+    if (assetsOf(next) !== offered?.assets) {
       const { files, errors } = look(assetsOf(next));
-      if (errors.length) throw Object.assign(new Error('the game folder is not ready'), { unready: errors });
-      offer_ = await offer(assetsOf(next), files, savesHere(next));
+      // A server still waiting for its files may be told which it waits for.
+      if (errors.length && (offered || !uploads)) throw Object.assign(new Error('the game folder is not ready'), { unready: errors });
+      offer_ = errors.length ? null : await offer(assetsOf(next), files, savesHere(next));
     } else if (savesHere(next) !== offered.saves) offer_ = await offer(offered.assets, offered.files, savesHere(next));
     choose(accessDir(), changes);
     settings = next;
-    // Files no longer offered are not read again, not even by a page that has them open.
-    if (offer_.assets === 'own') addresses.clear();
-    addresses.set(offer_.dataVersion, offer_.served);
-    offered = offer_;
+    if (offer_) put(offer_);
     access = accessMode(settings);
     invited = access.mode === 'invited' ? door : null;
     if (invited) for (const socket of strangers) socket.destroy();
   });
-  applying = done.catch(() => {});
-  return done;
+}
+// A file was added or replaced. What is new has a new address; a page that reads the old one of
+// a replaced file is refused from here on, and has to be loaded again.
+function refresh() {
+  return inTurn(async () => {
+    for (const served of addresses.values()) {
+      for (const [name, file] of served) {
+        const now = statSync(file.path, { throwIfNoEntry: false });
+        if (now?.size !== file.size || now.mtimeMs !== file.mtimeMs) served.delete(name);
+      }
+    }
+    const { files, errors } = look(assetsOf(settings));
+    if (errors.length) return;
+    const waited = !offered;
+    put(await offer(assetsOf(settings), files, savesHere(settings)));
+    if (waited) say(`game folder ready: ${[...files.keys()].join(', ')}`);
+  });
 }
 // Open only because nobody said otherwise: open to this machine, and to nobody a proxy brings.
 let toldOfProxy = false;
@@ -292,6 +334,33 @@ async function archive(req, res, dataVersion, name) {
   await pipeline(createReadStream(file.path, { start, end }), res);
 }
 
+// What players get while the game files are not all here.
+const WAITING = Buffer.from(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="20">
+<title>Being set up</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="invite.css">
+</head>
+<body>
+<main>
+  <h1>This server is being set up</h1>
+  <p>Its host has not finished yet. This page looks again by itself.</p>
+</main>
+</body>
+</html>
+`);
+function waiting(req, res, path) {
+  if (path === '/healthz') return text(req, res, 200, 'ok\n');
+  if (path === '/invite.css') return send(req, res, 200, TYPES.css, inviteStyle, { 'Cache-Control': 'no-cache' });
+  if (path === '/favicon.ico') return send(req, res, 204, TYPES.txt, Buffer.alloc(0));
+  return send(req, res, 503, TYPES.html, WAITING, { 'Cache-Control': 'no-store', 'Retry-After': '20' });
+}
+
 const plainPage = (req, res, code) => send(req, res, code, TYPES.html, invitePage, { 'Cache-Control': 'no-store',
   'Content-Security-Policy': `default-src 'none'; script-src 'sha256-${inviteScript}'; style-src 'self'; img-src data:; `
     + "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
@@ -327,6 +396,8 @@ const server = createServer(async (req, res) => {
     // Emscripten's fetch file system asks with a doubled slash before an archive's name.
     path = new URL(req.url, 'http://host').pathname.replace(/\/+/g, '/');
     if (admin && await admin(req, res, path)) return;
+    if (closed.answer(req, res, path)) return;
+    if (!offered) return waiting(req, res, path);
     if (invited && req.method === 'POST' && path === '/invite') return await enter(req, res);
     const saving = offered.saves && /^\/saves(\/|$)/.test(path);
     if (!saving && req.method !== 'GET' && req.method !== 'HEAD') return text(req, res, 405, 'not allowed\n', { Allow: 'GET, HEAD' });
@@ -368,7 +439,7 @@ server.listen(port, listen, () => {
   } else {
     say(`access: open to anyone who reaches this address${access.said ? '' : ' (this machine only); D2_ACCESS=invited closes it'}.`);
   }
-  say(offered.saves ? 'single-player characters are saved here and in the players\' browsers.' : 'single-player characters are saved in the players\' browsers only.');
+  say((offered?.saves ?? savesHere(settings)) ? 'single-player characters are saved here and in the players\' browsers.' : 'single-player characters are saved in the players\' browsers only.');
   if (admin) say('change who gets in and where the game files come from: selfhost/d2-host admin prints the link of your admin page.');
 });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));

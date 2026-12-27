@@ -7,7 +7,7 @@ COPY web ./web
 COPY build-wasm/opend2.js build-wasm/opend2.wasm ./build-wasm/
 ENV NODE_ENV=production D2_LISTEN=0.0.0.0 D2_PORT=8080 D2_DATA=/data D2_ACCESS_DIR=/access
 # The invitations' volume takes this folder's mode when Docker first makes it, as the accounts' does.
-RUN mkdir /access && chmod 1777 /access
+RUN mkdir /access /keeper && chmod 1777 /access /keeper
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s \

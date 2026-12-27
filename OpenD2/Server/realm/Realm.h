@@ -136,6 +136,7 @@ struct Conn {
     bool bSrpChanges = false; /* the running proof is for a new password, not a logon */
     bool bSrpReset = false;   /* and asks for a reset code, not the password */
     std::string sMade;        /* the account made on this connection: asked for an e-mail */
+    std::string sRefused;     /* the account not made, new ones being closed: told at its logon */
 
     /* The character chosen on the realm: on the MCP connection, and copied to its BNCS one. */
     std::string sCharacter;
@@ -148,9 +149,6 @@ struct Conn {
     bool bAway = false, bDnd = false; /* /away, /dnd, with what was said */
     std::string sAway, sDnd;
 };
-
-/* The realm's one name, as the client lists it and as statstrings carry it. */
-constexpr char kRealmName[] = "opend2";
 
 struct Config {
     std::string sListen = "127.0.0.1";
@@ -192,11 +190,14 @@ void LeaveChat(Conn& tConn);
 /* The chat's messages (Chat.cpp). */
 bool EnterChat(Conn& tConn);
 bool ChannelList(Conn& tConn);
-bool JoinChannel(Conn& tConn, const std::string& sAsked);
+/* nFlags: SID_JOINCHANNEL's; 0 is a name somebody asked for. */
+bool JoinChannel(Conn& tConn, const std::string& sAsked, uint32_t nFlags);
 bool ChatCommand(Conn& tConn, Reader& tBody);
 bool NewsInfo(Conn& tConn);
 /* The host's motd.txt in the data folder, or a line that points to /help. */
 std::string Motd();
+/* A line in the player's chat, where the client shows one in the lobby. */
+void Notice(Conn& tTo, const std::string& sText);
 
 /* SID_LOGONREALMEX: the words the client gives the realm service to show who it is. Good for
    one MCP logon from the same address within a minute. */

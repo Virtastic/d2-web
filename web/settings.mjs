@@ -23,6 +23,19 @@ function kept(dir) {
   try { return JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')) ?? {}; } catch { return {}; }
 }
 
+// The message of a server closed for maintenance (admin-server.mjs), or null when it is open.
+export function closedMessage(dir) {
+  const message = kept(dir).maintenance?.value;
+  return typeof message === 'string' ? message : null;
+}
+
+export function close(dir, message) {
+  const file = kept(dir);
+  file.maintenance = { value: message, at: Date.now() / 1000 };
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  replace(join(dir, 'settings.json'), JSON.stringify(file));
+}
+
 // The environment with the page's choices in it.
 export function withChoices(env, dir) {
   const all = { ...env };

@@ -204,10 +204,10 @@ export async function start(args = []) {
     if (server.exitCode !== null || i > 600) throw new Error(`d2realm did not start:\n${log}`);
   }
 }
-export async function stop() {
-  if (!server || server.exitCode !== null) return;
+export async function stop(signal = 'SIGTERM') {
+  if (!server || server.exitCode !== null || server.signalCode !== null) return;
   const gone = new Promise((r) => { server.once('exit', r); });
-  server.kill('SIGTERM');
+  server.kill(signal);
   await gone;
 }
 

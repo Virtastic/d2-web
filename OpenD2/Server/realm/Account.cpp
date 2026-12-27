@@ -3,9 +3,9 @@
  * mails): the player gives it as the old password on the client's "Change Password" screen. The
  * realm keeps it only as a salt and verifier, beside the account's own, which still logs on.
  */
+#include <stdlib.h>
 #include <time.h>
 
-#include <utility>
 #include <vector>
 
 #include "Account.h"
@@ -20,36 +20,57 @@ namespace {
 constexpr int64_t kResetSeconds = 24 * 60 * 60;
 constexpr size_t kResetSize = 32 + 32 + 8; /* salt, verifier, the time it ends */
 
-/* The banned addresses, each with the account it was banned with: a line each, "address account",
-   of a file in the data folder. In memory, because every connection is looked up. */
+/* The banned addresses, each with the account it was banned with and, where the ban ends, the
+   time: a line each, "address account [until]", of a file in the data folder. In memory, because
+   every connection is looked up. */
 constexpr char kAddressFile[] = "banned-addresses";
 constexpr size_t kMaxAddresses = 256 * 1024;
 
-std::vector<std::pair<std::string, std::string>>& Addresses() {
-    static std::vector<std::pair<std::string, std::string>> aBanned;
+std::vector<BannedAddress>& Addresses() {
+    static std::vector<BannedAddress> aBanned;
     static bool bRead = false;
-    if (!bRead) {
+    static uint32_t nData = 0;
+    if (!bRead || nData != DataGeneration()) {
         bRead = true;
+        nData = DataGeneration();
+        aBanned.clear();
         const std::string s = ReadHostFile(kAddressFile, kMaxAddresses);
         for (size_t nAt = 0, nEnd; (nEnd = s.find('\n', nAt)) != std::string::npos; nAt = nEnd + 1) {
             const size_t nSpace = s.find(' ', nAt);
-            if (nSpace < nEnd) {
-                aBanned.emplace_back(s.substr(nAt, nSpace - nAt), s.substr(nSpace + 1, nEnd - nSpace - 1));
+            if (nSpace >= nEnd) {
+                continue;
             }
+            BannedAddress tBanned;
+            tBanned.sFrom = s.substr(nAt, nSpace - nAt);
+            tBanned.sAccount = s.substr(nSpace + 1, nEnd - nSpace - 1);
+            const size_t nUntil = tBanned.sAccount.find(' ');
+            if (nUntil != std::string::npos) {
+                tBanned.nUntil = strtoll(tBanned.sAccount.c_str() + nUntil, nullptr, 10);
+                tBanned.sAccount.resize(nUntil);
+            }
+            aBanned.push_back(tBanned);
         }
     }
     return aBanned;
 }
 
-bool WriteAddresses(std::vector<std::pair<std::string, std::string>> aBanned) {
+bool Running(const BannedAddress& tBanned) { return !tBanned.nUntil || (int64_t)time(nullptr) < tBanned.nUntil; }
+
+/* Those that have run out are left out of what is written. */
+bool WriteAddresses(const std::vector<BannedAddress>& aBanned) {
     std::string s;
-    for (const auto& tBanned : aBanned) {
-        s += tBanned.first + " " + tBanned.second + "\n";
+    std::vector<BannedAddress> aKept;
+    for (const BannedAddress& tBanned : aBanned) {
+        if (Running(tBanned)) {
+            aKept.push_back(tBanned);
+            s += tBanned.sFrom + " " + tBanned.sAccount +
+                (tBanned.nUntil ? " " + std::to_string(tBanned.nUntil) : std::string()) + "\n";
+        }
     }
     if (s.size() > kMaxAddresses || !WriteHostFile(kAddressFile, s)) {
         return false;
     }
-    Addresses().swap(aBanned);
+    Addresses().swap(aKept);
     return true;
 }
 
@@ -61,41 +82,84 @@ bool AddressBanned(const std::string& sIp) {
         return false;
     }
     const std::string sFrom = Guesser(sIp);
-    for (const auto& tBanned : aBanned) {
-        if (tBanned.first == sFrom) {
+    for (const BannedAddress& tBanned : aBanned) {
+        if (tBanned.sFrom == sFrom && Running(tBanned)) {
             return true;
         }
     }
     return false;
 }
 
-bool Ban(const std::string& sAccount, const std::string& sIp) {
-    if (!WriteAccountFile(sAccount, ".banned", "banned\n")) {
+bool Ban(const std::string& sAccount, const std::string& sIp, int nMinutes, const std::string& sReason) {
+    const int64_t nUntil = nMinutes > 0 ? (int64_t)time(nullptr) + (int64_t)nMinutes * 60 : 0;
+    const std::string sFile = nUntil || !sReason.empty() ? "banned\n" + std::to_string(nUntil) + "\n" + sReason
+                                                          : "banned\n";
+    if (!WriteAccountFile(sAccount, ".banned", sFile)) {
         return false;
     }
-    if (sIp.empty()) {
-        return true;
-    }
+    /* The addresses banned with the account before end when it does now. */
     auto aBanned = Addresses();
-    const std::pair<std::string, std::string> tNew(Guesser(sIp), Lower(sAccount));
-    for (const auto& tBanned : aBanned) {
-        if (tBanned == tNew) {
-            return true;
+    bool bChanged = false, bThere = false;
+    const std::string sFrom = sIp.empty() ? std::string() : Guesser(sIp);
+    for (BannedAddress& tBanned : aBanned) {
+        if (tBanned.sAccount == Lower(sAccount)) {
+            bChanged = bChanged || tBanned.nUntil != nUntil;
+            tBanned.nUntil = nUntil;
+            bThere = bThere || tBanned.sFrom == sFrom;
         }
     }
-    aBanned.push_back(tNew);
-    return WriteAddresses(aBanned);
+    if (!sFrom.empty() && !bThere) {
+        aBanned.push_back({sFrom, Lower(sAccount), nUntil});
+        bChanged = true;
+    }
+    return !bChanged || WriteAddresses(aBanned);
 }
 
 bool Unban(const std::string& sAccount) {
-    std::vector<std::pair<std::string, std::string>> aLeft;
-    for (const auto& tBanned : Addresses()) {
-        if (tBanned.second != Lower(sAccount)) {
+    std::vector<BannedAddress> aLeft;
+    for (const BannedAddress& tBanned : Addresses()) {
+        if (tBanned.sAccount != Lower(sAccount)) {
             aLeft.push_back(tBanned);
         }
     }
     return (aLeft.size() == Addresses().size() || WriteAddresses(aLeft)) &&
         WriteAccountFile(sAccount, ".banned", std::string());
+}
+
+std::vector<BannedAddress> BannedAddresses() {
+    std::vector<BannedAddress> aRunning;
+    for (const BannedAddress& tBanned : Addresses()) {
+        if (Running(tBanned)) {
+            aRunning.push_back(tBanned);
+        }
+    }
+    return aRunning;
+}
+
+bool UnbanAddress(const std::string& sFrom) {
+    std::vector<BannedAddress> aLeft;
+    for (const BannedAddress& tBanned : Addresses()) {
+        if (tBanned.sFrom != sFrom) {
+            aLeft.push_back(tBanned);
+        }
+    }
+    return aLeft.size() != Addresses().size() && WriteAddresses(aLeft);
+}
+
+std::string BanNotice(const std::string& sAccount) {
+    AccountBan tBan;
+    ReadBan(sAccount, tBan);
+    std::string s = "This account is banned from this server";
+    if (tBan.nUntil) {
+        const time_t nUntil = (time_t)tBan.nUntil;
+        struct tm t = {};
+        char sz[32];
+        gmtime_r(&nUntil, &t);
+        strftime(sz, sizeof(sz), "%d %b %Y %H:%M UTC", &t);
+        s += " until " + std::string(sz);
+    }
+    s += tBan.sReason.empty() ? "." : ". Reason: " + tBan.sReason;
+    return s.substr(0, 127);
 }
 
 std::string IssueReset(const std::string& sAccount) {

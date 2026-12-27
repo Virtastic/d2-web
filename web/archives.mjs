@@ -28,6 +28,42 @@ const DCC = 'data\\global\\chars\\AI\\LG\\AILGlitTNhth.dcc';
 // 2 MB as the patcher packs it and 20 MB unpacked.
 const SINCE_114 = 'data\\local\\MacUI\\DEU\\d2resources.rsrc';
 
+// Which archive a file is by what it holds, the patch first: it may hold the others' files too.
+function likeness(archive) {
+  return ['patch_d2.mpq', ...ARCHIVES.map((a) => a.name)].find((name) => archive.has(ARCHIVES.find((a) => a.name === name).holds));
+}
+
+// One file against the name it has or is to have: {}, or { error } or { warning } that call it `found`.
+export function checkArchive(path, name, found = name) {
+  const { holds } = ARCHIVES.find((a) => a.name === name);
+  let archive;
+  try {
+    archive = openArchive(path);
+    // The classic (non-expansion) 1.14d patcher leaves a one-direction Assassin graphic in its patch.
+    const head = name === 'patch_d2.mpq' ? archive.head(DCC, 3) : null;
+    if (head && head.length === 3 && head[2] === 1) {
+      return { wrong: true, error: `${found} was made by the classic (non-expansion) 1.14d patcher: with it the Assassin and the Druid crash the game. `
+        + 'Patch a Lord of Destruction installation to 1.14d and use its patch_d2.mpq.' };
+    }
+    if (!archive.has(holds)) {
+      if (name === 'patch_d2.mpq') {
+        return { error: `${found} is not the expansion's patch: patch a Lord of Destruction installation to 1.14d and use its patch_d2.mpq.` };
+      }
+      const other = likeness(archive);
+      return { error: `${found} is not the right archive: it does not hold what ${name} holds (was another file renamed to it?).`
+        + (other ? ` It looks like ${other}.` : '') };
+    }
+    if (name === 'patch_d2.mpq' && !archive.has(SINCE_114)) {
+      return { warning: `${found} looks older than 1.14d: with an older patch the game may fail.` };
+    }
+    return {};
+  } catch (e) {
+    return { error: e.code ? `${found} cannot be read (${e.code}): check that the server's user may read it.` : `${found} ${e.message}.` };
+  } finally {
+    archive?.close();
+  }
+}
+
 // only: the names to look for, every archive without it.
 // { files: Map of lower-case name to { path, size, mtimeMs }, errors: [], warnings: [] }
 export function checkArchives(folder, only) {
@@ -36,7 +72,7 @@ export function checkArchives(folder, only) {
   try { entries = readdirSync(folder); } catch (e) {
     return { files, warnings, errors: [`The game folder ${folder} cannot be read (${e.code}). Mount the folder that holds your .mpq files.`] };
   }
-  for (const { name, holds, optional } of ARCHIVES.filter((a) => !only || only.includes(a.name))) {
+  for (const { name, optional } of ARCHIVES.filter((a) => !only || only.includes(a.name))) {
     const found = entries.find((f) => f.toLowerCase() === name);
     const complain = (text) => (optional ? warnings : errors).push(text);
     if (!found) {
@@ -51,31 +87,11 @@ export function checkArchives(folder, only) {
       complain(`${found} cannot be opened. If it is a link, it points outside the mounted folder: copy the file itself in.`);
       continue;
     }
-    let archive;
-    try {
-      archive = openArchive(path);
-      // The classic (non-expansion) 1.14d patcher leaves a one-direction Assassin graphic in its patch.
-      const head = name === 'patch_d2.mpq' ? archive.head(DCC, 3) : null;
-      if (head && head.length === 3 && head[2] === 1) {
-        errors.push(`${found} was made by the classic (non-expansion) 1.14d patcher: with it the Assassin and the Druid crash the game. `
-          + 'Patch a Lord of Destruction installation to 1.14d and use its patch_d2.mpq.');
-        continue;
-      }
-      if (!archive.has(holds)) {
-        complain(name === 'patch_d2.mpq'
-          ? `${found} is not the expansion's patch: patch a Lord of Destruction installation to 1.14d and use its patch_d2.mpq.`
-          : `${found} is not the right archive: it does not hold what ${name} holds (was another file renamed to it?).`);
-        continue;
-      }
-      if (name === 'patch_d2.mpq' && !archive.has(SINCE_114)) {
-        warnings.push(`${found} looks older than 1.14d: with an older patch the game may fail.`);
-      }
-      files.set(name, { path, size: info.size, mtimeMs: info.mtimeMs });
-    } catch (e) {
-      complain(e.code ? `${found} cannot be read (${e.code}): check that the server's user may read it.` : `${found} ${e.message}.`);
-    } finally {
-      archive?.close();
-    }
+    const { error, warning, wrong } = checkArchive(path, name, found);
+    // A patch of the classic patcher stops the server even where nothing else of the patch would.
+    if (error) (wrong ? errors.push.bind(errors) : complain)(error);
+    else files.set(name, { path, size: info.size, mtimeMs: info.mtimeMs });
+    if (warning) warnings.push(warning);
   }
   return { files, errors, warnings };
 }

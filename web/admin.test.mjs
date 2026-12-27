@@ -2,7 +2,6 @@
 //   node --test web/admin.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect, createServer as tcpServer } from 'node:net';
@@ -95,8 +94,11 @@ test('a stranger gets the bare page and nothing it could change', async (t) => {
     const page = await s.get('/admin');
     assert.equal(page.status, 200);
     assert.equal(page.headers['cache-control'], 'no-store');
-    const script = /<script>([^]*)<\/script>/.exec(page.text)[1];
-    assert.ok(page.headers['content-security-policy'].includes(`script-src 'sha256-${createHash('sha256').update(script).digest('base64')}'`));
+    assert.match(page.headers['content-security-policy'], /default-src 'none'; script-src 'self';/);
+    const app = await s.get(`/${/<script type="module" src="([^"]+)"/.exec(page.text)[1]}`);
+    assert.equal(app.status, 200);
+    for (const [, name] of app.text.matchAll(/from '\.\/([\w-]+\.mjs)'/g)) assert.equal((await s.get(`/admin/ui/${name}`)).status, 200, name);
+    for (const name of ['../admin.mjs', '..%2fadmin.mjs', 'nothing.mjs']) assert.notEqual((await s.get(`/admin/ui/${name}`)).status, 200, name);
     assert.ok(await s.locked());
     for (const what of ['settings', 'invite', 'uninvite']) {
       assert.equal((await s.get(`/admin/${what}`, { method: 'POST', body: '{"D2_ACCESS":"open","name":"eve"}' })).status, 401, what);

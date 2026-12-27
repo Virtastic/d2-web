@@ -7,6 +7,7 @@
 
 #include "Account.h"
 #include "Realm.h"
+#include "Rules.h"
 #include "Store.h"
 
 namespace Realm {
@@ -67,17 +68,25 @@ bool AuthCheck(Conn& tConn, Reader& tBody) {
     return true;
 }
 
+/* SID_LOGONRESPONSE2 with status 6 (net_sid.cpp IncomingLogonResponse2): the client keeps the
+   words and shows them in a box once the logon it waits for is answered as failed. The answers
+   of an SRP logon have no words it reads. */
+void Say(Conn& tConn, const std::string& sText) {
+    Writer tReply;
+    tReply.U32(6).Str(sText);
+    SendBncs(tConn, 0x3a, tReply);
+}
+
 /* Guessing, in five minutes: ten wrong passwords for one account from one address, fifty
    from one address over all accounts, and then no more are taken from it. An account that a
    hundred have been tried on from anywhere answers everybody slowly, and refuses nobody for
-   it: a stranger cannot keep its owner out. Accounts: at most ten made from one address in
-   an hour. */
+   it: a stranger cannot keep its owner out. Accounts: at most as many made from one address in
+   an hour as the rules say. */
 constexpr int kMaxGuesses = 10;
 constexpr int kMaxAddressGuesses = 50;
 constexpr int kSlowGuesses = 100;
 constexpr int64_t kSlowMs = 5000;
 constexpr int64_t kGuessWindowMs = 5 * 60 * 1000;
-constexpr int kMaxAccounts = 10;
 constexpr int64_t kAccountWindowMs = 60 * 60 * 1000;
 
 /* Whether a password for the account is taken from this connection's address. */
@@ -117,7 +126,13 @@ bool AccountCreate(Conn& tConn, Reader& tBody) {
         nStatus = 7;
     } else if (!ValidAccountName(sName)) {
         nStatus = 8;
-    } else if (Allow("create " + Guesser(tConn.sIp), kMaxAccounts, kAccountWindowMs)) {
+    } else if (!Rules().bNewAccounts && !LoadAccount(sName, aSalt, aVerifier)) {
+        /* No result of account creation has words for this: the client is told it worked, logs
+           on at once, and is answered there. */
+        tConn.sRefused = sName;
+        nStatus = 0;
+        LogRefused(tConn.sIp, "new accounts are closed");
+    } else if (Allow("create " + Guesser(tConn.sIp), Rules().nAccountsPerHour, kAccountWindowMs)) {
         StoreResult eResult = CreateAccount(sName, aSalt, aVerifier);
         nStatus = eResult == STORE_OK ? 0 : 4;
         if (eResult == STORE_OK) {
@@ -146,6 +161,16 @@ bool AccountLogon(Conn& tConn, Reader& tBody) {
     tConn.sAccount.clear();
     tConn.tSrp = SrpSession();
     tConn.bSrpChanges = false;
+    const std::string sRefused = std::move(tConn.sRefused);
+    tConn.sRefused.clear();
+    if (!sRefused.empty() && Lower(sRefused) == Lower(sName)) {
+        Say(tConn, "New accounts are closed on this realm. Ask the person who runs it for one.");
+        uint8_t aNone[20] = {0};
+        Writer tReply;
+        tReply.U32(0x0f).Raw(aNone, sizeof(aNone)).Str("");
+        SendBncs(tConn, 0x54, tReply);
+        return true;
+    }
     uint8_t aSalt[32] = {0}, aVerifier[32];
     uint32_t nStatus = 1;
     if (!MayGuess(tConn, sName)) {
@@ -206,7 +231,9 @@ bool AccountProof(Conn& tConn, Reader& tBody) {
         Log("#%u %s: refused, already logged on", tConn.nId, tConn.sLogonName.c_str());
     } else if (Banned(tConn.sLogonName)) {
         uint8_t aNone[20] = {0};
-        tReply.U32(0x0f).Raw(aNone, sizeof(aNone)).Str("This account is banned from this server.");
+        const std::string sNotice = BanNotice(tConn.sLogonName);
+        Say(tConn, sNotice);
+        tReply.U32(0x0f).Raw(aNone, sizeof(aNone)).Str(sNotice);
         Log("#%u %s: refused, banned", tConn.nId, tConn.sLogonName.c_str());
     } else {
         tConn.sAccount = tConn.sLogonName;
@@ -408,7 +435,9 @@ namespace {
 bool QueryRealms(Conn& tConn) {
     Log("#%u asked for the realms", tConn.nId);
     Writer tReply;
-    tReply.U32(0).U32(1).U32(1).Str(kRealmName).Str("Characters kept on this server");
+    const RealmRules& tRules = Rules();
+    tReply.U32(0).U32(1).U32(1).Str(tRules.sName)
+        .Str(tRules.sDescription.empty() ? "Characters kept on this server" : tRules.sDescription);
     SendBncs(tConn, 0x40, tReply);
     return true;
 }
@@ -420,14 +449,14 @@ bool QueryRealms(Conn& tConn) {
 bool LogonRealm(Conn& tConn, Reader& tBody) {
     uint8_t aIgnored[24];
     tBody.Raw(aIgnored, sizeof(aIgnored));
-    std::string sRealm = tBody.Str(63);
+    tBody.Str(63); /* there is one realm: a client that has its earlier name means this one */
     if (!tBody.Ok()) {
         return false;
     }
-    Log("#%u asked for %s realm", tConn.nId, sRealm == kRealmName ? "the" : "another");
+    Log("#%u asked for the realm", tConn.nId);
     uint8_t aIp[4];
     Writer tReply;
-    if (sRealm != kRealmName || !ParseIp(Settings().sPublicIp, aIp)) {
+    if (!ParseIp(Settings().sPublicIp, aIp)) {
         tReply.U32(0).U32(0x80000001u); /* 8 bytes: refused */
     } else {
         uint32_t aWords[16];
@@ -585,9 +614,9 @@ bool HandleBncs(Conn& tConn, uint8_t nId, Reader& tBody) {
         case 0x0b:
             return ChannelList(tConn);
         case 0x0c: {
-            tBody.U32();
+            const uint32_t nFlags = tBody.U32();
             std::string sChannel = tBody.Str(255);
-            return tBody.Ok() && JoinChannel(tConn, sChannel);
+            return tBody.Ok() && JoinChannel(tConn, sChannel, nFlags);
         }
         case 0x0e:
             return ChatCommand(tConn, tBody);
