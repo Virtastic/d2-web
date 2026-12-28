@@ -30,7 +30,7 @@ stay on your computer.
 Page and realm together, with one line on a Linux machine:
 
 ```sh
-curl -fsSL https://github.com/Virtastic/d2-web/releases/latest/download/install.sh | bash
+curl -fsSL https://opend2.com/install | bash
 ```
 
 It prints a link to your admin page. There you choose a password, send in your game files and say who may play. The same

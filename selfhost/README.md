@@ -2,7 +2,9 @@
 
 One line installs the server on a Linux machine: the page and the Battle.net realm, from a package built beforehand.
 
-    curl -fsSL https://github.com/Virtastic/d2-web/releases/latest/download/install.sh | bash
+    curl -fsSL https://opend2.com/install | bash
+
+That address leads to `install.sh` of the latest release on GitHub.
 
 It asks one thing: the web address others should reach the server at, or Enter for this computer only. At the end it
 prints the link of your admin page. The package holds no game files: you need your own copy of Diablo II: Lord of
@@ -10,7 +12,7 @@ Destruction, patched to 1.14d.
 
 If you already have the files in a folder on the machine, name it. The server then only reads that folder:
 
-    curl -fsSL https://github.com/Virtastic/d2-web/releases/latest/download/install.sh | bash -s -- /path/to/your/mpq-folder
+    curl -fsSL https://opend2.com/install | bash -s -- /path/to/your/mpq-folder
 
 ## What the host needs
 
