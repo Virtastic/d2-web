@@ -36,6 +36,7 @@
 #include "Source/D2Win/D2WinTimer.h"
 #include "Source/D2Win/Src/D2WinMain.data.h"
 #include "Source/Win32Posix/WebHost.h"
+#include "Source/Win32Posix/WideScreen.h"
 
 #ifndef D2_FREE_AT
 #define D2_FREE_AT(p, szFile, nLine) Fog::Memory::FreeClientMemory((p), (szFile), (nLine), 0)
@@ -1133,7 +1134,7 @@ BOOL __stdcall MessagePump(pfnFramePump pfnFrameCallback)
       // The menus are 800x600 whatever the width: nothing is laid out for it here. A game's own
       // is taken by the game (ClientModeInGame::ApplyWidth).
       if (D2gfx::D2GFX::GetResolutionMode() != 2) {
-        WebHost_TakeWidth(WebHost_WantedWidth());
+        WebHost_TakeShape(WebHost_WantedWidth(), TallScreen_Wanted());
       }
 #endif
       BOOL hasMessage;

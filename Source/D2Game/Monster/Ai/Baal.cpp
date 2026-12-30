@@ -19,9 +19,7 @@
 #include "Source/D2Headers/D2UnitAccess.h"
 #include "Source/D2Game/Unwritten.h"
 #include "Source/D2Headers/D2MaxPlayers.h"
-#if D2_TARGET_SERVER
-#include "OpenD2/Server/PandemoniumEvent.h"
-#endif
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 
 #ifndef D2_DEFINED_FN_fpAiTargetPredicate
 #define D2_DEFINED_FN_fpAiTargetPredicate
@@ -926,8 +924,7 @@ void __fastcall SpawnTentacle(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
     D2Common::DATATBLS::ItemStats::SetState(pTentacle, STATE_uberminion, 1);
 }
 
-#if D2_TARGET_SERVER
-// What the Pandemonium Event's Uber Baal (OpenD2/Server/PandemoniumEvent.cpp) takes from this file.
+// What the Pandemonium Event's Uber Baal (Quests/PandemoniumEvent.cpp) takes from this file.
 D2UnitStrc * SelectTarget(::SGAMEDATA * pGame, D2UnitStrc * pUnit, int * pBestScore, int * pCandidateCount) {
     return sSelectTargetBaal(pGame, pBestScore, pCandidateCount, nullptr, (fpAiTargetPredicate)IsUnitInRange, pUnit);
 }
@@ -939,13 +936,9 @@ BOOL HasPowerfulSkill(D2UnitStrc * pUnit) {
 int32_t SelectWeightedAction(int * pnWeights, int32_t nWeightCount, D2UnitStrc * pUnit) {
     return sSelectWeightedAction(pnWeights, nWeightCount, pUnit);
 }
-#endif
 
 void __fastcall ThinkUberBaal(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2AiParamStrc * pAiParam) {
-#if D2_TARGET_SERVER
     ::OpenD2::PandemoniumEvent::ThinkBaal(pGame, pUnit, pAiParam);
-#endif
-
 }
 
 // Baal Crab Clone AI tick. Verifies its owner (both AI-general owner and unit owner) is still alive; kills

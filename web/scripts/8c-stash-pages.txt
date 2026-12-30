@@ -1,0 +1,81 @@
+# The stash's pages: items on two of the character's own and on a shared one, an item carried in the
+# hand from page to page, Ctrl+click, then Save and Exit. 8d-stash-pages-reload.txt reads it back.
+# The made character of web/scripts/check-camp.sh; the run needs --stash.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 300
+20100 object 267
+20200 waitfor ui 25
+20300 expect stashpage == 1
+20400 expect stashpages == 1
+20500 shot /shots/first.bmp
+# One scroll stays on the first page.
+20600 put isc inv stash 0 0
+20700 expect n:isc:stash == 1
+# The second page is empty and takes the other one, by Ctrl+click.
+20800 stashpage next
+21400 expect stashpage == 2
+21500 expect n:isc:stash == 0
+21600 quick tsc inv
+22200 expect n:tsc:stash == 1
+22300 expect n:tsc:inv == 0
+22400 shot /shots/second.bmp
+# Back and forth: each page has its own, and no more than that.
+22500 stashpage previous
+23100 expect stashpage == 1
+23200 expect n:isc:stash == 1
+23300 expect n:tsc:stash == 0
+23400 stashpage next
+24000 expect n:tsc:stash == 1
+24100 expect n:isc:stash == 0
+# Out by Ctrl+click, in again by hand at another place.
+24200 quick tsc stash
+24800 expect n:tsc:inv == 1
+24900 expect n:tsc:stash == 0
+25000 put tsc inv stash 5 7
+25100 expect n:tsc:stash == 1
+# The first page's scroll goes in the hand to the shared pages.
+25200 stashpage previous shift
+25800 expect stashpage == 1
+25900 expect n:isc:stash == 1
+26000 put isc stash hand
+26100 expect cursor == 1
+26200 stashpage next
+26800 expect stashpage == 2
+26900 expect cursor == 1
+27000 expect n:tsc:stash == 1
+27100 stashpage shared
+27700 expect stashshared == 1
+27800 expect stashpage == 1
+27900 expect cursor == 1
+28000 expect n:tsc:stash == 0
+28100 put isc hand stash 2 3
+28200 expect cursor == 0
+28300 expect n:isc:stash == 1
+29800 shot /shots/shared.bmp
+29900 stashpage next
+30500 expect stashpage == 2
+30600 expect n:isc:stash == 0
+30700 stashpage previous
+31300 expect n:isc:stash == 1
+31400 expect n:isc:inv == 0
+31500 items
+# Closed and opened again: the page shown is told again.
+31600 key Escape
+32200 expect noui 25
+32300 object 267
+32400 waitfor ui 25
+33000 expect stashshared == 1
+33100 expect n:isc:stash == 1
+33200 key Escape
+33800 expect noui 25
+# Saved while a shared page is shown.
+34000 key Escape
+35500 down 400 260 panel
+35650 up 400 260 panel
+41500 shot /shots/menu.bmp
+42000 end

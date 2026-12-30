@@ -94,6 +94,8 @@ struct D2BinRecordSpanStrc {
     int32_t nSize;      // bytes copied
 };
 void * WidenBinTable(void * pTxtTable, int32_t nRecords, int32_t nSrcStride, size_t nDstStride, const D2BinRecordSpanStrc * pSpans, int32_t nSpans);
+// A copy of a compiled table with room for more records after its own, zero for now; frees the table.
+void * GrowBinTable(void * pTxtTable, int32_t nRecords, int32_t nNewRecords, size_t nStride);
 void __fastcall CharStatsDefineWideStringClass(struct D2CharStatsTxt * pTxtCharStats, int32_t nTxtCharStatsSize, int32_t nStructStride, int32_t nSrcFieldOffset, int32_t nDstFieldOffset, uint32_t nWstringSize);
 void __stdcall FreeMiscTxtTables();
 void __stdcall AllocTxtCharstats(struct D2PoolManagerStrc * pMemory);

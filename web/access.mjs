@@ -165,12 +165,12 @@ export function limiter(now, most = WRONG) {
 // A posted text, no longer than `most` bytes; null when it is, or does not arrive.
 export const body = async (req, most = BODY) => (await bytes(req, most))?.toString('utf8').trim() ?? null;
 
-export function bytes(req, most) {
+export function bytes(req, most, patience = 10000) {
   return new Promise((done) => {
     if (Number(req.headers['content-length'] ?? 0) > most) return done(null);
     const parts = [];
     let size = 0;
-    const slow = setTimeout(() => done(null), 10000);
+    const slow = setTimeout(() => done(null), patience);
     req.on('data', (part) => {
       size += part.length;
       if (size > most) { req.pause(); clearTimeout(slow); done(null); } else parts.push(part);

@@ -41,7 +41,9 @@ export async function realmSays(pattern, { from = 0, count = 1, secs = 60 } = {}
 
 export class Player {
   // link: an invitation link, for a server closed to the uninvited.
-  constructor(name, { url = URL_, args = '', link = '', browser = process.env.D2_BROWSER || 'chromium' } = {}) {
+  // gold, loot: the player wants automatic gold pickup; the text of a loot filter.
+  constructor(name, { url = URL_, args = '', link = '', browser = process.env.D2_BROWSER || 'chromium', gold = false, loot = null } = {}) {
+    this.gold = gold; this.loot = loot;
     this.name = name; this.url = url; this.args = args; this.link = link; this.kind = browser; this.marks = 0; this.read = 0;
   }
 
@@ -67,7 +69,7 @@ export class Player {
       if (await page.evaluate('navigator.gpu?.requestAdapter().then((a) => !!a)').catch(() => false)) break;
     }
     await page.viewport(800, 601);
-    await page.preload(`window.d2test = ${JSON.stringify({ args: this.args, script: '0 timeout 90\n', skipBootVideos: true })}; if (self.origin !== 'null') localStorage.setItem('d2wide', '800');`);
+    await page.preload(`window.d2test = ${JSON.stringify({ args: this.args, script: '0 timeout 90\n', skipBootVideos: true, gold: this.gold, loot: this.loot })}; if (self.origin !== 'null') localStorage.setItem('d2wide', '800');`);
     if (this.link) await page.navigate('about:blank');
     await page.navigate(this.link || this.url);
     // A link's page moves on to the game by itself: an ask made as it moves fails and is repeated.

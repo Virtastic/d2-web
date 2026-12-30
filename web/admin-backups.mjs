@@ -13,7 +13,7 @@ import {
 import { dirname, join } from 'node:path';
 import { BadTar, END, entries, entry } from './admin-tar.mjs';
 import { backup, restore } from './realm-admin.mjs';
-import { MOST, SAVED } from './savefile.mjs';
+import { SAVED, STASH, mostOf, wholeStash } from './savefile.mjs';
 import { VALUES, replace } from './settings.mjs';
 
 const DAY = 24 * 3600 * 1000;
@@ -208,7 +208,12 @@ export function keeper({ dir, control = '', characters = null, log = () => {}, n
           else {
             const [player, saved, ...more] = inside.split('/');
             if (!PLAYER.test(player) || more.length) other();
-            if (saved && (e.data.length > MOST || !(saved === 'who.json' || SAVED.test(saved.replace(/\.(past|gone)$/, ''))))) other();
+            if (saved) {
+              const file = saved.replace(/\.(past|gone)$/, '');
+              if (e.data.length > mostOf(file === saved ? file : '') || !(saved === 'who.json' || SAVED.test(file))) other();
+              // A cut or damaged stash is never taken.
+              if (file === saved && STASH.test(file) && !wholeStash(file, e.data)) refuse(`The stash file ${file} in it is damaged. Nothing was changed.`);
+            }
             put(name, e.data);
           }
         } else if (part === 'access') {

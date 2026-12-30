@@ -60,7 +60,9 @@ static int nD2GFX_PerspectiveScaleY = 0;
 static int32_t nD2GFX_PerspectiveScaleX = 0;
 static BYTE * gaPaletteBlendEntries[72] = {};
 
-static int32_t gaYBufferRowOffsets[732] = {};
+// A row's offset in the back buffer, from 32 rows above it to past its end: 732 in the original,
+// for 600 lines; the taller view (WideScreen.h) has up to 900.
+static int32_t gaYBufferRowOffsets[732 + kTallScreenMax - 600] = {};
 static uint32_t gbPerspectiveRenderEnabled = 0;
 namespace D2gfx::D2GFX {
 uint8_t gaPaletteColorLUT[49][256] = {};
@@ -308,7 +310,7 @@ void __stdcall GetWindowSizeByResolutionMode(int32_t nResolutionMode, int * nWid
       return;
       case 2:
         *nWidth = WideScreen_Width();
-      *nHeight = 600;
+      *nHeight = WideScreen_Height();
       return;
       case 3:
         *nWidth = 0x540;
@@ -493,7 +495,7 @@ BOOL __stdcall ResizeWindow(int32_t nResolution, BOOL bForceResize) {
     if (bD2GFX_Windowed == 1) {
       tagRECT rcCurrentClient = {0};
       GetClientRect(hwndD2GFX_Window, &rcCurrentClient);
-      if (rcCurrentClient.right - rcCurrentClient.left <= WideScreen_WindowLimit() && rcCurrentClient.bottom - rcCurrentClient.top <= 0x258) {
+      if (rcCurrentClient.right - rcCurrentClient.left <= WideScreen_WindowLimit() && rcCurrentClient.bottom - rcCurrentClient.top <= WideScreen_WindowHeightLimit()) {
         rcNewWindow.left = 0;
         rcNewWindow.top = 0;
         GetWindowSizeByResolutionMode(nResolution, (int*)&rcNewWindow.right, (int*)&rcNewWindow.bottom);
@@ -518,7 +520,7 @@ BOOL __stdcall UpdateWindowSize(int32_t nResolutionMode) {
       HWND hWnd = hwndD2GFX_Window;
       RECT rcClient = { 0 };
       GetClientRect(hWnd, &rcClient);
-      if (rcClient.right - rcClient.left <= WideScreen_WindowLimit() && rcClient.bottom - rcClient.top <= 600) {
+      if (rcClient.right - rcClient.left <= WideScreen_WindowLimit() && rcClient.bottom - rcClient.top <= WideScreen_WindowHeightLimit()) {
         RECT rcWorkArea = { 0 };
         SystemParametersInfoA(SPI_GETWORKAREA, 0, &rcWorkArea, 0);
         const int nWorkAreaHeight = rcWorkArea.bottom - rcWorkArea.top;

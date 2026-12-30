@@ -1,7 +1,10 @@
 // The perspective view's geometry (wgPerspective.h).
 #if defined(__EMSCRIPTEN__)
 
+#include <math.h>
 #include <stdlib.h>
+
+#include <vector>
 
 #include "Source/D2WebGpu/Src/wgPerspective.h"
 
@@ -36,6 +39,12 @@ constexpr WallCorner kWallCorners[10][6] = {
 int s_nWidth = 800, s_nHeight = 600;
 int s_nOriginX, s_nOriginY;
 int s_nScale = 256;
+int s_nUnit = 1;
+
+Pose s_ePose = Pose::None;
+int s_nMargin;
+std::vector<bool> s_aCulls;
+size_t s_nCull;
 
 // The perspective divide, by table: the depth picks the scale.
 int Reciprocal(int nIndex) {
@@ -80,7 +89,13 @@ int Power(int n) {
     return nSize;
 }
 
-int Scaled(int n) { return Mul(n, s_nScale) / 256; }
+// A length on the screen, in units: scaled, and rounded only after it is in them.
+int Scaled(int n, bool bScale) {
+    if (!bScale || s_nScale == 256) {
+        return n * s_nUnit;
+    }
+    return Mul(n * s_nUnit, s_nScale) / 256;
+}
 
 // The quad of a sprite from (nX0, nY0) to (nX1, nY1), texel columns s0 to s1 and rows of the
 // texture t0 (top) to t1. The cel stands at the bottom of a texture nTexHeight high; the picture
@@ -94,32 +109,38 @@ Quad SpriteQuad(int nX0, int nY0, int nX1, int nY1, int s0, int s1, int t0, int 
 // A cel's quad at a screen position: nWide x nHigh is what is drawn of a texture nTexHeight high.
 void Paletted(const Cel& tCel, int nX, int nY, int nWide, int nHigh, int s0, int s1, int t0, int t1, int nTexHeight,
               bool bScale, Quad* pOut) {
-    int nOffsetX = tCel.nOffsetX;
-    int nTop = tCel.nOffsetY - nHigh;
-    if (bScale && s_nScale != 256) {
-        nHigh = Scaled(nHigh);
-        nWide = Scaled(nWide);
-        nTop = Scaled(nTop);
-        nOffsetX = Scaled(nOffsetX);
-    }
+    int nOffsetX = Scaled(tCel.nOffsetX, bScale);
+    int nTop = Scaled(tCel.nOffsetY - nHigh, bScale);
+    nHigh = Scaled(nHigh, bScale);
+    nWide = Scaled(nWide, bScale);
+    nX *= s_nUnit;
+    nY *= s_nUnit;
     *pOut = SpriteQuad(nOffsetX + nX, nTop + nY, nOffsetX + nX + nWide, nTop + nY + nHigh, s0, s1, t0, t1, nTexHeight,
                        tCel.bFlip);
 }
 
 bool OnScreen(const Cel& tCel, int nX, int nY) {
-    return tCel.nOffsetX + nX <= s_nWidth && -1 < tCel.nOffsetX + nX + tCel.nWidth && -1 < tCel.nOffsetY + nY &&
-           tCel.nOffsetY + nY - tCel.nHeight < s_nHeight;
+    const int m = s_nMargin;
+    return tCel.nOffsetX + nX <= s_nWidth + m && -1 - m < tCel.nOffsetX + nX + tCel.nWidth &&
+           -1 - m < tCel.nOffsetY + nY && tCel.nOffsetY + nY - tCel.nHeight < s_nHeight + m;
 }
 
 // The corner tests of the tile and ordered-sprite paths, in GL's y (from the bottom).
 bool Inside(const Corner& c, float fMinX, float fMaxX) {
-    float fY = (float)(s_nHeight - c.nY);
-    return fMinX <= (float)c.nX && (float)c.nX < fMaxX && 47.0f <= fY && fY < (float)s_nHeight;
+    float fX = (float)(c.nX / s_nUnit), fY = (float)(s_nHeight - c.nY / s_nUnit), m = (float)s_nMargin;
+    return fMinX - m <= fX && fX < fMaxX + m && 47.0f - m <= fY && fY < (float)s_nHeight + m;
 }
 
 Corner At(int nX, int nY, int nBias, int nU, int nV) {
     Corner c = {0, 0, nU, nV, 0};
-    Project(nX, nY, nBias, &c.nX, &c.nY);
+    if (s_nUnit > 1) {
+        double fX, fY;
+        ProjectFine(nX, nY, nBias, &fX, &fY);
+        c.nX = (int)lround(fX * s_nUnit);
+        c.nY = (int)lround(fY * s_nUnit);
+    } else {
+        Project(nX, nY, nBias, &c.nX, &c.nY);
+    }
     return c;
 }
 
@@ -136,7 +157,7 @@ void Grid(const D2GroundSubTileStrc* pSub, const Corner (&aGrid)[5][3], const Bl
 // The panel bounds of the tile paths.
 void Panel(int nScreenPanels, float* pfMinX, float* pfMaxX, int* pnOffsetX) {
     bool bSide = nScreenPanels == 1 || nScreenPanels == 2;
-    *pnOffsetX = nScreenPanels == 1 ? -160 : nScreenPanels == 2 ? 160 : 0;
+    *pnOffsetX = (nScreenPanels == 1 ? -160 : nScreenPanels == 2 ? 160 : 0) * s_nUnit;
     *pfMinX = bSide ? 160.0f : 0.0f;
     *pfMaxX = (float)(bSide ? s_nWidth - 160 : s_nWidth);
 }
@@ -181,8 +202,63 @@ void ScalePosition(int nX, int nY, int* pnX, int* pnY, bool bOrder) {
 
 void SetDefaultScale() { s_nScale = 256; }
 
+void SetFine(bool bOn) { s_nUnit = bOn ? 8 : 1; }
+int Unit() { return s_nUnit; }
+
+void SetPose(Pose ePose, int nMargin) {
+    s_ePose = ePose;
+    s_nMargin = nMargin;
+    s_nCull = 0;
+    if (ePose != Pose::Before) {
+        s_aCulls.clear();
+    }
+}
+Pose GetPose() { return s_ePose; }
+int Margin() { return s_nMargin; }
+
+bool Cull(bool bOut) {
+    if (s_ePose == Pose::Now) {
+        s_aCulls.push_back(bOut);
+    } else if (s_ePose == Pose::Before) {
+        return s_nCull >= s_aCulls.size() || s_aCulls[s_nCull++];
+    }
+    return bOut;
+}
+
+namespace {
+
+// How far a point is along the two diagonals, and the scale at a depth, as Project and
+// ScalePosition have them but for the rounding on the way.
+void Diagonals(int nX, int nY, double* pAcross, double* pDown) {
+    double fX = Add(nX, -s_nOriginX) * (24.0 / 65536.0), fY = Add(nY, -s_nOriginY) * (24.0 / 65536.0);
+    *pAcross = fY - fX;
+    *pDown = fY + fX;
+}
+double ScaleAt(double fDepth) {
+    fDepth = fDepth < -2999.0 ? -2999.0 : fDepth > 2998.0 ? 2998.0 : fDepth;
+    return 0x2ee000 / (fDepth - 3000.0);
+}
+
+}  // namespace
+
+void ProjectFine(int nX, int nY, int nBias, double* pX, double* pY) {
+    double fAcross, fDown;
+    Diagonals(nX, nY, &fAcross, &fDown);
+    double fScale = ScaleAt((nBias * (double)0x99800 + fDown * 0x9c9b8) / 0x100000);
+    *pX = s_nWidth / 2 + fAcross * fScale * 0x2d4 / 0x100000;
+    *pY = s_nHeight / 2 - 0x20 + (nBias * (double)0x109a08 - fDown * 0x5a800) / 1024.0 * fScale / 0x100000;
+}
+
+void ScalePositionFine(int nX, int nY, int, double* pX, double* pY) {
+    double fAcross, fDown;
+    Diagonals(nX, nY, &fAcross, &fDown);
+    double fScale = ScaleAt(fDown * 0x9c9b8 / 0x100000);
+    *pX = s_nWidth / 2 + fAcross * fScale * 0x2d4 / 0x100000;
+    *pY = s_nHeight / 2 - 0x10 + fDown * -(0x2d4 / 2.0) * fScale / 0x100000;
+}
+
 bool Image(const Cel& tCel, int nX, int nY, bool bScale, Quad* pOut) {
-    if (!OnScreen(tCel, nX, nY)) {
+    if (Cull(!OnScreen(tCel, nX, nY))) {
         return false;
     }
     int nTexWidth = Power(tCel.nWidth), nTexHeight = Power(tCel.nHeight);
@@ -211,13 +287,13 @@ bool ClippedImage(const Cel& tCel, int nX, int nY, const int* pCrop, bool bScale
     int nClipRight = pRect->nX1 <= s_nWidth ? pRect->nX1 : s_nWidth;
     int nSpriteLeft = tCel.nOffsetX + nX;
     int nSpriteRight = nSpriteLeft + tCel.nWidth;
-    if (nClipLeft > nClipRight || nSpriteLeft >= nClipRight || nClipLeft > nSpriteRight) {
+    if (Cull(nClipLeft > nClipRight || nSpriteLeft >= nClipRight || nClipLeft > nSpriteRight)) {
         return false;
     }
     int nClipTop = pRect->nY0 + 2 < 0 ? 0 : pRect->nY0 + 2;
     int nClipBottom = pRect->nY1 <= s_nHeight ? pRect->nY1 : s_nHeight;
     int nSpriteTop = tCel.nOffsetY + nY;
-    if (nClipTop > nClipBottom || nClipTop > nSpriteTop || nSpriteTop - tCel.nHeight > nClipBottom) {
+    if (Cull(nClipTop > nClipBottom || nClipTop > nSpriteTop || nSpriteTop - tCel.nHeight > nClipBottom)) {
         return false;
     }
     int nSkipLeft = nClipLeft - nSpriteLeft;
@@ -253,15 +329,12 @@ bool Shadow(const Cel& tCel, int nX, int nY, bool bScale, Quad* pOut) {
     int nTexWidth = Power(tCel.nWidth), nTexHeight = Power(tCel.nHeight);
     int nHalf = nTexHeight >> 1;
     int nOffsetY = tCel.nOffsetY >> 1;
-    int nPosY = nOffsetY - nHalf;
-    int nPosX = nOffsetY + tCel.nOffsetX;
-    int nWide = nTexWidth;
-    if (bScale && s_nScale != 256) {
-        nHalf = Scaled(nHalf);
-        nPosY = Scaled(nPosY);
-        nPosX = Scaled(nPosX);
-        nWide = Scaled(nWide);
-    }
+    int nPosY = Scaled(nOffsetY - nHalf, bScale);
+    int nPosX = Scaled(nOffsetY + tCel.nOffsetX, bScale);
+    int nWide = Scaled(nTexWidth, bScale);
+    nHalf = Scaled(nHalf, bScale);
+    nX *= s_nUnit;
+    nY *= s_nUnit;
     nPosX += nX;
     int nTop = nPosY + nY, nBottom = nPosY + nY + nHalf;
     int v0 = tCel.bFlip ? 1 - nTexHeight : nTexHeight;
@@ -284,14 +357,15 @@ bool PerspectiveImage(const Cel& tCel, int nX, int nY, int nScreenMode, Quad* pO
     nWorldX += nTexWidth * 0x800;
     a[2] = At(nWorldX, nWorldY, 0, nTexWidth, vBottom);
     a[3] = At(nWorldX + nTexHeight * -0x1000, nWorldY + nTexHeight * -0x1000, 0, nTexWidth, vTop);
-    int nShift = nScreenMode == 2 ? 160 : nScreenMode == 1 ? -160 : 0;
+    int nShift = (nScreenMode == 2 ? 160 : nScreenMode == 1 ? -160 : 0) * s_nUnit;
     bool bSeen = false;
     for (Corner& c : a) {
         c.nX += nShift;
-        float fY = (float)(s_nHeight - c.nY);
-        bSeen |= 0.0f <= (float)c.nX && c.nX < s_nWidth && 0.0f <= fY && fY < (float)(s_nHeight - 0x2f);
+        float fX = (float)(c.nX / s_nUnit), fY = (float)(s_nHeight - c.nY / s_nUnit);
+        const float m = (float)s_nMargin;
+        bSeen |= -m <= fX && fX < (float)s_nWidth + m && -m <= fY && fY < (float)(s_nHeight - 0x2f) + m;
     }
-    if (!bSeen) {
+    if (Cull(!bSeen)) {
         return false;
     }
     *pOut = Join(a[1], a[0], a[2], a[3]);
@@ -360,8 +434,8 @@ bool Wall(D2TileLibraryEntryStrc* pTile, int nX, int nY, const uint32_t* pColumn
         int nAt = tFrom.nZ - nIndex;
         Corner aEdge[4] = {At(nFromX, nFromY, nAt, 0, 0), At(nFromX, nFromY, nAt - 0x20, 0, 32),
                            At(nNextX, nNextY, nTo - 0x20, 32, 32), At(nNextX, nNextY, nTo, 32, 0)};
-        if (!(Inside(aEdge[0], fMinX, fMaxX) || Inside(aEdge[1], fMinX, fMaxX) || Inside(aEdge[2], fMinX, fMaxX) ||
-              Inside(aEdge[3], fMinX, fMaxX))) {
+        if (Cull(!(Inside(aEdge[0], fMinX, fMaxX) || Inside(aEdge[1], fMinX, fMaxX) ||
+                   Inside(aEdge[2], fMinX, fMaxX) || Inside(aEdge[3], fMinX, fMaxX)))) {
             continue;
         }
         uint8_t n0 = (uint8_t)pColumns[nColumn];
@@ -409,8 +483,8 @@ bool ShadowTile(D2TileLibraryEntryStrc* pTile, int nX, int nY, int nScreenPanels
                            At(nX * 0x2000 - 0x18000 + nAlong, nY * 0x2000 + 0x38000 + nAcross, 0, 0, 32),
                            At(nX * 0x2000 - 0x8000 + nAlong, nY * 0x2000 + 0x28000 + nAcross, 0, 32, 32),
                            At(nAlong + nX * 0x2000 - 0x28000, (nAcross | 0x8000) + nY * 0x2000, 0, 32, 0)};
-        if (!(Inside(aEdge[0], fMinX, fMaxX) || Inside(aEdge[1], fMinX, fMaxX) || Inside(aEdge[2], fMinX, fMaxX) ||
-              Inside(aEdge[3], fMinX, fMaxX))) {
+        if (Cull(!(Inside(aEdge[0], fMinX, fMaxX) || Inside(aEdge[1], fMinX, fMaxX) ||
+                   Inside(aEdge[2], fMinX, fMaxX) || Inside(aEdge[3], fMinX, fMaxX)))) {
             continue;
         }
         Corner aGrid[5][3];

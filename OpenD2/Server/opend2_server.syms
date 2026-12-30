@@ -9,6 +9,13 @@ od2_server_run
 od2_server_request_stop
 od2_server_post
 od2_server_set_empty_game_idle
+od2_server_set_stash_pages
+od2_server_set_auto_gold
+od2_server_set_tall_view
+od2_server_set_ladder_items
+od2_server_set_pandemonium_event
+od2_server_set_immunity_charms
+od2_server_set_terror_zones
 od2_server_get_stats
 od2_server_destroy
 od2_game_create
@@ -19,6 +26,7 @@ od2_game_get
 od2_game_list_ex
 od2_game_get_ex
 od2_character_deliver
+od2_character_deliver_with_pages
 od2_character_refuse
 od2_player_kick
 od2_player_message

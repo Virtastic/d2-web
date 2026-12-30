@@ -198,9 +198,9 @@ int __stdcall EnableQualKehkHireOption();
 int __stdcall EnableTyraelTravelToHarrogathOption();
 void __fastcall SetPlayersMercInfo(uint16_t wMercNameId, int32_t nReviveCost);
 void __stdcall RefreshMenuDialog();
-// Ours: what a change of the screen's width needs (ClientModeInGame::ApplyWidth).
+// Ours: what a change of the screen's size needs (ClientModeInGame::ApplyWidth).
 bool IsMercListOpen();
-void Recentre(int nShift);
+void Recentre(int nShift, int nShiftY);
 int __fastcall OnScrollComplete(void * pUserParam, int32_t nReason, int32_t nScrollState);
 int __stdcall TalkOptionCallback();
 int __stdcall AkaraRespecOptionCallback();

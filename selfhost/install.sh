@@ -66,7 +66,8 @@ without_settings() {
   env -u D2_DATA -u D2_NAME -u D2_PORT -u D2_BIND -u D2_ASSETS -u D2_ACCESS -u D2_URL -u D2_REALM -u D2_UID -u D2_GID \
     -u D2_NET -u D2_MAX_PER_IP -u D2_TRUSTED_PROXY -u D2_BACKGROUNDS -u D2_GAME_SERVER -u D2_PACKAGE_URL \
     -u D2_ASSETS_AT -u D2_ACCESS_AT -u D2_SAVES -u D2_SAVES_AT -u D2_USER_HEADER -u D2_KEEPER -u D2_HTTPS \
-    -u D2_ACME_CA -u D2_ACME_ROOT -u D2_DOCKER_SOCK "$@"
+    -u D2_ACME_CA -u D2_ACME_ROOT -u D2_DOCKER_SOCK -u D2_STASH -u D2_AUTO_GOLD \
+    -u D2_LADDER_ITEMS -u D2_PANDEMONIUM -u D2_IMMUNITY_CHARMS -u D2_TERROR_ZONES "$@"
 }
 
 # One question on the terminal with numbered answers, the first taken by Enter. Prints the number.

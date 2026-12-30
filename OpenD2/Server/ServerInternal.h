@@ -70,7 +70,9 @@ void RunPendingWork();
 void CloseRefusedLogons();
 
 // Hands one queued character answer to the engine (ServerRealm.cpp). bRefuse: no character.
-void DeliverCharacter(od2_request_id nRequestId, const uint8_t * pData, uint32_t nSize, bool bRefuse);
+// pPages: its stash pages, or null.
+void DeliverCharacter(od2_request_id nRequestId, const uint8_t * pData, uint32_t nSize, bool bRefuse,
+                      const od2_character_pages * pPages);
 
 // True while a load_character request with this id waits for its answer (ServerRealm.cpp).
 // Any thread.

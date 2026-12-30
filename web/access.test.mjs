@@ -243,6 +243,13 @@ test('a body too long, a query and a foreign page get nowhere', async (t) => {
   assert.equal((await s.post(code, { Origin: `http://127.0.0.1:${s.port}` })).status, 204);
 });
 
+test('the host’s D2_STASH is the page’s default for the stash pages, off unless it is 1', async (t) => {
+  for (const [D2_STASH, stash] of [[undefined, false], ['0', false], ['1', true]]) {
+    const s = await host(t, D2_STASH === undefined ? {} : { D2_STASH });
+    assert.equal((await s.config()).stash, stash, `${D2_STASH}`);
+  }
+});
+
 test('when the server is closed by default, and when it is open', async (t) => {
   const mode = (env) => accessMode(env).mode;
   for (const D2_BIND of [undefined, '127.0.0.1', '127.0.0.5', '::1', 'localhost']) assert.equal(mode({ D2_BIND }), 'open', D2_BIND);

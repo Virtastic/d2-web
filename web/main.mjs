@@ -9,24 +9,37 @@
 //   ?save=<name>          another player's folder in the browser's storage, for a clean start
 //   ?wide=<width>|fit     the wide view: 1068 is 16:9, "fit" (the default) the browser window's
 //                         shape, 800 the original's 4:3
+//   ?tall=720             the taller view: the game's height, 600 (the default) the original's
 //   ?lockstep=1          the lockstep clock (Win32Posix/Win32PosixLockstep.h); the run's frame
 //                         hashes, state log and report land in /shots
 //   ?reference=<url>      a lockstep state log of another run, to compare this one with
-//   ?enhance=<names>      enhancements in place of the player's kept choice (enhance.mjs): original,
+//   ?enhance=<names>      the picture's enhancements (enhance.mjs): "enhanced" for a player and
+//                         "original" for a test run unless it asks; original,
 //                         sharp, enhanced, upscale, sharpen=0.4, x2, x3, bloom=0.5, crt, ...
+//   ?stash=1              the stash pages
+//   ?ladder=1             the ladder's runewords
+//   ?pandemonium=1        the Pandemonium Event
+//   ?charms=1             the charms that break immunities
+//   ?terror=0|1           terror zones: on for a player, off for a test run unless it asks
+//   ?terrorclock=<unix seconds>   the time their clock starts at
+//   ?gold=1               automatic gold pickup
+//   ?loot=<url>           a loot filter's file of this page's origin
 //   ?gputime              the GPU passes are timed (d2.presenter.stats.passes)
 //   ?door                 the player's own files are asked for first, as with host.mjs's D2_ASSETS=own
 // Either way, ?smooth=0 draws one frame a game tick (25 a second), as the original does.
-// A test driver may set window.d2test = { args, script, skipBootVideos } before the page loads.
+// A test driver may set window.d2test = { args, script, skipBootVideos, stash, ladder, pandemonium,
+// charms, terror, terrorClock, gold, loot } before the page loads; loot is a filter's text. A test run gets no loot choice it does
+// not ask for (loot.mjs).
 // skipBootVideos, or ?bootvideos=0, leaves out the videos before the main menu, for scripts that
 // click the menu at fixed times.
 import { createAudio } from './audio.mjs';
 import { createPresenter } from './present.mjs';
 import { createRenderer } from './renderer.mjs';
-import { chooseVersion, setUpSaves } from './saves.mjs';
+import { chooseVersion, finish, setUpSaves, wanted } from './saves.mjs';
 import { serverSaves, takeLink } from './saves-sync.mjs';
-import { setUpEnhancements } from './enhance-menu.mjs';
-import { settle, widthFor } from './shape.mjs';
+import { createLoot } from './loot.mjs';
+import { setUpLoot } from './loot-menu.mjs';
+import { HEIGHTS, heightFor, settle, widthFor } from './shape.mjs';
 
 const ARCHIVES = ['d2char.mpq', 'd2data.mpq', 'd2exp.mpq', 'd2music.mpq', 'd2sfx.mpq', 'd2speech.mpq', 'd2video.mpq',
   'd2xmusic.mpq', 'd2xtalk.mpq', 'd2xvideo.mpq', 'patch_d2.mpq'];
@@ -43,15 +56,39 @@ const test = window.d2test ?? {};
 // No leading dot: "." and ".." would name the folders above the saves.
 const player = (query.get('save') ?? '').replace(/[^\w .-]/g, '_').replace(/^\.+/, '') || 'player';
 const canvas = document.getElementById('canvas');
-// The in-game width at 600 lines (Win32Posix/WideScreen.h); "fit", the default, takes the window's
-// own shape, and follows it as it changes. The player's choice is kept in the browser, and settled for
-// as long as the page is open. "wide" is the width shown: the one the game has taken.
+// The in-game width and height (Win32Posix/WideScreen.h); "fit", the default width, takes the
+// window's own shape, and follows it as it changes. The height is 600 unless the player asks for the
+// taller view, which a server may not allow. The player's choices are kept in the browser, and
+// settled for as long as the page is open. "wide" and "tall" are the size shown: the one the game has
+// taken.
 const asked = query.get('wide') ?? localStorage.getItem('d2wide') ?? 'fit';
-let wide = widthFor(asked, innerWidth, innerHeight);
-function shape(width) {
+const askedLines = heightFor(query.get('tall') ?? localStorage.getItem('d2tall'));
+let tall = askedLines;
+let wide = widthFor(asked, innerWidth, innerHeight, tall);
+// Single player's extras: the player's kept choice, else the host's D2_STASH, D2_LADDER_ITEMS,
+// D2_PANDEMONIUM and D2_IMMUNITY_CHARMS (D2Game/Player/StashPages.h, Items/LadderItems.h,
+// Quests/PandemoniumEvent.h, Items/ImmunityCharms.h). The terror zones (Game/TerrorZones.h) are on
+// unless the player or the host's D2_TERROR_ZONES says otherwise; a test run has them if it asks.
+const extras = Object.fromEntries(['stash', 'ladder', 'pandemonium', 'charms'].map((name) => [name,
+  wanted(localStorage.getItem(`d2${name}`), config?.[name], test[name] || query.get(name) === '1')]));
+const testRun = window.d2test !== undefined || ['script', 'gold', 'loot'].some((name) => query.has(name));
+extras.terror = testRun || query.has('terror') ? test.terror === true || query.get('terror') === '1'
+  : wanted(localStorage.getItem('d2terror'), config?.terror ?? true);
+// Gold pickup and the loot filter (loot.mjs): the player's kept choice, gold else the host's
+// D2_AUTO_GOLD; a test run has only what it asks for.
+const askedLoot = test.loot ?? (query.get('loot') ? async () => {
+  const from = new URL(query.get('loot'), location.href);
+  if (from.origin !== location.origin) throw new Error('The loot filter must come from this page’s own server.');
+  return (await fetch(from)).text();
+} : null);
+const loot = createLoot({ storage: localStorage, hostGold: config?.autoGold,
+  test: testRun ? { gold: Boolean(test.gold) || query.get('gold') === '1', filter: askedLoot } : null });
+function shape(width, height) {
   wide = width;
+  tall = height;
   state.width = width;  // for the tests
-  document.documentElement.style.setProperty('--shape', String(width / 600));
+  state.height = height;
+  document.documentElement.style.setProperty('--shape', String(width / height));
 }
 const status = document.getElementById('status');
 const progress = document.getElementById('progress');
@@ -60,9 +97,9 @@ const say = (text) => { status.textContent = text; loading.hidden = !text; };
 const log = [];
 const state = { log, messages: [], exited: null, module: null, presenter: null, failure: null };
 window.d2 = state;
-shape(wide);
+shape(wide, tall);
 
-const keep = (line, write) => { log.push(line); if (log.length > 5000) log.shift(); write(line); };
+const keep = (line, write) => { log.push(line); if (log.length > 5000) log.shift(); loot.heard(line); write(line); };
 function stop(text) {
   progress.hidden = true;
   document.body.classList.add('stopped');
@@ -155,19 +192,19 @@ async function start() {
   // The saves are in this site's storage, which a browser short of disk space may clear unless asked not to.
   navigator.storage?.persist?.().catch(() => {});
   const root = new URL('.', location.href);
-  if (config?.saves) characters = charactersOnServer(new URL('saves', root).href);
+  characters = config?.saves ? charactersOnServer(new URL('saves', root).href)
+    : finish(player).catch((e) => console.warn(`Characters: ${e.message}`));  // a save the last visit did not get through
   const own =(config ? config.assets === 'own' : query.has('door')) && await playersFiles(root);
   // The GPU draws the scene (D2WebGpu), with -gpucheck comparing it with the software renderer's frame;
   // with -software the software renderer draws it and the GPU only presents.
   const extra = (test.args ?? query.get('args') ?? '').split(' ').filter(Boolean);
   const webgpu = !extra.includes('-software');
+  const compared = extra.includes('-gpucheck') || extra.includes('-gpuslots');
   state.presenter = await (webgpu ? createRenderer : createPresenter)(canvas, {
     onLost: (message) => { state.messages.push(message); say(message); },
-    enhance: query.get('enhance') ?? test.enhance ?? null, timing: query.has('gputime'),
-    check: extra.includes('-gpucheck') || extra.includes('-gpuslots') });
+    enhance: query.get('enhance') ?? test.enhance ?? (testRun || compared ? 'original' : null), timing: query.has('gputime'),
+    check: compared });
   state.enhance = state.presenter.enhancer.settings;
-  enhancements = setUpEnhancements(document.getElementById('enhancements'), state.enhance,
-    { scene: webgpu });
   const wasm = new URL('../build/opend2.wasm', import.meta.url).href;
   if (config) await download(wasm, config.wasmBytes);
   const named = query.get('script') ? new URL(query.get('script'), location.href) : null;
@@ -175,11 +212,13 @@ async function start() {
   const script = test.script ?? (named ? await (await fetch(named)).text() : null);
   const lockstep = query.get('lockstep') === '1';
   const reference = query.get('reference') ? new Uint8Array(await (await fetch(query.get('reference'))).arrayBuffer()) : null;
-  const art = wide > 800 ? await fetchArt() : [];
+  const art = wide > 800 || tall > 600 ? await fetchArt() : [];
   // Without the paintings the menus stand between black sides.
   const backgrounds = config?.backgrounds !== false && new URL(config?.backgrounds ?? '../backgrounds/', root);
   if (wide > 800 && backgrounds) state.presenter.loadBackgrounds(backgrounds).catch(fail);
   const started = wide;
+  const startedLines = tall;
+  await loot.prepare();
 
   const Module = {
     canvas,
@@ -206,10 +245,18 @@ async function start() {
         D2_SMOOTH_HOLD: new URLSearchParams(location.search).get('hold') ?? '0',
         D2_WIDE: String(started),
         D2_WIDE_ART: '/freeres',
+        ...(startedLines > 600 && { D2_TALL: String(startedLines) }),
+        ...(extras.stash && { D2_STASH: '1' }),
+        ...(extras.ladder && { D2_LADDER_ITEMS: '1' }),
+        ...(extras.pandemonium && { D2_PANDEMONIUM: '1' }),
+        ...(extras.charms && { D2_IMMUNITY_CHARMS: '1' }),
+        D2_TERROR_ZONES: extras.terror ? '1' : '0',
+        ...((test.terrorClock || query.get('terrorclock')) && { D2_TERROR_CLOCK: String(test.terrorClock || query.get('terrorclock')) }),
         // -gpuslots: the check also calls the slots and modes play does not reach.
         ...(webgpu && { D2_WEBGPU: extra.includes('-gpuslots') ? 'slots' : extra.includes('-gpucheck') ? 'check' : '1' }),
       });
       if (art.length) putArt(m.FS, art);
+      loot.start(m.ENV, m.FS);
       if (query.get('audio')) Object.assign(m.ENV, { D2_DSOUND_WAV: '/shots/mix.wav', D2_DSOUND_LOG: '1' });
       if (test.skipBootVideos || query.get('bootvideos') === '0') m.ENV.D2_SKIP_BOOT_VIDEOS = '1';
       if (query.get('soundjitter')) m.ENV.D2_SOUND_JITTER = query.get('soundjitter');
@@ -251,6 +298,7 @@ async function start() {
   };
   await characters;  // the game lists them once it is there
   state.module = await createDiablo2(Module);
+  await loot.attach(state.module);  // no wait when the choice has not changed while the game loaded
   state.device = state.presenter.device;  // for the test of a lost device
   // The game is told while the tab is hidden, and then draws no frames between its ticks
   // (WebHost.cpp's nHidden).
@@ -267,7 +315,8 @@ async function start() {
   await audio.attach(state.module.wasmMemory, Number(state.module._WebAudio_Shared()));
   state.presenter.listen?.(audio.videoHeardMs, audio.setVideoLead);
   awaitFirstFrame();
-  if (asked === 'fit') follow(art.length > 0, backgrounds, started);
+  // The height can change while the game runs, and the width with it.
+  if (asked === 'fit' || askedLines > 600) follow(art.length > 0, backgrounds, started, startedLines);
 }
 
 async function fetchArt() {
@@ -285,10 +334,13 @@ function putArt(FS, art) {
 
 // The window's shape while the game runs: once it has been still for a moment the game is told the
 // width (WebHost.cpp's nWantWidth), and takes it between two of its frames when it can; the page's
-// shape changes when it has (nWidth). Neither side waits for the other.
-function follow(haveArt, backgrounds, started) {
+// shape changes when it has (nWidth and nHeight). The game says the height, which a server's game
+// may keep at 600, and the width is for it. Neither side waits for the other.
+function follow(haveArt, backgrounds, started, startedLines) {
   const Module = state.module;
-  const words = () => new Int32Array(Module.wasmMemory.buffer, Number(Module._WebHost_Shared()) + 20, 2);
+  // nWantWidth, nWidth, nHidden, nLoot, nHeight.
+  const words = () => new Int32Array(Module.wasmMemory.buffer, Number(Module._WebHost_Shared()) + 20, 5);
+  const lines = () => Atomics.load(words(), 4) || startedLines;
   let art = haveArt ? Promise.resolve(true) : null;
   // Once, when first needed; a window that stays narrow loads none of it.
   const wideArt = () => (art ??= (async () => {
@@ -298,11 +350,11 @@ function follow(haveArt, backgrounds, started) {
   })().catch((e) => { art = null; console.warn('The view keeps its shape:', e.message); return false; }));
   const want = async () => {
     if (state.exited !== null || state.failure) return;
-    if (widthFor(asked, innerWidth, innerHeight) > 800 && !await wideArt()) return;
+    const needsArt = () => widthFor(asked, innerWidth, innerHeight, lines()) > 800 || lines() > 600;
+    if (needsArt() && !await wideArt()) return;
     // The window may have changed again while the art loaded.
-    const width = widthFor(asked, innerWidth, innerHeight);
-    if (width > 800 && !art) return;
-    Atomics.store(words(), 0, width);
+    if (needsArt() && !art) return;
+    Atomics.store(words(), 0, widthFor(asked, innerWidth, innerHeight, lines()));
   };
   const changed = settle(want);
   addEventListener('resize', changed);
@@ -311,12 +363,15 @@ function follow(haveArt, backgrounds, started) {
   let mouse = null;
   canvas.addEventListener('pointermove', (event) => { if (event.pointerType === 'mouse') mouse = event; });
   let taken = started;
+  let takenLines = startedLines;
   const timer = setInterval(() => {
     if (state.exited !== null || state.failure) { clearInterval(timer); return; }
     const width = Atomics.load(words(), 1);
-    if (!width || width === taken) return;
+    if (!width || (width === taken && lines() === takenLines)) return;
+    if (lines() !== takenLines) want();  // another width for it
     taken = width;
-    shape(width);
+    takenLines = lines();
+    shape(width, takenLines);
     fit();
     dispatchEvent(new Event('resize'));  // SDL measures the canvas again, for the pointer
     // After the game's window has its new size.
@@ -327,9 +382,7 @@ function follow(haveArt, backgrounds, started) {
 
 // The page's own buttons open from the corner, and close at the next press on the game.
 const menu = document.getElementById('menu');
-let enhancements = null;
 function openMenu(open) {
-  if (!open) enhancements?.close();
   menu.parentElement.classList.toggle('open', open);
   menu.setAttribute('aria-expanded', String(open));
 }
@@ -346,13 +399,14 @@ document.getElementById('fullscreen').addEventListener('click', async () => {
 
 // "Whole pixels": every game pixel the same number of screen pixels, with a border around it.
 const scaling = document.getElementById('scaling');
-// The game's picture is 800 x 600, or wider; the canvas's own size follows what it is shown at.
+// The game's picture is 800 x 600, or wider and higher; the canvas's own size follows what it is
+// shown at.
 function fit() {
   const ratio = devicePixelRatio;
-  let times = Math.floor(Math.min(innerWidth * ratio / wide, innerHeight * ratio / 600));
-  if (times < 1) times = Math.min(innerWidth * ratio / wide, innerHeight * ratio / 600);  // too small for it: fill
+  let times = Math.floor(Math.min(innerWidth * ratio / wide, innerHeight * ratio / tall));
+  if (times < 1) times = Math.min(innerWidth * ratio / wide, innerHeight * ratio / tall);  // too small for it: fill
   document.body.style.setProperty('--whole-width', `${wide * times / ratio}px`);
-  document.body.style.setProperty('--whole-height', `${600 * times / ratio}px`);
+  document.body.style.setProperty('--whole-height', `${tall * times / ratio}px`);
 }
 scaling.addEventListener('click', () => {
   fit();
@@ -380,9 +434,19 @@ widescreen.addEventListener('click', () => {
   location.reload();
 });
 
+// The taller view, likewise: each press the next number of lines.
+const taller = document.getElementById('taller');
+taller.textContent = `View: ${askedLines} lines`;
+taller.addEventListener('click', () => {
+  localStorage.setItem('d2tall', String(HEIGHTS[(HEIGHTS.indexOf(askedLines) + 1) % HEIGHTS.length]));
+  location.reload();
+});
+
 let characters = null;  // settled once they are the latest, or the server could not be asked
 let sync = null;
-const showServer = setUpSaves(player, () => state.module !== null && state.exited === null);
+const showServer = setUpSaves(player, () => state.module !== null && state.exited === null, extras);
+setUpLoot(document.getElementById('loot'), loot);
+state.loot = loot;  // for the tests
 
 // SDL asks to be told of the page closing; Emscripten's handler for that aborts on wasm64. A
 // player in a running game is asked first: what was not saved is lost.

@@ -19,13 +19,17 @@
 //   <ms> travel <levelid>       walk (or take the stairs) to another area
 //   <ms> kill <count> [radius]  attack the nearest monster until <count> have died, roaming the area
 //   <ms> kill level <n>         the same, until the player has level <n>
+//   <ms> kill cold <n>          cast at <n> monsters that are immune to cold in Hell, until each has lost life
+//   <ms> kill immune <n>        cast at <n> of those, five times or more each; it fails if one loses life
 //   <ms> clear                  kill every monster of the area
 //   <ms> hurt                   stand by a monster until life has been lost
 //   <ms> mercfight              stand by a monster, the hireling near, until she has attacked
 //   <ms> pickup <code|any|gold> [radius]  walk to the nearest such item on the ground and click it
-//   <ms> use <code> [inv|belt|body|shop|stash] [right|shift|ctrl|shiftright]   click an item where
+//   <ms> hover <code> yes|no    move the mouse over such an item on the ground: can it be selected?
+//   <ms> transmute              click the button of the cube, which is open
+//   <ms> use <code> [inv|belt|body|shop|stash|cube] [right|shift|ctrl|shiftright]   click an item where
 //                               it is shown; the code may be @unid or @damaged
-//   <ms> put <code> <where> <inv|stash|belt|ground> [col row | x y]   pick an item up and put it down
+//   <ms> put <code> <where> <inv|stash|cube|belt|ground> [col row | x y]   pick an item up and put it down
 //   <ms> price <code> <where> | price all   remember the price the game shows ("expect ... price")
 //   <ms> loot <code|any|gold|gear> [count]   kill until such an item lies near, pick it up
 //   <ms> equip <code|gear>      put an item of the inventory where it is worn
@@ -34,9 +38,15 @@
 //   <ms> expect <field> <==|!=|>=|<=|>|<> <value>
 //                               field: area life maxlife mana level exp gold bank statpts skillpts str
 //                               vit belt items merc lskill rskill cursor shop unid damaged corpses, or
-//                               n:<code>:<where> dur:<code>:<where> maxdur:<code>:<where>
+//                               n:<code>:<where> dur:<code>:<where> maxdur:<code>:<where>, or
+//                               word:<code>:<where> (those that are runewords), or
+//                               stat:<n> (her stat of that row of itemstatcost.txt), or
+//                               labels (names Alt last showed on the ground), lootrules (of the
+//                               player's filter), autogold (1: the server picks gold up), terror
+//                               (the terror zone the last such line on screen names, -1: no line),
+//                               terrornow (the one it is by this machine's clock)
 //                               value: a number, a field, mark, price, mark-price or mark+price
-//   <ms> expect ui|noui <n> | item|noitem <code> [inv|belt|body|shop|stash]
+//   <ms> expect ui|noui <n> | item|noitem <code> [inv|belt|body|shop|stash|cube]
 //   <ms> end                    the script passed: drive.mjs stops the run
 //   <ms> pick <label> [step]    move the pointer over a grid; print what each point selects and walks to
 
@@ -52,10 +62,14 @@
 #include "Source/D2Client/UI/Dialog.h"
 #include "Source/D2Client/UI/Inv.h"
 #include "Source/D2Client/UI/Path.h"
+#include "Source/D2Client/UI/LootFilter.h"
+#include "Source/D2Client/UI/ShowItems.h"
+#include "Source/D2Client/UI/StashPages.h"
 #include "Source/D2Client/UI/npcmenu.h"
 #include "Source/D2Client/UI/npcmenu.data.h"
 #include "Source/D2Common/Merc.h"
 #include "Source/D2Game/D2Game.h"
+#include "Source/D2Game/Game/TerrorZoneRules.h"
 #include "Source/D2Common/D2SkillStrc.h"
 #include "Source/D2Common/DataTbls/TokTbls.h"
 #include "Source/D2Client/UI/Text.h"
@@ -85,6 +99,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <vector>
 
@@ -126,10 +141,13 @@ struct Point {
     int nX, nY;
 };
 
-// The verbs' fixed places are those of the 800x600 screen. A wider one has the panels and the
-// middle of the view further right.
+// The verbs' fixed places are those of the 800x600 screen. A wider or higher one has the panels and
+// the middle of the view further right and down, and the belt at its bottom (AtBelt).
 Point At(int nX, int nY) {
-    return {nX + WideScreen_PanelShift(), nY};
+    return {nX + WideScreen_PanelShift(), nY + WideScreen_PanelShiftY()};
+}
+Point AtBelt(int nX, int nY) {
+    return {nX + WideScreen_PanelShift(), nY + WideScreen_BottomShift()};
 }
 
 // Where the body panel shows head, neck, torso, right arm, left arm, right ring, left ring, belt,
@@ -290,15 +308,27 @@ void ForInventory(D2UnitStrc* pOwner, F f) {
 uint32_t gnLastNpc;
 int gnLastNpcClass;
 
-// The stash's grid as the game lays it out (inventory.txt, record 12).
-Point StashCell(int nCol, int nRow, int nW, int nH) {
+// The grid of the stash or the cube as the game lays it out (inventory.txt, records 12 and 9).
+constexpr int kStashGrid = 0xc, kCubeGrid = 9;
+Point GridCell(int nGrid, int nCol, int nRow, int nW, int nH) {
     D2GridScreenCoordinates tGrid = {};
-    D2Common::DATATBLS::TokTbls::GetGridDimensions(0xc, D2Client::UI::Inv::nScreenMode, &tGrid);
+    D2Common::DATATBLS::TokTbls::GetGridDimensions(nGrid, D2Client::UI::Inv::nScreenMode, &tGrid);
     return {tGrid.nPixelLeft + nCol * tGrid.nCellWidth + nW * tGrid.nCellWidth / 2,
             tGrid.nTop + nRow * tGrid.nCellHeight + nH * tGrid.nCellHeight / 2};
 }
 
-// Where an item shows on the screen: the inventory, vendor, stash, belt and body panels.
+// Whether an item of the player's or a vendor's is in the place named.
+bool IsIn(D2UnitStrc* pItem, const char* szWhere) {
+    const int nMode = ItemMode(pItem), nPage = (int)pItem->pUnitData.pUnitDataItem->ePage;
+    return !strcmp(szWhere, "belt") ? nMode == 2
+           : !strcmp(szWhere, "body") ? nMode == 1
+           : !strcmp(szWhere, "inv") ? nMode == 0 && nPage == 0
+           : !strcmp(szWhere, "stash") ? nMode == 0 && nPage == INVPAGE_STASH
+           : !strcmp(szWhere, "cube") ? nMode == 0 && nPage == INVPAGE_CUBE
+                                      : true;
+}
+
+// Where an item shows on the screen: the inventory, vendor, stash, cube, belt and body panels.
 bool ItemScreen(D2UnitStrc* pItem, const char* szWhere, Point* pPoint) {
     D2UnitDataItemStrc* pData = pItem->pUnitData.pUnitDataItem;
     Point tCell = Pos(pItem);
@@ -309,9 +339,11 @@ bool ItemScreen(D2UnitStrc* pItem, const char* szWhere, Point* pPoint) {
     } else if (!strcmp(szWhere, "shop")) {
         *pPoint = At(95 + tCell.nX * 29 + nW * 29 / 2, 124 + tCell.nY * 29 + nH * 29 / 2);
     } else if (!strcmp(szWhere, "stash")) {
-        *pPoint = StashCell(tCell.nX, tCell.nY, nW, nH);  // the game's own grid: already shifted
+        *pPoint = GridCell(kStashGrid, tCell.nX, tCell.nY, nW, nH);  // the game's own grid: already shifted
+    } else if (!strcmp(szWhere, "cube")) {
+        *pPoint = GridCell(kCubeGrid, tCell.nX, tCell.nY, nW, nH);
     } else if (!strcmp(szWhere, "belt")) {
-        *pPoint = At(436 + (tCell.nX % 4) * 31, 580 - (tCell.nX / 4) * 32);
+        *pPoint = AtBelt(436 + (tCell.nX % 4) * 31, 580 - (tCell.nX / 4) * 32);
     } else if (!strcmp(szWhere, "body")) {
         int nLoc = (int)pData->eBodyLoc;
         if (nLoc < 1 || nLoc > 10) {
@@ -328,16 +360,7 @@ D2UnitStrc* FindOwnedItem(const char* szCode, const char* szWhere) {
     D2UnitStrc* pFound = nullptr;
     D2UnitStrc* pOwner = !strcmp(szWhere, "shop") ? FindUnit(UNIT_MONSTER, gnLastNpc, gnLastNpcClass) : Player();
     ForInventory(pOwner, [&](D2UnitStrc* pItem) {
-        if (pFound || !ItemMatches(pItem, szCode)) {
-            return;
-        }
-        int nMode = ItemMode(pItem);
-        bool bHere = !strcmp(szWhere, "belt") ? nMode == 2
-                     : !strcmp(szWhere, "body") ? nMode == 1
-                     : !strcmp(szWhere, "inv") ? nMode == 0 && (int)pItem->pUnitData.pUnitDataItem->ePage == 0
-                     : !strcmp(szWhere, "stash") ? nMode == 0 && (int)pItem->pUnitData.pUnitDataItem->ePage == INVPAGE_STASH
-                                                 : true;
-        if (bHere) {
+        if (!pFound && ItemMatches(pItem, szCode) && IsIn(pItem, szWhere)) {
             pFound = pItem;
         }
     });
@@ -771,7 +794,7 @@ bool OnPlayfield(Point t) {
     if (Ui(UI_HELPSCREENBTN) && t.nX > nWidth - 85 && t.nY > 385 && t.nY < 445) {
         return false;
     }
-    return t.nX >= nLeft && t.nX <= nRight && t.nY >= 30 && t.nY <= 530;
+    return t.nX >= nLeft && t.nX <= nRight && t.nY >= 30 && t.nY <= 530 + WideScreen_BottomShift();
 }
 
 // Closes whatever panel would swallow a click on the ground. Returns false when there is none.
@@ -816,11 +839,18 @@ struct Verb {
     Point tRoam;
     uint64_t nRoamSince;
     int nFromArea;
+    Point tSeen;  // "object": where it stood when last in sight
+    bool bSeen;
     int nOptional;
-    bool bWear;  // "kill damaged"
+    bool bWear;    // "kill damaged"
+    bool bImmune;  // "kill immune"
+    bool bCold;    // that, or "kill cold"
+    int nCastsAtTarget;
     bool bFetch;  // "mercfight": on the way back to her
 };
 Verb gtVerb;
+// Spells the player was seen to begin (player mode 10). Mana does not show one: it is back at once.
+int gnCasts;
 uint64_t gnLimitMs = 120000;
 
 // One walking click toward a subtile, throttled. Jitters when the player has not moved.
@@ -888,7 +918,7 @@ void WalkToward(Point tGoal) {
     if (s.nX < 20) s.nX = 20;
     if (s.nX > WideScreen_Width() - 20) s.nX = WideScreen_Width() - 20;
     if (s.nY < 30) s.nY = 30;
-    if (s.nY > 530) s.nY = 530;
+    if (s.nY > 530 + WideScreen_BottomShift()) s.nY = 530 + WideScreen_BottomShift();
     if (OnPortrait(s)) s.nY = 80;
     // A unit under the cursor would be attacked or talked to: nudge off it.
     if (D2Client::GAME::Select::GetSelectedUnit() && gtVerb.nHover < 4) {
@@ -905,11 +935,12 @@ void WalkToward(Point tGoal) {
     gtVerb.nNext = gnNow + 350;
 }
 
+// An item lies flat: its sprite is around the ground point, not above it.
+const int aFlat[9][2] = {{0, 0}, {0, -5}, {0, -10}, {8, -3}, {-8, -3}, {0, 5}, {16, -8}, {-16, -8}, {0, -16}};
+
 // Puts the cursor on a unit and clicks it once the game says it is selected.
 bool ClickUnit(D2UnitStrc* pUnit) {
     static const int aOffset[][2] = {{0, -20}, {0, -45}, {0, -5}, {-12, -30}, {12, -30}, {0, -70}, {0, 8}, {25, -15}, {-25, -15}};
-    // An item lies flat: its sprite is around the ground point, not above it.
-    static const int aFlat[][2] = {{0, 0}, {0, -5}, {0, -10}, {8, -3}, {-8, -3}, {0, 5}, {16, -8}, {-16, -8}, {0, -16}};
     Point s = ScreenOfUnit(pUnit);
     int nTry = gtVerb.nHover % 9;
     const int* pOffset = pUnit->eUnitType == UNIT_ITEM ? aFlat[nTry] : aOffset[nTry];
@@ -966,6 +997,11 @@ void Heal() {
         Press(szKey);
         nLast = gnNow;
     });
+}
+
+// Whether the verb is after such a monster: "kill cold" and "kill immune" want those immune to cold in Hell.
+bool Wanted(D2UnitStrc* pMonster) {
+    return !gtVerb.bCold || MonStats(pMonster)->aResCo[2] >= 100;
 }
 
 bool Skipped(uint32_t nGuid) {
@@ -1053,12 +1089,35 @@ Status Fight() {
     }
     // A monster that loses life is being fought and one that comes nearer is being reached, however long it takes.
     if (pTarget && Stat(pTarget, UNITSTAT_hitpoints) < gtVerb.nTargetLife) {
+        if (gtVerb.bImmune) {
+            fprintf(stderr, "script: class=%d is not immune\n", pTarget->nClassId);
+            Release();
+            return kFailed;
+        }
+        if (gtVerb.bCold) {
+            gtVerb.nKilled++;
+            fprintf(stderr, "script: class=%d lost life: %d of %d\n", pTarget->nClassId, (int)Stat(pTarget, UNITSTAT_hitpoints),
+                    (int)Stat(pTarget, UNITSTAT_maxhp));
+            if (gtVerb.nSkip < 256) gtVerb.aSkip[gtVerb.nSkip++] = gtVerb.nTarget;
+            gtVerb.nTarget = 0;
+            Release();
+            return kRunning;
+        }
         gtVerb.nTargetLife = Stat(pTarget, UNITSTAT_hitpoints);
         gtVerb.nTargetSince = gnNow;
     }
     if (pTarget && Dist(tMe, Pos(pTarget)) < gtVerb.nTargetDist) {
         gtVerb.nTargetDist = Dist(tMe, Pos(pTarget));
         gtVerb.nTargetSince = gnNow;
+    }
+    if (pTarget && gtVerb.bImmune && gnCasts >= gtVerb.nCastsAtTarget + 5 && gnNow > gtVerb.nTargetSince + 6000) {
+        gtVerb.nKilled++;
+        fprintf(stderr, "script: class=%d is immune: life=%d of %d after %d casts\n", pTarget->nClassId,
+                (int)Stat(pTarget, UNITSTAT_hitpoints), (int)Stat(pTarget, UNITSTAT_maxhp), gnCasts - gtVerb.nCastsAtTarget);
+        if (gtVerb.nSkip < 256) gtVerb.aSkip[gtVerb.nSkip++] = gtVerb.nTarget;
+        gtVerb.nTarget = 0;
+        Release();
+        return kRunning;
     }
     if (pTarget && gnNow > gtVerb.nTargetSince + 20000) {
         fprintf(stderr, "script: giving up on guid=%u class=%d life=%d of %d at distance %d\n", gtVerb.nTarget, pTarget->nClassId,
@@ -1071,7 +1130,7 @@ Status Fight() {
     if (!pTarget) {
         int nBest = gtVerb.nRadius;
         ForUnits([&](D2UnitStrc* pUnit) {
-            if (!IsEnemy(pUnit) || RoomLevel(UnitGetRoom(pUnit)) != Area() || Skipped(pUnit->nUnitGUID)) {
+            if (!IsEnemy(pUnit) || RoomLevel(UnitGetRoom(pUnit)) != Area() || Skipped(pUnit->nUnitGUID) || !Wanted(pUnit)) {
                 return;
             }
             // Fallen shamans (monstats 58 to 62) first: they raise the others again and again.
@@ -1088,6 +1147,7 @@ Status Fight() {
             gtVerb.nTargetSince = gnNow;
             gtVerb.nTargetLife = Stat(pTarget, UNITSTAT_hitpoints);
             gtVerb.nTargetDist = Dist(tMe, Pos(pTarget));
+            gtVerb.nCastsAtTarget = gnCasts;
             gtVerb.nHover = 0;
         }
     }
@@ -1133,7 +1193,7 @@ Status Fight() {
         return kRunning;
     }
     static const int aOffset[][2] = {{0, -20}, {0, -40}, {0, -5}, {-15, -30}, {15, -30}, {0, -65}};
-    const bool bSelected = pSelected && IsEnemy(pSelected);
+    const bool bSelected = pSelected && IsEnemy(pSelected) && Wanted(pSelected);
     // Press where the cursor found it, not at the next place to look.
     int nTry = (bSelected && gtVerb.nHover ? gtVerb.nHover - 1 : gtVerb.nHover) % 6;
     Point t = {s.nX + aOffset[nTry][0], s.nY + aOffset[nTry][1]};
@@ -1233,8 +1293,6 @@ D2UnitStrc* Merc() {
 int gnMercAttacks;
 // Where she was last seen.
 Point gtMercAt;
-// Spells the player was seen to begin (player mode 10). Mana does not show one: it is back at once.
-int gnCasts;
 // Attacks the player was seen to begin (player modes 7 and 8).
 int gnSwings;
 
@@ -1487,24 +1545,19 @@ int SkillId(D2SkillStrc* pSkill) {
     return pSkill && pSkill->pRecord ? (int)pSkill->pRecord->skill : -1;
 }
 
-// "n:<code>:<where>", "dur:<code>:<where>", "maxdur:<code>:<where>".
+// "n:<code>:<where>", "word:<code>:<where>", "dur:<code>:<where>", "maxdur:<code>:<where>".
 int ItemField(const char* szField) {
     char szKind[8] = "", szCode[12] = "", szWhere[8] = "";  // "@damaged" is eight long
     if (sscanf(szField, "%7[^:]:%11[^:]:%7s", szKind, szCode, szWhere) != 3) {
         return INT32_MIN;
     }
-    if (!strcmp(szKind, "n")) {
+    const bool bWord = !strcmp(szKind, "word");
+    if (bWord || !strcmp(szKind, "n")) {
         D2UnitStrc* pOwner = !strcmp(szWhere, "shop") ? FindUnit(UNIT_MONSTER, gnLastNpc, gnLastNpcClass) : Player();
         int nCount = 0;
         ForInventory(pOwner, [&](D2UnitStrc* pItem) {
-            int nMode = ItemMode(pItem);
-            int nPage = (int)pItem->pUnitData.pUnitDataItem->ePage;
-            bool bHere = !strcmp(szWhere, "belt") ? nMode == 2
-                         : !strcmp(szWhere, "body") ? nMode == 1
-                         : !strcmp(szWhere, "inv") ? nMode == 0 && nPage == 0
-                         : !strcmp(szWhere, "stash") ? nMode == 0 && nPage == INVPAGE_STASH
-                                                     : true;
-            nCount += bHere && ItemMatches(pItem, szCode);
+            nCount += ItemMatches(pItem, szCode) && IsIn(pItem, szWhere) &&
+                      (!bWord || D2Common::ITEMS::Items::CheckItemFlag(pItem, ITEMFLAG_RUNEWORD, 0, (char*)"script"));
         });
         return nCount;
     }
@@ -1513,6 +1566,27 @@ int ItemField(const char* szField) {
         return INT32_MIN;
     }
     return Stat(pItem, !strcmp(szKind, "maxdur") ? UNITSTAT_maxdurability : UNITSTAT_durability);
+}
+
+namespace Terror = D2Game::GAME::TerrorZones::Rules;
+
+// The zone named by the newest "Terror Zone: " line on screen, its place in Terror::gaZones.
+int TerrorZoneSaid() {
+    int nZone = -1;
+    for (const ScreenMessage_t* p = D2Client::UI::Text::ScreenMessages(); p; p = p->pNext) {
+        char sz[256];
+        size_t n = 0;
+        for (const uint16_t* w = p->nLineCount ? p->apwszLines[0] : nullptr; w && *w && n < sizeof(sz) - 1; w++) {
+            sz[n++] = (char)*w;
+        }
+        sz[n] = 0;
+        for (int i = 0; i < Terror::kZones; i++) {
+            char szBegin[128];
+            snprintf(szBegin, sizeof(szBegin), "Terror Zone: %s, for ", Terror::gaZones[i].szName);
+            if (!strncmp(sz, szBegin, strlen(szBegin))) nZone = i;
+        }
+    }
+    return nZone;
 }
 
 int Field(D2UnitStrc* pPlayer, const char* szField) {
@@ -1524,7 +1598,21 @@ int Field(D2UnitStrc* pPlayer, const char* szField) {
         });
         return nCount;
     }
+    if (!strncmp(szField, "stat:", 5)) return Stat(pPlayer, (eD2UnitStat)atoi(szField + 5));
     if (strchr(szField, ':')) return ItemField(szField);
+    if (!strncmp(szField, "stash", 5)) {
+        const auto tShown = D2Client::UI::StashPages::GetShown();
+        return !D2Client::UI::StashPages::Active() ? INT32_MIN
+               : !strcmp(szField, "stashpage")     ? tShown.nPage + 1
+               : !strcmp(szField, "stashpages")    ? tShown.nPages
+               : !strcmp(szField, "stashshared")   ? (tShown.bSharedClosed ? 2 : tShown.bShared)
+                                                   : INT32_MIN;
+    }
+    if (!strcmp(szField, "labels")) return D2Client::UI::ShowItems::LabelCount();
+    if (!strcmp(szField, "lootrules")) return D2Client::UI::LootFilter::RuleCount();
+    if (!strcmp(szField, "autogold")) return D2Client::UI::LootFilter::GoldOffered();
+    if (!strcmp(szField, "terror")) return TerrorZoneSaid();
+    if (!strcmp(szField, "terrornow")) return Terror::ZoneInWindow(Terror::WindowAt(time(nullptr)));
     if (!strcmp(szField, "mercattacks")) return gnMercAttacks;
     if (!strcmp(szField, "casts")) return gnCasts;
     if (!strcmp(szField, "swings")) return gnSwings;
@@ -1658,6 +1746,18 @@ Status Price(D2UnitStrc* pPlayer, const char* szCode, const char* szWhere) {
 // Takes an item up with a click and puts it down where it is asked.
 Status Move(D2UnitStrc* pPlayer, const char* szCode, const char* szFrom, const char* szTo, const char* szArgs) {
     D2UnitStrc* pCursor = pPlayer->pInventory ? pPlayer->pInventory->pCursorItem : nullptr;
+    // "put <code> <from> hand" takes it up only, "put <code> hand <to>" puts it down.
+    if (gtVerb.nClicks == 0 && !strcmp(szFrom, "hand")) {
+        if (!pCursor || !ItemMatches(pCursor, szCode)) {
+            fprintf(stderr, "script: %s is not on the cursor\n", szCode);
+            return kFailed;
+        }
+        gtVerb.nItem = pCursor->nUnitGUID;
+        gtVerb.nClicks = 1;
+    }
+    if (gtVerb.nClicks == 1 && pCursor && !strcmp(szTo, "hand")) {
+        return kDone;
+    }
     if (gtVerb.nClicks == 0) {
         D2UnitStrc* pItem = FindOwnedItem(szCode, szFrom);
         Point t;
@@ -1688,15 +1788,17 @@ Status Move(D2UnitStrc* pPlayer, const char* szCode, const char* szFrom, const c
         if (!strcmp(szTo, "inv") && bPlace) {
             t = At(418 + nA * 29 + nW * 29 / 2, 315 + nB * 29 + nH * 29 / 2);
         } else if (!strcmp(szTo, "stash") && bPlace) {
-            t = StashCell(nA, nB, nW, nH);
+            t = GridCell(kStashGrid, nA, nB, nW, nH);
+        } else if (!strcmp(szTo, "cube") && bPlace) {
+            t = GridCell(kCubeGrid, nA, nB, nW, nH);
         } else if (!strcmp(szTo, "belt") && bPlace) {
-            t = At(436 + nA * 31, 580 - nB * 32);
+            t = AtBelt(436 + nA * 31, 580 - nB * 32);
         } else if (!strcmp(szTo, "shop")) {
             t = At(240, 250);  // anywhere on the trader's grid sells what the cursor holds
         } else if (!strcmp(szTo, "ground")) {
             t = bPlace ? At(nA, nB) : At(220, 300);
         } else {
-            fprintf(stderr, "script: move knows inv, stash, belt <col> <row> and ground, not %s\n", szTo);
+            fprintf(stderr, "script: move knows inv, stash, cube, belt <col> <row> and ground, not %s\n", szTo);
             return kFailed;
         }
         Queue(0, 0, t);
@@ -1791,7 +1893,7 @@ Status Equip(const char* szCode) {
 // line a point. Two runs of one script on the lockstep clock are compared line by line.
 bool Pick(const char* szLabel, int nStep, const Input& tInput) {
     const int nColumns = (WideScreen_Width() - 8) / nStep + 1;
-    const int nRows = 540 / nStep + 1;
+    const int nRows = (540 + WideScreen_BottomShift()) / nStep + 1;
     auto PointAt = [&](int n) { return Point{4 + n % nColumns * nStep, 8 + n / nColumns * nStep}; };
     if (gtVerb.nClicks) {
         if (gnNow < gtVerb.nNext) {
@@ -1823,7 +1925,8 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
     static const char* const aVerbs[] = {"waitfor", "timeout", "state", "look", "items", "presets", "goto",
                                          "npc", "object", "travel", "kill", "clear", "pickup", "use", "end",
                                          "mark", "expect", "equip", "loot", "trade", "pick", "price", "put",
-                                         "menu", "hurt", "mercfight", "corpse", "strike"};
+                                         "menu", "hurt", "mercfight", "corpse", "strike", "stashpage", "quick",
+                                         "hover", "transmute"};
     bool bOurs = false;
     for (const char* sz : aVerbs) {
         bOurs = bOurs || !strcmp(sz, szVerb);
@@ -1908,8 +2011,10 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
             bool bLevel = !strcmp(szA, "level");
             gtVerb.nLevel = bLevel ? atoi(szB) : 0;
             gtVerb.bWear = !strcmp(szA, "damaged");
-            gtVerb.nWant = !strcmp(szVerb, "kill") ? (bLevel || gtVerb.bWear ? 100000 : atoi(szA)) : 0;
-            if (bLevel) {
+            gtVerb.bImmune = !strcmp(szA, "immune");
+            gtVerb.bCold = gtVerb.bImmune || !strcmp(szA, "cold");
+            gtVerb.nWant = !strcmp(szVerb, "kill") ? (bLevel || gtVerb.bWear ? 100000 : atoi(gtVerb.bCold ? szB : szA)) : 0;
+            if (bLevel || gtVerb.bCold) {
                 *szB = 0;
             }
             gtVerb.nRadius = *szB ? atoi(szB) : 45;
@@ -2134,6 +2239,56 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
         eStatus = Equip(szA);
     } else if (!strcmp(szVerb, "price")) {
         eStatus = Price(pPlayer, szA, szB);
+    } else if (!strcmp(szVerb, "stashpage")) {
+        // "stashpage personal|shared|previous|next [shift]": a click on the button.
+        Point t;
+        if (gtVerb.nClicks++) {
+            eStatus = kDone;
+        } else if (D2Client::UI::StashPages::FindButton(szA, &t.nX, &t.nY)) {
+            Click(t, false, *szB ? "Left Shift" : nullptr);
+        } else {
+            fprintf(stderr, "script: there is no stash button %s\n", szA);
+            eStatus = kFailed;
+        }
+    } else if (!strcmp(szVerb, "transmute")) {
+        // The open cube's button, the middle of the box the game tests (Inv.cpp's sCheckSomeCoords).
+        namespace Inv = D2Client::UI::Inv;
+        if (gtVerb.nClicks++) {
+            eStatus = kDone;
+        } else if (Ui(UI_CUBE)) {
+            const Point t = {Inv::gnPanelOffsetX + 0xa4, Inv::gnPanelOffsetY - 0xcb + Inv::ScreenSizeY};
+            fprintf(stderr, "script: transmute at %d,%d\n", t.nX, t.nY);
+            Click(t);
+        } else {
+            fprintf(stderr, "script: the cube is not open\n");
+            eStatus = kFailed;
+        }
+    } else if (!strcmp(szVerb, "hover")) {
+        // "hover <code> yes|no": the mouse all over the item on the ground; does the game select it?
+        D2UnitStrc* pItem = GroundItem(szA, 40);
+        const bool bWant = !strcmp(szB, "yes");
+        const bool bSelected = pItem && D2Client::GAME::Select::GetSelectedUnit() == pItem;
+        if (!pItem || bSelected || (gtVerb.nHover == 9 && gnNow >= gtVerb.nNext)) {
+            fprintf(stderr, "script: hover %s: %s\n", szA, !pItem ? "none lies near" : bSelected ? "selected" : "not selected");
+            eStatus = pItem && bSelected == bWant ? kDone : kFailed;
+        } else if (gnNow >= gtVerb.nNext) {
+            const Point s = ScreenOfUnit(pItem);
+            Queue(0, 0, {s.nX + aFlat[gtVerb.nHover][0], s.nY + aFlat[gtVerb.nHover][1]});
+            gtVerb.nHover++;
+            gtVerb.nNext = gnNow + 200;
+        }
+    } else if (!strcmp(szVerb, "quick")) {
+        // "quick <code> inv|stash": Ctrl and a click on the item.
+        D2UnitStrc* pItem = FindOwnedItem(szA, szB);
+        Point t;
+        if (gtVerb.nClicks++) {
+            eStatus = kDone;
+        } else if (pItem && ItemScreen(pItem, szB, &t)) {
+            Click(t, false, "Left Ctrl");
+        } else {
+            fprintf(stderr, "script: no %s in %s\n", szA, szB);
+            eStatus = kFailed;
+        }
     } else if (!strcmp(szVerb, "put")) {
         eStatus = Move(pPlayer, szA, szB, szC, szArgs);
     } else if (!strcmp(szVerb, "mark")) {
@@ -2201,6 +2356,12 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
             gtVerb.nFromArea = Area();
             gtVerb.nRadius = 12;
         }
+        // A fight may lead out of sight of it, and what is no preset, as a town portal, is known only
+        // while in sight.
+        if (Area() == gtVerb.nFromArea && FindObject(szA, &pObject, &tPos)) {
+            gtVerb.tSeen = tPos;
+            gtVerb.bSeen = true;
+        }
         Heal();
         if (gtVerb.nClicks && ((!strcmp(szA, "waypoint") && Ui(UI_WAYPOINT)) || (!strcmp(szA, "portal") && Area() != gtVerb.nFromArea))) {
             eStatus = kDone;
@@ -2214,6 +2375,8 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
         } else if (Area() != gtVerb.nFromArea) {
             // A fight near a border can end on its other side.
             eStatus = Travel(gtVerb.nFromArea) == kFailed ? kFailed : kRunning;
+        } else if (!FindObject(szA, &pObject, &tPos) && gtVerb.bSeen && Dist(Pos(pPlayer), gtVerb.tSeen) > 5) {
+            WalkToward(gtVerb.tSeen);
         } else if (!FindObject(szA, &pObject, &tPos)) {
             fprintf(stderr, "script: no object \"%s\" in level %d\n", szA, Area());
             eStatus = kFailed;

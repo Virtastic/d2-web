@@ -9,8 +9,11 @@
 #include "Source/D2Game/Game/Server.h"
 #include "Source/D2Game/Items/ItemMode.h"
 #include "Source/D2Game/Items/Items/Drop.h"
+#include "Source/D2Game/Items/LadderItems.h"
 #include "Source/D2Game/Player/Player.h"
 #include "Source/D2Game/Player/PlayerSave.h"
+#include "Source/D2Game/Player/AutoGold.h"
+#include "Source/D2Game/Player/StashPages.h"
 #include "Source/D2Game/Quests/A1Q4.h"
 #include "Source/D2Game/Quests/A2Q2.h"
 #include "Source/D2Game/Quests/A3Q2.h"
@@ -81,6 +84,7 @@ BOOL __fastcall OperateFuncOpenStash(D2ObjectOperateFnArg * pOperation) {
               UNIT::SUnit::SetInteractInfo(pOperation->pAttacker, UNIT_OBJECT, nStashGUID);
               pClient = UNIT::SUnit::UnitGetClient(pOperation->pAttacker, ".\\PLAYER\\PlrTrade.cpp", 0x65);
               GAME::SCmd::SendTradeRequest(pClient, 0x10);
+              StashPages::OnStashOpened(pOperation->sArg.pGame, pOperation->pAttacker);
               ITEMS::ItemMode::RebuildBookScrollSkillQuantities(pOperation->sArg.pGame, pOperation->pAttacker);
             }
           }
@@ -125,6 +129,10 @@ static void __stdcall sGoldHandleStashGoldTransaction(int32_t nGoldAmount, ::SGA
 
     bIsInTown = D2Common::DUNGEON::Dungeon::DrlgRoomIsRoomInTown(pRoom);
     if (!bIsInTown) {
+      return;
+    }
+    if (StashPages::IsButton(nStashAction)) {
+      StashPages::OnButton(pGame, pUnit, nStashAction, (uint32_t)nGoldAmount);
       return;
     }
     switch (nStashAction) {
@@ -1095,7 +1103,7 @@ static void __stdcall sCubeMatchAndExecuteRecipe(::SGAMEDATA * pGame, D2UnitStrc
 
       if ((pRecipe->nEnabled || gbCubeAllowDisabledRecipes)
           && (pGame->bExpansion || pRecipe->wVersion < 100)
-          && (!GAME_IsSinglePlayer(pGame) || !pRecipe->nLadder)
+          && (!GAME_IsSinglePlayer(pGame) || !pRecipe->nLadder || ITEMS::LadderItems::Everywhere())
           && pRecipe->nMinDiff <= pGame->nDifficulty
           && (pRecipe->nClass == 0xff || pRecipe->nClass == D2Common::Units::GetClassId(pPlayer))
           && pRecipe->nNumInputs == nCubeItemCount) {
@@ -1459,6 +1467,10 @@ void __fastcall CheckIfCanStartTradeWithPlayer(::SGAMEDATA * pGame, D2UnitStrc *
           pDataSelf->nAiState = dwTick;
         }
       } else if (D2Common::DUNGEON::Dungeon::IsTownLevelId(D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(D2Common::Units::UnitGetRoom(pUnit))) && D2Common::DUNGEON::Dungeon::IsTownLevelId(D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(D2Common::Units::UnitGetRoom(pOtherUnit)))) {
+        // A trade copies the whole inventory and puts it back when it is given up. Here and not when it
+        // is accepted: that waits for the items to have reached the clients.
+        StashPages::ShowFirstPage(pGame, pUnit);
+        StashPages::ShowFirstPage(pGame, pOtherUnit);
         UNIT::SUnit::SetInteractInfo(pUnit, UNIT_PLAYER, !pOtherUnit ? -1 : UnitGetId(pOtherUnit));
         UNIT::SUnit::SetInteractInfo(pOtherUnit, UNIT_PLAYER, !pUnit ? -1 : UnitGetId(pUnit));
         GAME::SCmd::SendTradeRequest(UNIT::SUnit::UnitGetClient(pUnit, ".\\PLAYER\\PlrTrade.cpp", 0x947), 0);
@@ -2062,10 +2074,14 @@ eD2ServerIncomingStatus __fastcall ClickButton(::SGAMEDATA * pGame, D2UnitStrc *
       return SERVERSTATUS_BAD_TARGET;
     }
 
+    if (nButtonId == AutoGold::BUTTON_CHOICE && AutoGold::OnChoice(pUnit, nGoldAmount)) {
+      return SERVERSTATUS_OK;
+    }
+
     eD2UnitType eInteractType;
     uint32_t dwInteractGUID;
     if (UNIT::SUnit::GetInteractInfo(pUnit, &eInteractType, &dwInteractGUID)) {
-      if (nButtonId >= 0x12 && nButtonId <= 0x14) {
+      if (nButtonId >= 0x12 && nButtonId <= 0x14 || StashPages::HasPages(pUnit) && StashPages::IsButton(nButtonId)) {
         if (eInteractType != UNIT_OBJECT) {
           return SERVERSTATUS_BAD_TARGET;
         }

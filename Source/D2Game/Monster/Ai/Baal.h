@@ -40,11 +40,9 @@ void __fastcall ThinkBaalCrab(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, st
 void __fastcall SpawnTentacle(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit);
 void __fastcall ThinkUberBaal(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2AiParamStrc * pAiParam);
 void __fastcall ThinkBaalCrabClone(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2AiParamStrc * pAiParam);
-#if D2_TARGET_SERVER
 struct D2UnitStrc * SelectTarget(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, int * pBestScore, int * pCandidateCount);
 BOOL HasPowerfulSkill(struct D2UnitStrc * pUnit);
 int32_t SelectWeightedAction(int * pnWeights, int32_t nWeightCount, struct D2UnitStrc * pUnit);
-#endif
 // 10 internal functions (defined in .cpp)
 
 } // namespace D2Game::Monster::AI::Baal

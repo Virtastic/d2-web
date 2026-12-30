@@ -82,6 +82,48 @@ bool EndLadder(const std::string& sPath);
 /* A classic character becomes an expansion one, for good. */
 bool UpgradeCharacter(const std::string& sAccount, const std::string& sName);
 
+/* Stash pages (Source/D2Game/Player/StashFile.h). A character's own are beside its save, and an
+   account's characters of one kind share one file:
+     chars/<account>/<character>.d2x
+     chars/<account>/softcore.sss, hardcore.sss, ladder.sss, ladder-hardcore.sss
+     chars/<account>/ended-<season>-softcore.sss (or -hardcore): a season's ladder pages that are
+                     still to be added to the others
+   Files that change together are written through a journal, chars/<account>/.journal, so that
+   after a stop at any point they are all as before or all as after. Whatever reads or writes an
+   account's files finishes a journal that was left first. */
+constexpr int kStashKinds = 4;
+/* The kind of shared pages a character of this status has (bit 0 hardcore, bit 1 ladder), or -1:
+   classic characters have no pages. */
+int StashKind(uint32_t nStatus);
+bool SharedStashName(const std::string& sFile);
+/* True with no bytes when there is no file; false when there is one and it cannot be read. */
+bool LoadOwnStash(const std::string& sAccount, const std::string& sName, std::vector<uint8_t>& aData);
+bool LoadSharedStash(const std::string& sAccount, int nKind, std::vector<uint8_t>& aData);
+
+struct FileBytes {
+    const uint8_t* p = nullptr; /* null: that file is left as it is */
+    size_t n = 0;
+};
+/* The save of a character that exists and its pages, all or nothing. */
+bool StoreCharacterStash(const std::string& sAccount, const std::string& sName, const void* pSave, size_t nSize,
+    FileBytes tOwn, int nKind, FileBytes tShared);
+
+/* The next three take a folder of saves by its path in the data folder.
+   Finishes what a journal there says; false when it cannot. */
+bool RecoverSaves(const std::string& sFolder);
+/* The ladder's shared pages are of a season that has ended: they are put aside, to be added to
+   the others. Repeating it changes nothing. */
+bool SetAsideLadderStash(const std::string& sFolder, int nSeason);
+/* Adds what was put aside to the softcore (or hardcore) shared pages, which nobody may hold
+   meanwhile. Pages that cannot be read or do not fit stay where they are. False when the disk
+   failed, to be tried again. */
+bool MergeEndedStash(const std::string& sFolder, bool bHardcore);
+/* The files of a folder of saves as they are at this moment, by their paths in the data folder. */
+bool AccountFiles(const std::string& sFolder, std::vector<std::string>& aPaths);
+
+/* Called between the steps of a journalled write: a test stops the process there. */
+extern void (*gpfnStoreStep)();
+
 /* What is kept beside an account, as accounts/<account><suffix>: empty when there is none, and
    writing an empty one removes it. Never written for an account that does not exist. */
 std::string ReadAccountFile(const std::string& sAccount, const char* szSuffix);

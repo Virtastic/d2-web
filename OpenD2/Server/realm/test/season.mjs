@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
+import { crc32 } from 'node:zlib';
 import { END, entry } from '../../../../web/admin-tar.mjs';
 import { askRealm, backup, restore } from '../../../../web/realm-admin.mjs';
 import { Client, data, log, start, stop } from './protocol.mjs';
@@ -127,6 +128,17 @@ function crowd(header, tag, many) {
   return made;
 }
 
+// --- Stash pages (StashFile.h): shared ones, a page for each count, items the realm never reads.
+function shared(...counts) {
+  const lists = counts.map((n) => Buffer.concat([Buffer.from('JM'), u16(n), Buffer.alloc(4 * n, 0x5a)]));
+  const body = Buffer.concat([Buffer.from('SSS\x0001', 'latin1'), u32(counts.length),
+    ...lists.map((list) => Buffer.concat([Buffer.from('ST'), u32(1), Buffer.from([0]), list])),
+    ...lists.map((list) => u32(list.length)), u32(counts.length)]);
+  return Buffer.concat([body, u32(crc32(body)), Buffer.from('OD2P')]);
+}
+const stash = (account, name) => join(data, 'chars', account, name);
+const holds = (account, name, want) => existsSync(stash(account, name)) && readFileSync(stash(account, name)).equals(want);
+
 // --- Backups.
 async function take() {
   const parts = [];
@@ -186,7 +198,10 @@ try {
   check(s.date === later && s.next === 'Second' && !s.changing, 'and survives a restart');
   check(!(await ask('season-date', 0)).error && (await ask('season')).date === 0, 'and can be taken back');
 
-  // A season ends with a ladder character in a game.
+  // A season ends with a ladder character in a game, which has stash pages.
+  check(!(await ask('rules-set', 'stash-pages', '1')).error, 'stash pages are turned on');
+  writeFileSync(stash('ladd', 'ladder.sss'), shared(2, 1));
+  writeFileSync(stash('ladd', 'softcore.sss'), shared(3));
   const hosts = await player('soft', 'Softie', { flags: 0x20 });
   const runner = await player('ladd', 'Runner');
   check(await makeGame(hosts, 'plain') === 0 && await makeGame(runner, 'race') === 0, 'two games, one of the ladder');
@@ -201,6 +216,8 @@ try {
   check(await until('the game to close', () => race.s.closed_, 5), 'the ladder player is put out');
   check(log.slice(marks).indexOf('saved Runner') >= 0, 'and saved first');
   check(!calm.s.closed_, 'the other stays in their game');
+  check(/saved Runner: \d+ bytes, \d+ and \d+ of stash pages\n/.test(log.slice(marks)) && existsSync(stash('ladd', 'runner.d2x')), 'the game server stored its stash pages with it');
+  check(holds('ladd', 'softcore.sss', shared(3, 2, 1)) && !existsSync(stash('ladd', 'ladder.sss')), 'the ladder’s shared pages are added after the others, once');
   const stored = readFileSync(join(data, 'seasons/1/before/ladd.runner.d2s'));
   check(stored.length > 335 && (stored[0x24] & 0x40) && converted(stored, read('ladd', 'Runner')), 'as the game stored them, they are no longer ladder and otherwise the same');
   check(before.every(([account, hero, was]) => converted(was, read(account, hero)) && !(read(account, hero)[0x24] & 0x40)), 'every other ladder save too');
@@ -215,7 +232,12 @@ try {
   check(await makeGame(runner, 'after') === 0, 'the converted character makes a game');
   const again = await join_(runner, 'after');
   check(again.entered, 'and the game server takes the save');
+  await sleep(1000);
+  const left_ = log.length;
   again.s?.destroy();
+  check(await until('its save', () => /saved Runner: .* of stash pages\n/.test(log.slice(left_)), 30), 'saved with its pages as it leaves');
+  check(holds('ladd', 'softcore.sss', shared(3, 2, 1)) && !/NOT STORED/.test(log), 'the pages come back from the game as they were');
+  check(!(await ask('rules-set', 'stash-pages', '0')).error && existsSync(stash('ladd', 'runner.d2x')), 'turned off, the files stay');
   calm.s?.destroy();
   race.s?.destroy();
   hosts.close();
@@ -229,6 +251,11 @@ try {
   const many = crowd(header, 'q', Number(process.env.D2_CROWD ?? 1000));
   const flagged = () => many.filter(([a, h]) => read(a, h)[0x24] & 0x40).length;
   const first = many.map(([a, h]) => read(a, h));
+  const owners = [...new Set(many.map(([a]) => a))];
+  for (const a of owners) {
+    writeFileSync(stash(a, 'ladder.sss'), shared(2));
+    writeFileSync(stash(a, 'softcore.sss'), shared(1));
+  }
   check(!(await ask('season-end', 'Third')).error, 'a second season is ended');
   const late = await player('late', 'Newcomer');
   check((await ask('season')).changing, 'while it is under way');
@@ -243,6 +270,7 @@ try {
   check((await ask('season')).changing, 'it goes on after the restart');
   check(await until('the end', async () => !(await ask('season')).changing, 600), 'and is done');
   check(flagged() === 0 && many.every(([a, h], i) => converted(first[i], read(a, h))), 'all of them, nothing else changed');
+  check(owners.every((a) => holds(a, 'softcore.sss', shared(1, 2)) && !existsSync(stash(a, 'ladder.sss'))), `the shared pages of ${owners.length} accounts too, none twice`);
   check(read('late', 'Newcomer')[0x24] & 0x40, 'the one made meanwhile is of the new season');
   const before_ = (id) => join(data, `seasons/${id}/before`);
   check(readdirSync(before_(2)).length === many.length, 'each save as it was is kept beside the season');
@@ -302,7 +330,8 @@ try {
   check(!s.date && s.off.length === 1, 'the date is dropped and the one taken off is off');
   check((await ask('ladder', 0x20, -1, 0)).rows.map((r) => r.name).join() === boardThen && (await ask('seasons')).seasons.length === 3, 'board and past seasons are read again');
 
-  check((await put(half)).restored, 'a copy of a data folder with a season half ended is restored');
+  const halfPut = await put(half);
+  check(halfPut.restored, `a copy of a data folder with a season half ended is restored${halfPut.error ? `: ${halfPut.error}` : ''}`);
   check(await until('it to finish', async () => !(await ask('season')).changing, 600), 'and the season’s end is finished');
   s = await ask('season');
   check(s.id === 5 && s.name === 'Fifth' && still() === 0 && ladders.every(([a, h], i) => converted(originals[i], read(a, h))), 'as after a crash');
@@ -314,6 +343,11 @@ try {
   for (const [account, hero] of four) (await player(account, hero)).close();
   await sleep(1500);
   const sheets = four.map(([account, hero]) => read(account, hero));
+  const own = Buffer.from('a character’s own pages');
+  writeFileSync(stash('binned', 'binchar.d2x'), own);
+  writeFileSync(stash('whole', 'ladder.sss'), shared(4));
+  writeFileSync(stash('saved', 'ladder-hardcore.sss'), shared(5));
+  writeFileSync(stash('saved', 'savedchar.d2x'), own);
   const away = async () => {
     check(!(await ask('character-delete', 'binned', 'Binchar')).error && !(await ask('delete', 'whole')).error, 'a character and an account go to the bin');
     return (await ask('bin')).entries;
@@ -327,8 +361,11 @@ try {
   await back(binned);
   check((await put(inSeason, 'saved')).restored, 'an account is restored within the season');
   check(four.every(([a, h], i) => flag(a, h) && read(a, h).equals(sheets[i])), 'all three are ladder characters still, byte for byte');
+  check(holds('binned', 'binchar.d2x', own) && holds('whole', 'ladder.sss', shared(4)) && holds('saved', 'ladder-hardcore.sss', shared(5))
+    && holds('saved', 'savedchar.d2x', own), 'and every stash file is back as it was');
 
   inSeason = await take();
+  check(inSeason.includes('chars/saved/savedchar.d2x') && inSeason.includes('chars/saved/ladder-hardcore.sss'), 'a backup holds the stash files');
   binned = await away();
   check(!(await ask('season-end', 'Sixth')).error && await until('the end', async () => !(await ask('season')).changing, 600), 'the season ends');
   binned = (await ask('bin')).entries;
@@ -337,6 +374,11 @@ try {
   check(!flag('binned', 'Binchar') && !flag('whole', 'Wholechar'), 'what comes out of the bin is not on the new ladder');
   check((await put(inSeason, 'saved')).restored && !flag('saved', 'Savedchar'), 'nor what comes from a backup of the old season');
   check(four.every(([a, h], i) => converted(sheets[i], read(a, h))), 'and only the flag and the checksum differ');
+  /* 'whole' was in the bin while its season ended, 'saved' came out of a backup of it. */
+  const ended = (a, kind, want) => readdirSync(join(data, 'chars', a)).some((f) => f.startsWith('ended-') && f.endsWith(`-${kind}.sss`) && holds(a, f, want));
+  check(ended('whole', 'softcore', shared(4)) && !existsSync(stash('whole', 'ladder.sss')), 'the bin’s ladder pages are put aside for the others');
+  check(ended('saved', 'hardcore', shared(5)) && !existsSync(stash('saved', 'ladder-hardcore.sss')) && holds('saved', 'savedchar.d2x', own), 'and the backup’s');
+  check(holds('binned', 'binchar.d2x', own), 'a character’s own pages come back with it');
   check(!(await ask('ladder', 0x20, -1, 0)).rows.length, 'the new board is empty still');
   await sleep(1500);
   (await player('newer', 'Newchar')).close();

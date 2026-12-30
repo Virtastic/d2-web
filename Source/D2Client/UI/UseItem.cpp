@@ -97,7 +97,7 @@ static void sItemToggleHandState(D2UnitStrc * pUnit) {
 BOOL __stdcall TextHandleMouseMove() {
     if (ui::gnPlayerCashDisplay == 2) {
     Sound::SoundPlaySound(SOUND_CURSOR_SELECT, nullptr, 0, 0, 0);
-    Dialog::gpHoradricCubeDialog = Dialog::AllocDialogStrc(0x96 + WideScreen_PanelShift(), 0x82, TextEmptyCallback, nullptr, 1, 0, 1, 0, 0, 0, 1);
+    Dialog::gpHoradricCubeDialog = Dialog::AllocDialogStrc(0x96 + WideScreen_PanelShift(), 0x82 + WideScreen_PanelShiftY(),TextEmptyCallback, nullptr, 1, 0, 1, 0, 0, 0, 1);
     Dialog::SetHighlightStyle(Dialog::gpHoradricCubeDialog, 0);
     Dialog::AddStringData(Dialog::gpHoradricCubeDialog, D2Lang::StrTable::strtable::GetLocaleString(0xd19), 0xf, 0, 0, 1, 0, 0);
     ui::gnPlayerCashDisplay = 3;
@@ -122,6 +122,7 @@ void __fastcall TextHandleItemUse(int32_t nMouseX, int32_t nMouseY) {
     }
 
     nMouseX -= WideScreen_PanelShift();
+    nMouseY -= WideScreen_PanelShiftY();
     for (i = 0; i < nCashDisplayItemCount; i++) {
       if (nMouseX >= gaNpcCashTabs[i].nHitBoxX1 && nMouseX <= gaNpcCashTabs[i].nHitBoxX2 && nMouseY >= gaNpcCashTabs[i].nHitBoxY1 && nMouseY <= gaNpcCashTabs[i].nHitBoxY2) {
         Sound::SoundPlaySound(SOUND_CURSOR_PASS, nullptr, 0, 0, 0);
@@ -168,7 +169,7 @@ void __stdcall InputUseItemClick(D2UIMouseMsgStrc * pMsg) {
 
     D2InventoryStrc* pInventory = pPlayer->pInventory;
     D2UnitStrc* pItem = D2Common::INVENTORY::Inventory::INVENTORYGetHandItem(pInventory);
-    if (!(pItem && nMouseX - WideScreen_PanelShift() - 0x7b <= 0x58 && uMouseY - 0x6a <= 0x72)) {
+    if (!(pItem && nMouseX - WideScreen_PanelShift() - 0x7b <= 0x58 && uMouseY - WideScreen_PanelShiftY() - 0x6a <= 0x72)) {
       return;
     }
 
@@ -213,18 +214,19 @@ void __stdcall TextDrawCashDisplay() {
 
       sGfxData.nFrameNumber = 0;
       const int nShift = WideScreen_PanelShift();
-      D2gfx::D2GFX::DrawImage(&sGfxData, 0x69 + nShift, 0x10e, -1, DRAW_SOLID, nullptr);
+      const int nShiftY = WideScreen_PanelShiftY();
+      D2gfx::D2GFX::DrawImage(&sGfxData, 0x69 + nShift, 0x10e + nShiftY, -1, DRAW_SOLID, nullptr);
       sGfxData.pDC6 = ui::GetBuySellBtnDC6();
       for (int i = 0; i < nCashDisplayItemCount; i++) {
         int nDrawY = gaNpcCashTabs[i].nDrawY;
         int nDrawX = gaNpcCashTabs[i].nDrawX;
         sGfxData.nFrameNumber = gaNpcCashTabs[i].nBaseCelFrame + (gaNpcCashTabs[i].nHitTestState != 0);
-        D2gfx::D2GFX::DrawImage(&sGfxData, nDrawX + nShift, nDrawY, -1, DRAW_SOLID, nullptr);
+        D2gfx::D2GFX::DrawImage(&sGfxData, nDrawX + nShift, nDrawY + nShiftY, -1, DRAW_SOLID, nullptr);
       }
 
       nMouseX = Cursor::GetMouseX() - nShift;
-      nMouseY = Cursor::GetMouseY();
-      if (nMouseX < 0x140 && nMouseY < Inv::ScreenSizeY - 0x30) {
+      nMouseY = Cursor::GetMouseY() - nShiftY;
+      if (nMouseX < 0x140 && nMouseY < 600 - 0x30) {
         for (int i = 0; i < nCashDisplayItemCount; i++) {
           D2NpcCashTabStrc* pTab = &gaNpcCashTabs[i];
           if (nMouseX >= pTab->nHitBoxX1 && nMouseX <= pTab->nHitBoxX2 && nMouseY >= pTab->nHitBoxY1 && nMouseY <= pTab->nHitBoxY2) {
@@ -243,8 +245,8 @@ void __stdcall TextDrawCashDisplay() {
 
             uint16_t* pwszTooltip = D2Lang::StrTable::strtable::GetLocaleString(nStringId);
             int nTextWidth = D2Win::Src::D2WinFont::DrawText0(pwszTooltip);
-            Engine::Gfx::DrawSolidRectExBySize(pTab->nTooltipX + nShift - nTextWidth / 2 + 10, pTab->nTooltipY - D2Win::Src::D2WinFont::GetCurrentFontHeight() - 0x2a, nTextWidth + 0xc, D2Win::Src::D2WinFont::GetCurrentFontHeight() + 6, 0, DRAW_LESSTRANSPARENT);
-            D2Win::Src::D2WinFont::D2WinFontDrawText(pwszTooltip, pTab->nTooltipX + nShift - nTextWidth / 2 + 0x10, pTab->nTooltipY - 0x26, 0, 0);
+            Engine::Gfx::DrawSolidRectExBySize(pTab->nTooltipX + nShift - nTextWidth / 2 + 10, pTab->nTooltipY + nShiftY - D2Win::Src::D2WinFont::GetCurrentFontHeight() - 0x2a, nTextWidth + 0xc, D2Win::Src::D2WinFont::GetCurrentFontHeight() + 6, 0, DRAW_LESSTRANSPARENT);
+            D2Win::Src::D2WinFont::D2WinFontDrawText(pwszTooltip, pTab->nTooltipX + nShift - nTextWidth / 2 + 0x10, pTab->nTooltipY + nShiftY - 0x26, 0, 0);
           }
         }
       }
@@ -261,7 +263,7 @@ void __stdcall TextDrawCashDisplay() {
         int nLineCount;
         D2TextLineStrc* pLine = D2Win::Src::D2WinFont::WordWrapString(pwszPanelText, &nLineCount, 300);
         if (pLine) {
-          int nY = 0x1e;
+          int nY = 0x1e + nShiftY;
           do {
             int nLineWidth = D2Win::Src::D2WinFont::DrawText0(pLine->wszLine);
             D2Win::Src::D2WinFont::D2WinFontDrawText(pLine->wszLine, 0xa0 + nShift - nLineWidth / 2, nY, 4, 0);
@@ -393,7 +395,7 @@ void __stdcall DrawCash() {
         nYOffset = 0x72 - nItemHeightPx >> 1;
       }
 
-      Engine::Gfx::DrawItemGfx(pUnit, 0xa7 + WideScreen_PanelShift() - (nItemWidth >> 1), nYOffset + 0x6a);
+      Engine::Gfx::DrawItemGfx(pUnit, 0xa7 + WideScreen_PanelShift() - (nItemWidth >> 1), nYOffset + 0x6a + WideScreen_PanelShiftY());
       D2Common::Units::ChangeAnimMode(pUnit, 4);
       return;
     }
@@ -468,9 +470,9 @@ void __stdcall ShowHoradricCubeTransmuteDialog() {
     }
 
     GAME::Game::UIResetInputState();
-    nExcludeLeft.top = 0x5b;
+    nExcludeLeft.top = 0x5b + WideScreen_PanelShiftY();
     nExcludeLeft.left = 0x6b + WideScreen_PanelShift();
-    nExcludeLeft.bottom = 0x116;
+    nExcludeLeft.bottom = 0x116 + WideScreen_PanelShiftY();
     nExcludeLeft.right = 0xde + WideScreen_PanelShift();
     GAME::Select::SetExclusionRect(&nExcludeLeft);
     return;
@@ -484,7 +486,8 @@ static BOOL sNPCShopGetActiveTabIndex(int32_t nMouseX, int32_t nMouseY) {
     BOOL bHandled = 0;
     int nCount;
     nMouseX -= WideScreen_PanelShift();
-    for (int nTabIdx = 0; nTabIdx < (nCount = *(volatile int*)&UseItem::nCashDisplayItemCount); nTabIdx++) {
+    nMouseY -= WideScreen_PanelShiftY();
+    for (int nTabIdx = 0; nTabIdx < (nCount =*(volatile int*)&UseItem::nCashDisplayItemCount); nTabIdx++) {
       if (gaNpcCashTabs[nTabIdx].bVisible && nMouseX >= gaNpcCashTabs[nTabIdx].nHitBoxX1 && nMouseX <= gaNpcCashTabs[nTabIdx].nHitBoxX2 && nMouseY >= gaNpcCashTabs[nTabIdx].nHitBoxY1 && nMouseY <= gaNpcCashTabs[nTabIdx].nHitBoxY2) {
         Sound::SoundPlaySound(SOUND_CURSOR_PASS, nullptr, 0, 0, 0);
         if (!nTabIdx) {

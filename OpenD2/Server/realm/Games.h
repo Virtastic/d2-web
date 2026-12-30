@@ -75,6 +75,9 @@ uint32_t JoinGame(const Conn& tConn, const std::string& sName, const std::string
 std::vector<GameEntry> ListGames(const Conn& tConn);
 /* Whether a character is in a game or on its way into one. */
 bool CharacterBusy(const std::string& sCharacter);
+/* Whether a character holds the account's shared stash pages of this kind (Store.h StashKind):
+   from its load until it has left the game, its last save stored. */
+bool SharedStashHeld(const std::string& sAccount, int nKind);
 
 /* Runs the game server, and from its loop the realm's services; returns when asked to stop. */
 int RunServer(const Config& tConfig);

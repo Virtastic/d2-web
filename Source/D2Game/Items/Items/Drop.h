@@ -120,6 +120,8 @@ void __fastcall DropEarOnPvpDeath(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit
 struct D2UnitStrc * __fastcall DuplicateFromSerializedData(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2UnitStrc * pSourceItem, BOOL bCloneSockets);
 void __fastcall RollItemToDrop(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2UnitStrc * pAttacker, struct D2ParsedTreasureClassStrc * pTreasure, eD2ItemQuality eQuality, int32_t nVictimLevel, int32_t bIsItemFindDrop, struct D2UnitStrc * * pUnitTable, int * pUnitIndex, int32_t nItemsCountToGenerate);
 void __fastcall RollItemAndGetTreasureClass(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, struct D2UnitStrc * pAttacker, uint16_t nSelectedTC, eD2ItemQuality eQuality, int32_t nVictimLevel, BOOL bIsItemFindDrop, struct D2UnitStrc * * pUnitTable, int * pUnitIndex, int32_t nItemsCountToGenerate);
+// The unique item of a row of uniqueitems.txt, on the ground beside the unit, as its drops are.
+struct D2UnitStrc * DropUnique(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, int32_t nRow);
 void __fastcall SpawnGoldOnGround(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, int32_t nGoldAmount);
 void __fastcall GiveGoldOrDrop(::SGAMEDATA * pGame, struct D2UnitStrc * pUnit, int32_t nGoldAmount);
 // 26 internal functions (defined in .cpp)

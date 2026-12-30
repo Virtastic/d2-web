@@ -1,0 +1,22 @@
+# Automatic gold pickup (drive.mjs --gold): a new Barbarian fights in the Blood Moor and never clicks on
+# gold; what falls close by is picked up all the same. 8g-no-auto-gold.txt is the same without the setting.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webgold
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+27000 expect autogold == 1
+27100 expect lootrules == 0
+28000 timeout 400
+28100 travel 2
+28200 expect area == 2
+28300 mark
+28400 kill 40
+28500 state fought
+28600 expect gold > mark
+28700 end

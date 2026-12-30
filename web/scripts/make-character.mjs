@@ -6,13 +6,19 @@
 //   node web/scripts/make-character.mjs <base.d2s> <out.d2s> --act <1..5> [--name <name>]
 //     [--keys <skill ids>] [--left <skill id>] [--right <skill id>] [--gold <n>] [--unid]
 //     [--str <n>]   her strength (200): with little of it a weapon takes several blows for a kill
+//     [--pile <n>]  that many more scrolls of town portal in the pack (not with --act 2 or --unid)
+//     [--hell]      in Hell, with Normal and Nightmare behind her
+//     [--baal]      Baal beaten in this difficulty too
+//     [--level80]   of level 80 instead of 60, with twice the life
+//     [--pack <code>@<column>,<row>+...]   more items in the pack, of those in PACK below; the caller
+//                   picks cells that are free and in which they fit
 //
 // drive.mjs --d2s <out.d2s> puts it in the save folder; --keep-saves fetches a base character.
 //
 // Layout: D2Game/Player/PlayerSave2.cpp (SaveHeader, SaveQuests, SaveWaypoints, SaveNPC, SaveStats,
-// SaveSkills), the checksum of Fog/Save.cpp, items as D2Common/Items/Items.cpp writes them. Normal
-// difficulty only. The stat widths are ItemStatCost.txt's "CSvBits"; decoding the base character
-// with them has to end exactly at the skill section, or the tool stops.
+// SaveSkills), the checksum of Fog/Save.cpp, items as D2Common/Items/Items.cpp writes them. The stat
+// widths are ItemStatCost.txt's "CSvBits"; decoding the base character with them has to end exactly at
+// the skill section, or the tool stops.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const [from, to] = process.argv.slice(2);
@@ -57,17 +63,17 @@ const ITEMS = SKILLS + 2 + 30;
 if (save.readUInt16LE(ITEMS) !== 0x4d4a) fail('no item list after the skills');
 
 // ---- the new values ----
-const LEVEL = 60;
+// The least experience of the level (Experience.txt, the row before it): with less, the game takes the
+// level down to what the experience says at the character's first kill.
+const [LEVEL, LEAST_EXP, LIFE] = process.argv.includes('--level80') ? [80, 681_027_665, 8000] : [60, 117_772_849, 4000];
 const [STR, ENE, DEX, VIT, STATPTS, NEWSKILLS, HP, MAXHP, MANA, MAXMANA, STAMINA, MAXSTAMINA, LVL, EXP, GOLD] = [...WIDTH.keys()];
 const fixed = (n) => n * 256;  // life, mana and stamina are 8 bits of fraction
-const set = [[STR, Number(option('str', 200))], [ENE, 600], [DEX, 100], [VIT, 600], [HP, fixed(4000)], [MAXHP, fixed(4000)], [MANA, fixed(4000)],
+const set = [[STR, Number(option('str', 200))], [ENE, 600], [DEX, 100], [VIT, 600], [HP, fixed(LIFE)], [MAXHP, fixed(LIFE)], [MANA, fixed(4000)],
   [MAXMANA, fixed(4000)], [STAMINA, fixed(2000)], [MAXSTAMINA, fixed(2000)], [LVL, LEVEL],
   [GOLD, Number(option('gold', 10000))]];
 for (const [id, v] of set) stats.set(id, v);
 stats.delete(STATPTS); stats.delete(NEWSKILLS); stats.delete(EXP);
-// The least experience of level 60 (Experience.txt, the row of level 59): with less, the game takes the
-// level down to what the experience says at the character's first kill.
-stats.set(EXP, 117_772_849);
+stats.set(EXP, LEAST_EXP);
 
 const statBytes = Buffer.alloc(128);
 let out = 0;
@@ -99,22 +105,31 @@ for (const [at, skill] of [[0x78, left], [0x7c, right], [0x80, left], [0x84, rig
   header.writeInt16LE(-1, at + 2);
 }
 header.fill(0, 0xa8, 0xab);
-header[0xa8] = 0x80 | (act - 1);  // normal difficulty, this act's town
+const difficulty = process.argv.includes('--hell') ? 2 : 0;
+header[0xa8 + difficulty] = 0x80 | (act - 1);  // this act's town
+// The acts finished so far, five to a difficulty: from 10 on the character screen offers Hell.
+if (difficulty) header[0x25] = 10;
 
-// ---- quests: 16 bits each; bit 0 is "done and rewarded" ----
+// ---- quests: 16 bits each, 96 bytes to a difficulty; bit 0 is "done and rewarded" ----
 const quests = Buffer.from(save.subarray(QUESTS, WAYPOINTS));
-const NORMAL = 10;
-const done = (q) => quests.writeUInt16LE(quests.readUInt16LE(NORMAL + q * 2) | 1, NORMAL + q * 2);
-// Every quest of the acts behind, with the two that open the next one.
 const ACT_QUESTS = [[0, 7], [8, 15], [16, 23], [24, 28], [35, 40]];
-for (let a = 0; a < act - 1; a++) for (let q = ACT_QUESTS[a][0]; q <= ACT_QUESTS[a][1]; q++) done(q);
-// Act 5: the Ancients are behind her (the Worldstone Keep waypoint needs it).
-if (act === 5) for (const q of [35, 36, 37, 38, 39]) done(q);
+for (let d = 0; d <= difficulty; d++) {
+  const at = 10 + d * 96;
+  const done = (q) => quests.writeUInt16LE(quests.readUInt16LE(at + q * 2) | 1, at + q * 2);
+  // Every quest of the acts behind, with the two that open the next one.
+  const behind = d < difficulty ? 5 : act - 1;
+  for (let a = 0; a < behind; a++) for (let q = ACT_QUESTS[a][0]; q <= ACT_QUESTS[a][1]; q++) done(q);
+  // Act 5: the Ancients are behind her (the Worldstone Keep waypoint needs it).
+  if (act === 5) for (const q of [35, 36, 37, 38, 39]) done(q);
+  if (d === difficulty && process.argv.includes('--baal')) done(40);
+}
 
-// ---- waypoints: all of normal difficulty's ----
+// ---- waypoints: all of each difficulty's, 24 bytes to one ----
 const waypoints = Buffer.from(save.subarray(WAYPOINTS, NPCS));
-waypoints.fill(0xff, 8 + 2, 8 + 6);
-waypoints[8 + 6] = 0x7f;
+for (let d = 0; d <= difficulty; d++) {
+  waypoints.fill(0xff, 8 + d * 24 + 2, 8 + d * 24 + 6);
+  waypoints[8 + d * 24 + 6] = 0x7f;
+}
 
 // ---- items ----
 let items = Buffer.from(save.subarray(ITEMS));
@@ -158,6 +173,58 @@ if (process.argv.includes('--unid')) {
   setBits(staff, 16 + 32 + 25, 3, 1);      // page 0, written as page + 1
   items = Buffer.concat([items.subarray(0, 4), staff, items.subarray(4)]);
   items.writeUInt16LE(held + 1, 2);
+}
+
+const pile = Number(option('pile', 0));
+if (pile) {
+  // Scrolls of town portal in the pack's first nine columns, to make a heap on the ground with: copies of
+  // the one she starts with, in the last column.
+  const held = items.readUInt16LE(2);
+  const index = starts.findIndex((at) => codeOf(items, at) === 'tsc ');
+  if (index < 0 || !starts[index + 1] || pile > 30) fail('--pile: 30 at most, and the base character has to have a scroll of town portal');
+  const scrolls = [...Array(pile)].map((_, i) => {
+    const scroll = Buffer.from(items.subarray(starts[index], starts[index + 1]));
+    setBits(scroll, 16 + 32 + 17, 4, i % 9);
+    setBits(scroll, 16 + 32 + 21, 4, Math.floor(i / 9));
+    return scroll;
+  });
+  items = Buffer.concat([items.subarray(0, 4), ...scrolls, items.subarray(4)]);
+  items.writeUInt16LE(held + pile, 2);
+}
+
+// --pack: plain items as SerializeSimpleItem (compact) and SerializeComplexItem write them.
+const PACK = {
+  ...Object.fromEntries(['r07', 'r09', 'r10', 'r11', 'r23', 'gsv'].map((code) => [code, { compact: true }])),
+  ...Object.fromEntries(['box', 'pk1', 'pk2', 'pk3', 'mbr', 'dhn', 'bey'].map((code) => [code, {}])),
+  crs: { durability: 20, sockets: 4 },
+  // The charms that break immunities (D2Common/Items/ImmunityCharmRows.cpp): their row of the unique
+  // items, and the resistance they take, 200 added and in eight bits.
+  ...Object.fromEntries([['cold', 43, -90], ['fire', 39, -80], ['lightning', 41, -70], ['poison', 45, -75], ['physical', 36, -15], ['magic', 37, -55]]
+    .map(([kind, stat, value], i) => [kind, { base: 'cm3', unique: 402 + i, stat, value }])),
+};
+for (const entry of String(option('pack', '')).split('+').filter(Boolean)) {
+  const [, code, column, row] = entry.match(/^(\w+)@(\d),(\d)$/) ?? [];
+  const { base = code, unique, stat, value, compact, durability, sockets } = PACK[code] ?? fail(`--pack: ${entry}: one of ${Object.keys(PACK).join(', ')}, as r07@0,0`);
+  const item = Buffer.alloc(40);
+  let at = 0;
+  const add = (v, n) => { setBits(item, at, n, v); at += n; };
+  add(0x4d4a, 16);
+  add(0x800010 + (compact ? 0x200000 : 0) + (sockets ? 0x800 : 0), 32);  // saved, identified
+  add(101, 10); add(0, 3); add(0, 4);                                    // version, stored, not worn
+  add(Number(column), 4); add(Number(row), 4); add(1, 3);                // page 0, written as page + 1
+  for (const c of base.padEnd(4)) add(c.charCodeAt(0), 8);
+  if (!compact) {
+    add(0, 3); add(1234, 32); add(99, 7); add(unique ? 7 : 2, 4);        // empty sockets, seed, level, unique or normal
+    add(0, 1); add(0, 1);                                                // no picture of its own, no automatic magic
+    if (unique) add(unique, 12);
+  }
+  add(0, 1);                                                             // no realm data
+  if (durability) { add(durability, 8); add(durability, 9); }
+  if (sockets) add(sockets, 4);
+  if (stat) { add(stat, 9); add(value + 200, 8); }
+  if (!compact) add(0x1ff, 9);                                           // the end of its stats
+  items = Buffer.concat([items.subarray(0, 4), item.subarray(0, Math.ceil(at / 8)), items.subarray(4)]);
+  items.writeUInt16LE(items.readUInt16LE(2) + 1, 2);
 }
 
 const result = Buffer.concat([header, quests, waypoints, save.subarray(NPCS, STATS), Buffer.from([0x67, 0x66]),

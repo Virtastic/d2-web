@@ -1,3 +1,4 @@
+#include "Source/D2Game/Game/TerrorZones.h"
 #include "Source/D2Game/Game/Clients.h"
 #include "Source/Bnclient/net_sid.h"
 #include "Source/D2Client/D2BattleNetEventCallbackTable.h"
@@ -46,6 +47,8 @@
 #include "Source/D2Game/Player/PlayerPets.h"
 #include "Source/D2Game/Player/PlayerSave.h"
 #include "Source/D2Game/Player/PlayerTrade.h"
+#include "Source/D2Game/Player/AutoGold.h"
+#include "Source/D2Game/Player/StashPages.h"
 #include "Source/D2Game/Quests/QUESTS.h"
 #include "Source/D2Game/Quests/A5Q3.h"
 #include "Source/D2Game/Skills/SkillsServer.h"
@@ -1621,6 +1624,9 @@ void __fastcall PlacePlayerInRoom(D2ClientStrc * pClient, D2UnitStrc * pUnit, ::
 // it frees the items. A character file picks the refusal (its flags, or a fault after its items), so this is
 // the sender's to trigger. Nothing is saved.
 static void sDiscardRefusedPlayer(::SGAMEDATA * pGame, D2ClientStrc * pClient) {
+    PLAYER::StashPages::OnClientRemoved(pClient);
+    PLAYER::AutoGold::OnClientRemoved(pClient);
+    TerrorZones::OnClientRemoved(pClient);
     D2UnitStrc* pUnit = pClient->pPlayer;
     if (pUnit) {
       UNIT::Party::RemoveUnitFromParty(pGame, pUnit);
@@ -2043,6 +2049,9 @@ void __fastcall CleanUpClient(::SGAMEDATA * pGame, uint32_t nClientId, int32_t b
       D2_FREE_POOL_AT(nullptr, pPacketList, ".\\GAME\\Clients.cpp", 0x605);
     }
 
+    PLAYER::StashPages::OnClientRemoved(pClient);
+    PLAYER::AutoGold::OnClientRemoved(pClient);
+    TerrorZones::OnClientRemoved(pClient);
     D2_FREE_POOL_AT(pClient->pGame->pMemoryPool, pClient, ".\\GAME\\Clients.cpp", 0x608);
     pGame->nClientsCount--;
 }

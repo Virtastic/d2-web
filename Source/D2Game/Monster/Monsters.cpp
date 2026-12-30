@@ -1,3 +1,4 @@
+#include "Source/D2Game/Game/TerrorZones.h"
 #include "Source/D2Game/Monster/Monsters.h"
 #include "Source/D2Client/D2ClientStrc.h"
 #include "Source/D2Client/Game/Game/SGAMEDATA.h"
@@ -1279,7 +1280,7 @@ void __fastcall MonumodApplyChampionLevelBonus(D2UnitStrc * pUnit, int32_t nInde
     }
 
     int nLevel = D2Common::Stats::StatsEx::StatsGetCurrentStat(pUnit, UNITSTAT_level, 0);
-    nLevel += 3;
+    nLevel = GAME::TerrorZones::UniqueLevel(UNIT::SUnit::GetGamePointer(pUnit), pUnit, nLevel);
     D2Common::Stats::StatsEx::SetUnitStat(pUnit, UNITSTAT_level, nLevel, 0);
     int32_t nExpCurrent = D2Common::Stats::StatsEx::GetUnitStat(pUnit, UNITSTAT_experience, 0);
     D2Common::Stats::StatsEx::SetUnitStat(pUnit, UNITSTAT_experience, nExpCurrent * 5, 0);

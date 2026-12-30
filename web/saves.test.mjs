@@ -3,14 +3,17 @@
 //   node --test web/saves.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { characterName, whole } from './savefile.mjs';
+import { SAVED, characterName, itemsIn, whole, wholeStash } from './savefile.mjs';
 import { savesPages } from './saves-store.mjs';
 import { serverSaves, takeLink } from './saves-sync.mjs';
+import { exportable, importFiles, wanted } from './saves.mjs';
+import { stash } from './stash-stand-in.mjs';
 
 // A character's file as the game writes it: header, length, checksum.
 function hero(name, level = 1, more = 0) {
@@ -42,6 +45,9 @@ async function server(t, more = {}) {
 const real = globalThis.fetch;
 class Browser {
   files = new Map(); kept = new Map(); cookie = ''; asked = []; clock = 1; online = true; answer = 'there'; report = null;
+  sent = [];    // the requests that change something on the server
+  dies = null;  // a file whose writing the tab does not survive
+  deaf = false;  // the server takes a change and its answer is lost
   constructor(url) { this.url = url; }
   put(name, bytes) { this.files.set(name, { bytes: Buffer.from(bytes), at: this.clock++ }); }
   level(name) { return this.files.get(`${name}.d2s`)?.bytes[43]; }
@@ -49,7 +55,7 @@ class Browser {
     const { files, kept } = this;
     const handle = (name) => ({ kind: 'file',
       getFile: async () => { const f = files.get(name); if (!f) throw new DOMException('gone', 'NotFoundError'); return { lastModified: f.at, size: f.bytes.length, arrayBuffer: async () => Uint8Array.from(f.bytes).buffer }; },
-      createWritable: async () => { let got; return { write: async (b) => { got = b; }, close: async () => this.put(name, got) }; } });
+      createWritable: async () => { let got; return { write: async (b) => { got = b; }, close: async () => { if (this.dies === name) throw new Error('the tab is gone'); this.put(name, got); } }; } });
     const folder = { getDirectoryHandle: async () => folder, getFileHandle: async (name) => handle(name), removeEntry: async (name) => { files.delete(name); },
       async* entries() { for (const name of [...files.keys()]) yield [name, handle(name)]; } };
     const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
@@ -61,7 +67,9 @@ class Browser {
     set('setInterval', () => 0);  // the test looks when it wants to
     globalThis.fetch = async (url, options = {}) => {
       if (!this.online) throw new TypeError('offline');
+      if (options.method) this.sent.push({ method: options.method, url: String(url), size: options.body?.length ?? 0, keepalive: options.keepalive ?? false });
       const answer = await real(url, { ...options, headers: { ...options.headers, ...(this.cookie && { Cookie: this.cookie }) } });
+      if (options.method && this.deaf) throw new TypeError('the answer was lost');
       const cookie = answer.headers.get('set-cookie');
       if (cookie) this.cookie = cookie.split(';')[0];
       return answer;
@@ -72,7 +80,11 @@ class Browser {
   async open() {
     this.use();
     this.sync = serverSaves('player', { url: this.url, tell: (s) => { this.report = { ...s }; },
-      choose: async (two) => { this.asked.push(`${two.name} ${two.here.level} ${two.there.level}`); return this.answer === 'there'; } });
+      choose: async (two) => {
+        const list = (side) => side.map((c) => `${c.name} ${c.level ?? c.items}`).join(' ');
+        this.asked.push(two.set ? `set: ${list(two.here)} / ${list(two.there)}` : `${two.name} ${two.here.level} ${two.there.level}`);
+        return this.answer === 'there';
+      } });
     await this.sync.begin();
     return this;
   }
@@ -271,4 +283,413 @@ test('all of them as a tar file', async (t) => {
   execFileSync('tar', ['-C', to, '-xf', join(to, 'all.tar')]);
   const levels = readdirSync(to).filter((d) => !d.includes('.')).map((d) => [JSON.parse(readFileSync(join(to, d, 'who.json'))).name, readFileSync(join(to, d, 'Hero.d2s'))[43]]);
   assert.deepEqual(levels.sort(), [['anna', 4], ['bob', 3]]);
+});
+
+// ---- the stash pages: <name>.d2x and the shared stash move with the characters ----
+
+const SHARED = '_LOD_SharedStashSave.sss';
+const HARDCORE = '_LOD_HC_SharedStashSave.sss';
+const pages = (label) => stash('Anna.d2x', label);
+const shared = (label) => stash(SHARED, label);
+const ID = createHash('sha256').update('name:anna').digest('hex').slice(0, 32);
+// What the server has of the player: name -> bytes, deleted and helper files left out.
+const onServer = (s) => Object.fromEntries(readdirSync(join(s.dir, ID)).filter((f) => SAVED.test(f)).map((f) => [f, readFileSync(join(s.dir, ID, f))]));
+const has = (b, name, bytes) => assert.deepEqual(b.files.get(name)?.bytes, bytes, name);
+const level = (bytes) => bytes?.[43];
+
+// Two browsers of one player that have met: Anna with pages of her own, Bob, a shared stash.
+async function two(t) {
+  quiet(t);
+  const s = await server(t, { who: () => 'anna' });
+  const a = new Browser(s.url); const b = new Browser(s.url);
+  a.put('Anna.d2s', hero('Anna', 5)); a.put('Anna.d2x', pages('a0')); a.put('Bob.d2s', hero('Bob', 2)); a.put(SHARED, shared('s0'));
+  await a.open(); await b.open(); await a.look(); await b.look();
+  return { s, a, b };
+}
+
+test('a stash file is taken only whole, by its own name', () => {
+  for (const name of ['Anna.d2x', SHARED, HARDCORE]) {
+    const good = stash(name, 'x', 3, 40);
+    assert.ok(SAVED.test(name) && wholeStash(name, good), name);
+    assert.ok(!wholeStash(name, good.subarray(0, good.length - 1)), 'cut');
+    assert.ok(!wholeStash(name, good.subarray(0, 30)), 'cut short');
+    const bent = Buffer.from(good); bent[20] ^= 1;
+    assert.ok(!wholeStash(name, bent), 'damaged');
+    assert.ok(!wholeStash(name, good.subarray(0, good.length - 24)), 'without the trailer');
+    assert.ok(!wholeStash(name, Buffer.alloc(0)));
+  }
+  assert.ok(!wholeStash(SHARED, pages('x')), 'a character’s pages under the shared name');
+  assert.ok(!wholeStash('Anna.d2x', shared('x')));
+  for (const name of ['Anna.d2x.new', `${SHARED}.new`, '../Anna.d2x', 'a/b.d2x', 'Other.sss', '_LOD_SharedStashSave.d2x', '_LOD_XX_SharedStashSave.sss', `x${SHARED}`, 'Anna.d2x.staged', '.d2x']) {
+    assert.ok(!SAVED.test(name), name);
+  }
+});
+
+test('the server takes stash files whole and within bounds, a character’s pages only with the character', async (t) => {
+  const s = await server(t, { who: () => 'anna' });
+  const put = (name, body, headers = {}) => real(`${s.url}/${name}`, { method: 'PUT', body, headers }).then((r) => r.status);
+  assert.equal(await put('Anna.d2x', pages('a')), 400, 'no such character');
+  assert.equal(await put('Anna.d2s', hero('Anna')), 200);
+  assert.equal(await put('Anna.d2x', pages('a').subarray(0, 20)), 400);
+  assert.equal(await put('Anna.d2x', shared('a')), 400);
+  assert.equal(await put(SHARED, stash(SHARED, 'big', 100, 0x4000)), 200, 'far larger than a character');
+  assert.equal(await put(HARDCORE, stash(HARDCORE, 'x', 130, 0x4000)), 413, 'more than 2 MB');
+  assert.equal(await put('Anna.d2x', pages('a')), 200);
+  assert.equal(await put('Anna.d2x.new', pages('a')), 404);
+  const hashOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  const remove = (name, bytes) => real(`${s.url}/${name}`, { method: 'DELETE', headers: { 'If-Match': `"${hashOf(bytes)}"` } }).then((r) => r.status);
+  assert.equal(await remove(SHARED, stash(SHARED, 'big', 100, 0x4000)), 400, 'the shared stash stays');
+  assert.equal(await remove('Anna.d2s', hero('Anna')), 200);
+  assert.deepEqual(Object.keys(onServer(s)), [SHARED], 'the pages went with the character');
+  assert.equal(await put('Anna.d2s', hero('Anna', 1)), 200);
+  assert.ok(!('Anna.d2x' in onServer(s)), 'a new one of the name has none');
+});
+
+test('several files are taken all or none, and a stop in the middle is finished', async (t) => {
+  const s = await server(t, { who: () => 'anna', room: 100000 });
+  const hashOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  const file = (name, bytes, was) => ({ name, over: was ? hashOf(was) : '', data: bytes && bytes.toString('base64') });
+  const set = (...files) => real(s.url, { method: 'PUT', body: JSON.stringify({ files }) }).then((r) => r.status);
+  assert.equal(await set(file('Anna.d2s', hero('Anna')), file('Anna.d2x', pages('a')), file(SHARED, shared('s'))), 200);
+  const before = onServer(s);
+  assert.equal(await set(file('Anna.d2s', hero('Anna', 2), hero('Anna')), file(SHARED, shared('t'), shared('not that'))), 412);
+  assert.equal(await set(file('Anna.d2s', hero('Anna', 2), hero('Anna')), file(SHARED, shared('t').subarray(1), shared('s'))), 400);
+  assert.equal(await set(file('Anna.d2s', hero('Anna', 2), hero('Anna')), file('../x.d2s', hero('Anna'))), 400);
+  assert.equal(await set(file(SHARED, shared('t'), shared('s')), file(SHARED, shared('u'), shared('s'))), 400, 'twice');
+  assert.equal(await set(file('Anna.d2s', hero('Anna', 2), hero('Anna')), file('Zed.d2x', pages('z'))), 400, 'pages of nobody');
+  assert.equal(await set(file('Anna.d2s', hero('Anna', 2), hero('Anna')), file(HARDCORE, stash(HARDCORE, 'x', 7, 0x4000))), 507);
+  assert.equal(await real(s.url, { method: 'PUT', body: 'nonsense' }).then((r) => r.status), 400);
+  assert.equal(await real(s.url, { method: 'PUT', body: '{"files":[]}' }).then((r) => r.status), 400);
+  assert.deepEqual(onServer(s), before, 'nothing changed');
+  // An answer that was lost: the same again is taken.
+  assert.equal(await set(file('Anna.d2s', hero('Anna'), undefined)), 200);
+
+  // Stopped after the list was written down, with one file of it in place already.
+  const folder = join(s.dir, ID);
+  writeFileSync(join(folder, 'Anna.d2s'), hero('Anna', 3));
+  writeFileSync(join(folder, `${SHARED}.next`), shared('t'));
+  writeFileSync(join(folder, '.commit'), JSON.stringify({ put: ['Anna.d2s', SHARED], del: ['Anna.d2x'] }));
+  const listed = await (await real(s.url)).json();
+  assert.deepEqual(onServer(s), { 'Anna.d2s': hero('Anna', 3), [SHARED]: shared('t') });
+  assert.equal(listed.files.find((f) => f.name === 'Anna.d2x').gone, hashOf(pages('a')));
+  // Stopped before: what was staged is dropped.
+  writeFileSync(join(folder, `${SHARED}.next`), shared('u'));
+  await real(s.url);
+  assert.ok(!existsSync(join(folder, `${SHARED}.next`)));
+  has({ files: new Map([[SHARED, { bytes: onServer(s)[SHARED] }]]) }, SHARED, shared('t'));
+});
+
+test('stash files reach the server and another browser; what was saved together is sent in one request', async (t) => {
+  const { s, a, b } = await two(t);
+  assert.ok(a.report.ok && b.report.ok);
+  has(b, 'Anna.d2x', pages('a0'));
+  has(b, SHARED, shared('s0'));
+  a.sent.length = 0;
+  a.put('Anna.d2s', hero('Anna', 6)); a.put('Anna.d2x', pages('a1')); a.put(SHARED, shared('s1'));
+  await a.look();
+  assert.deepEqual(a.sent.map((r) => [r.method, r.url]), [['PUT', s.url]]);
+  await b.open();
+  assert.equal(b.level('Anna'), 6);
+  has(b, 'Anna.d2x', pages('a1'));
+  has(b, SHARED, shared('s1'));
+  assert.deepEqual(b.asked, []);
+  assert.deepEqual([...b.files.keys()].filter((n) => /staged|json/.test(n)), []);
+});
+
+test('while the game is writing, nothing of the set is sent', async (t) => {
+  const { s, a } = await two(t);
+  const nothing = async () => { a.sent.length = 0; await a.look(); assert.deepEqual(a.sent, []); };
+  a.put('Anna.d2s', hero('Anna', 6));
+  a.put(`${SHARED}.new`, shared('s1').subarray(0, 10));
+  await nothing();
+  a.files.delete(`${SHARED}.new`);
+  a.put(SHARED, shared('s1').subarray(0, 10));
+  await nothing();
+  // Written between the look at the folder and the sending.
+  a.put(SHARED, shared('s1'));
+  a.sent.length = 0;
+  setTimeout(() => a.put('Anna.d2x', pages('a1')), 100);
+  await a.look();
+  assert.deepEqual(a.sent, []);
+  await a.look();
+  assert.equal(level(onServer(s)['Anna.d2s']), 6);
+  assert.deepEqual(onServer(s)['Anna.d2x'], pages('a1'));
+  assert.deepEqual(onServer(s)[SHARED], shared('s1'));
+});
+
+test('a large stash is not sent as a request that outlives the page', async (t) => {
+  const { s, a } = await two(t);
+  a.put(SHARED, stash(SHARED, 'big', 8, 0x4000));
+  await a.look();
+  assert.equal(a.sent.at(-1).keepalive, false);
+  assert.equal(onServer(s)[SHARED].length, stash(SHARED, 'big', 8, 0x4000).length);
+  a.put('Bob.d2s', hero('Bob', 3));
+  await a.look();
+  assert.equal(a.sent.at(-1).keepalive, true);
+});
+
+// Both play with the page open: a moves something into the shared stash with Anna.
+async function diverged(t, played) {
+  const { s, a, b } = await two(t);
+  a.put('Anna.d2s', hero('Anna', 7)); a.put(SHARED, shared('of a'));
+  await a.look();
+  await played(b);
+  return { s, a, b };
+}
+
+test('played on both sides with a shared stash: one side goes on as a whole, and nothing is thrown away', async (t) => {
+  for (const answer of ['there', 'here']) {
+    const { s, a, b } = await diverged(t, async (b_) => {
+      b_.put('Anna.d2s', hero('Anna', 8)); b_.put('Anna.d2x', pages('of b')); b_.put(SHARED, shared('of b'));
+      await b_.look();
+    });
+    assert.ok(!b.report.ok);
+    assert.deepEqual(onServer(s)[SHARED], shared('of a'), 'nothing of b’s was taken');
+    assert.equal(level(onServer(s)['Anna.d2s']), 7);
+    b.put('Bob.d2s', hero('Bob', 3));
+    b.sent.length = 0;
+    await b.look();
+    assert.deepEqual(b.sent, [], 'and nothing more of it is sent while the page is open');
+
+    b.answer = answer;
+    await b.open();
+    assert.deepEqual(b.asked, ['set: Anna 8 Bob 3 shared stash 0 / Anna 7 Bob 2 shared stash 0']);
+    assert.ok(b.report.ok);
+    const won = answer === 'there'
+      ? { anna: 7, bob: 2, pages: pages('a0'), shared: shared('of a') }
+      : { anna: 8, bob: 3, pages: pages('of b'), shared: shared('of b') };
+    assert.equal(b.level('Anna'), won.anna);
+    assert.equal(b.level('Bob'), won.bob);
+    has(b, 'Anna.d2x', won.pages);
+    has(b, SHARED, won.shared);
+    assert.equal(level(onServer(s)['Anna.d2s']), won.anna);
+    assert.equal(level(onServer(s)['Bob.d2s']), won.bob);
+    assert.deepEqual(onServer(s)['Anna.d2x'], won.pages);
+    assert.deepEqual(onServer(s)[SHARED], won.shared);
+    has(b, `${SHARED}.replaced`, shared(answer === 'there' ? 'of b' : 'of a'));
+    await a.open();
+    assert.equal(a.level('Anna'), won.anna);
+    has(a, SHARED, won.shared);
+    assert.deepEqual(a.asked, []);
+  }
+});
+
+test('the items of a stash the game wrote are counted, two pages with one each', () => {
+  const file = Buffer.from('U1NTADAxAgAAAFNUAQAAAABKTQEASk0QAKIAZQDqSjc3BgJTVAEAAAAASk0BAEpNEACiAGUAypo2NwYCEgAAABIAAAACAAAAZiQYY09EMlA=', 'base64');
+  assert.equal(itemsIn(SHARED, file), 2);
+  assert.equal(itemsIn(SHARED, file.subarray(1)), false);
+});
+
+test('both used the shared stash with different characters: one question, all from one side', async (t) => {
+  for (const answer of ['there', 'here']) {
+    const { s, b } = await diverged(t, async (b_) => {
+      b_.put('Bob.d2s', hero('Bob', 3)); b_.put(SHARED, shared('of b'));
+      await b_.look();
+    });
+    b.answer = answer;
+    await b.open();
+    assert.deepEqual(b.asked, ['set: Anna 5 Bob 3 shared stash 0 / Anna 7 Bob 2 shared stash 0']);
+    // Anna was changed there only and Bob here only, but both went through the shared stash.
+    const there = answer === 'there';
+    assert.equal(b.level('Anna'), there ? 7 : 5);
+    assert.equal(b.level('Bob'), there ? 2 : 3);
+    has(b, SHARED, shared(there ? 'of a' : 'of b'));
+    assert.deepEqual(onServer(s)[SHARED], shared(there ? 'of a' : 'of b'));
+  }
+});
+
+test('one side left the shared stash alone: the two are merged without a question', async (t) => {
+  const { s, a, b } = await diverged(t, async (b_) => {
+    b_.put('Bob.d2s', hero('Bob', 3));
+    await b_.look();
+  });
+  await b.open();
+  assert.deepEqual(b.asked, []);
+  assert.equal(b.level('Anna'), 7);
+  assert.equal(level(onServer(s)['Bob.d2s']), 3);
+  has(b, SHARED, shared('of a'));
+  await a.open();
+  assert.equal(a.level('Bob'), 3);
+});
+
+test('one character played on both sides without the shared stash: asked about that one', async (t) => {
+  const { s, a, b } = await two(t);
+  a.put('Anna.d2s', hero('Anna', 9)); a.put('Anna.d2x', pages('of a')); await a.look();
+  b.put('Anna.d2s', hero('Anna', 8)); await b.look();
+  await b.open();
+  assert.deepEqual(b.asked, ['Anna 8 9']);
+  has(b, 'Anna.d2x', pages('of a'));
+  has(b, SHARED, shared('s0'));
+  assert.deepEqual(onServer(s)['Anna.d2x'], pages('of a'));
+});
+
+test('a deleted character takes its pages along, the shared stash stays', async (t) => {
+  const { s, a, b } = await two(t);
+  a.files.delete('Anna.d2s'); a.files.delete('Anna.d2x');
+  await a.look();
+  assert.ok('Anna.d2x' in onServer(s), 'not at the first look');
+  await a.look();
+  assert.deepEqual(Object.keys(onServer(s)).sort(), ['Bob.d2s', SHARED].sort());
+  await b.open();
+  assert.ok(!b.files.has('Anna.d2s') && !b.files.has('Anna.d2x'));
+  has(b, SHARED, shared('s0'));
+  assert.deepEqual(b.asked, []);
+  a.put('Anna.d2s', hero('Anna', 1)); await a.look(); await b.open();
+  assert.equal(b.level('Anna'), 1);
+  assert.ok(!b.files.has('Anna.d2x'));
+  // The shared stash is not deleted by a browser that lost it.
+  a.files.delete(SHARED);
+  await a.look(); await a.look();
+  assert.deepEqual(onServer(s)[SHARED], shared('s0'));
+  await a.open();
+  has(a, SHARED, shared('s0'));
+});
+
+test('a new character of an old name never finds the old one’s pages', async (t) => {
+  const { s, a, b } = await two(t);
+  // Deleted and made again between two looks: the game removed the pages (D2Launch/Launcher.cpp).
+  a.put('Anna.d2s', hero('Anna', 1)); a.files.delete('Anna.d2x');
+  await a.look(); await a.look();
+  assert.ok(!('Anna.d2x' in onServer(s)));
+  await b.open();
+  assert.equal(b.level('Anna'), 1);
+  assert.ok(!b.files.has('Anna.d2x'));
+  // Pages that were left without a character are removed.
+  b.put('Zed.d2x', pages('left over'));
+  await b.open();
+  assert.ok(!b.files.has('Zed.d2x'));
+  assert.ok(!('Zed.d2x' in onServer(s)));
+});
+
+test('a tab closed while the server’s files were being written: finished at the next visit', async (t) => {
+  const { b, a } = await two(t);
+  a.put('Anna.d2s', hero('Anna', 7)); a.put('Anna.d2x', pages('a1')); a.put(SHARED, shared('s1'));
+  await a.look();
+  b.dies = 'Anna.d2x';
+  await b.open();
+  assert.ok(!b.report.ok);
+  b.dies = null;
+  b.online = false;
+  await b.open();
+  assert.equal(b.level('Anna'), 7);
+  has(b, 'Anna.d2x', pages('a1'));
+  has(b, SHARED, shared('s1'));
+  assert.deepEqual([...b.files.keys()].filter((n) => /staged|json/.test(n)), []);
+});
+
+test('a tab closed while the game was writing a save with its stash: finished at the next visit, and not sent before', async (t) => {
+  const { s, a } = await two(t);
+  const before = onServer(s);
+  // As the game leaves them (D2Game/Player/StashPages.cpp): the pages are in place, the character is not.
+  a.put('Anna.d2x.staged', pages('a1')); a.put(`${SHARED}.staged`, shared('s1')); a.put('Anna.d2s.staged', hero('Anna', 8));
+  a.put('d2changes.json', `{"writes":["Anna.d2x","${SHARED}","Anna.d2s"],"removes":[]}`);
+  a.put('Anna.d2x', pages('a1'));
+  a.sent.length = 0;
+  await a.look();
+  assert.deepEqual(a.sent, []);
+  assert.deepEqual(onServer(s), before);
+  await a.open();
+  assert.equal(a.level('Anna'), 8);
+  has(a, 'Anna.d2x', pages('a1'));
+  has(a, SHARED, shared('s1'));
+  assert.deepEqual([...a.files.keys()].filter((n) => /staged|json/.test(n)), []);
+  assert.equal(level(onServer(s)['Anna.d2s']), 8);
+});
+
+test('an answer lost on the way: the next visit finds both sides as they are', async (t) => {
+  const { s, a, b } = await two(t);
+  a.deaf = true;
+  a.put('Anna.d2s', hero('Anna', 6)); a.put(SHARED, shared('s1'));
+  await a.look();
+  a.deaf = false;
+  assert.equal(level(onServer(s)['Anna.d2s']), 6);
+  await a.open();
+  assert.deepEqual(a.asked, []);
+  await b.open();
+  assert.equal(b.level('Anna'), 6);
+  has(b, SHARED, shared('s1'));
+});
+
+test('a damaged stash file in the browser: the server’s set is taken, and nothing damaged is sent', async (t) => {
+  const { s, b } = await two(t);
+  b.put('Anna.d2s', hero('Anna', 9));
+  b.put(SHARED, shared('s0').subarray(0, 12));
+  b.sent.length = 0;
+  await b.open();
+  assert.deepEqual(b.sent, []);
+  assert.deepEqual(b.asked, []);
+  assert.equal(b.level('Anna'), 5);
+  has(b, SHARED, shared('s0'));
+  // One the server has no copy of is left alone.
+  b.put('Bob.d2x', pages('b').subarray(0, 12));
+  await b.open();
+  has(b, 'Bob.d2x', pages('b').subarray(0, 12));
+  assert.ok(!('Bob.d2x' in onServer(s)));
+});
+
+test('the server’s files put back to before the stash, or lost altogether', async (t) => {
+  const { s, a } = await two(t);
+  a.put('Anna.d2s', hero('Anna', 6)); await a.look();
+  const folder = join(s.dir, ID);
+  writeFileSync(join(folder, 'Anna.d2s'), hero('Anna', 5));
+  rmSync(join(folder, SHARED));
+  await a.open();
+  assert.equal(a.level('Anna'), 5);
+  assert.ok(!a.files.has(SHARED), 'the stash of a later time would double what Anna has again');
+  has(a, `${SHARED}.replaced`, shared('s0'));
+
+  const lost = await two(t);
+  rmSync(lost.s.dir, { recursive: true });
+  await lost.a.open();
+  assert.deepEqual(Object.keys(onServer(lost.s)).sort(), ['Anna.d2s', 'Anna.d2x', 'Bob.d2s', SHARED].sort());
+});
+
+test('export and import: whole files, pages with their character, nothing on a wrong one', async (t) => {
+  quiet(t);
+  const b = new Browser('').use();
+  const file = (name, bytes) => ({ name, arrayBuffer: async () => Uint8Array.from(bytes).buffer });
+  const questions = [];
+  const take = (chosen, answer = true) => importFiles('player', chosen, (q) => { questions.push(q); return answer; });
+
+  for (const [chosen, why] of [
+    [[file('Anna.d2x', pages('a'))], /no character Anna/],
+    [[file('x.d2s', hero('Anna')), file('Anna.d2x', pages('a').subarray(0, 30))], /damaged/],
+    [[file('Anna (1).d2x', pages('a'))], /not named/],
+    [[file('other.sss', shared('s'))], /not named/],
+    [[file(SHARED, pages('a'))], /damaged/],
+    [[file('x.d2s', Buffer.from('hello'))], /not a Diablo II/],
+  ]) await assert.rejects(take(chosen), why);
+  assert.equal(b.files.size, 0);
+
+  await take([file('copy.d2s', hero('Anna', 4)), file('Anna.d2x', pages('a')), file(SHARED, shared('s'))]);
+  assert.equal(b.level('Anna'), 4);
+  has(b, 'Anna.d2x', pages('a'));
+  has(b, SHARED, shared('s'));
+  assert.deepEqual(questions, []);
+
+  assert.equal(await take([file('Anna.d2s', hero('Anna', 8))], false), null);
+  assert.match(questions.at(-1), /stash pages are removed/);
+  assert.equal(b.level('Anna'), 4);
+  await take([file('Anna.d2s', hero('Anna', 8))]);
+  assert.ok(!b.files.has('Anna.d2x'), 'another file’s pages do not stay');
+  has(b, SHARED, shared('s'));
+  assert.equal(await take([file(SHARED, shared('t'))], false), null);
+  has(b, SHARED, shared('s'));
+  await take([file('Anna.d2x', pages('b'))]);
+  has(b, 'Anna.d2x', pages('b'));
+
+  b.put(`${SHARED}.replaced`, shared('old'));
+  b.put('Anna.map', 'automap');
+  const rows = await exportable('player');
+  assert.deepEqual(rows.map((r) => [r.label, ...r.buttons.map((x) => x.save)]),
+    [['Anna', 'Anna.d2s', 'Anna.d2x'], ['Shared stash', SHARED], [`Replaced: ${SHARED}`, SHARED]]);
+});
+
+test('single player’s extras: the player’s choice, else the host’s, and a test’s when it asks', () => {
+  assert.equal(wanted(null, undefined), false);
+  assert.equal(wanted(null, false), false);
+  assert.equal(wanted(null, true), true);
+  assert.equal(wanted('0', true), false);
+  assert.equal(wanted('1', false), true);
+  assert.equal(wanted('0', false, true), true);
 });

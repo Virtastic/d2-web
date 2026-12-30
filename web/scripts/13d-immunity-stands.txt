@@ -1,0 +1,24 @@
+# As 13c-immunity-broken.txt without the setting: she has the charm, and one immune to cold loses
+# no life to her cold spell, as in the original.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+# The difficulty: Hell.
+20500 down 400 366
+20650 up 400 366
+21500 waitfor ingame
+22000 timeout 120
+22100 expect area == 75
+22200 expect n:cm3:inv == 1
+22300 object waypoint
+# "Travincal" in the waypoint panel.
+23000 shot /shots/waypoint.bmp
+23200 down 250 383 panel
+23350 up 250 383 panel
+26500 expect area == 83
+26600 mark
+26700 kill immune 1
+27000 expect casts > mark
+27200 end

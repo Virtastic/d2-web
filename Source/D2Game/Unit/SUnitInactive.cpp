@@ -1,3 +1,4 @@
+#include "Source/D2Game/Game/TerrorZones.h"
 #include "Source/D2Game/Unit/SUnitInactive.h"
 #include "Source/D2Client/D2ClientStrc.h"
 #include "Source/D2Client/Game/Game/SGAMEDATA.h"
@@ -767,6 +768,8 @@ static void __stdcall sRoomInitMonsters(::SGAMEDATA * pGame, D2RoomStrc * pRoom)
           nSpawnType = 2;
         }
 
+        {
+        GAME::TerrorZones::Remaking tRemaking;
         switch (nSpawnType) {
           case 2:
             pMonster = Monsters::SpawnWithUniqueModifiers(pGame, pRoom, nX, nY, nClassId, pRecord->nUnitGUID, pRecord->nMonUMods);
@@ -795,6 +798,7 @@ static void __stdcall sRoomInitMonsters(::SGAMEDATA * pGame, D2RoomStrc * pRoom)
               }
             }
             break;
+        }
         }
 
         int32_t nAlignment = 0;

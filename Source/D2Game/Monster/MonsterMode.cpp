@@ -42,6 +42,7 @@
 #include "Source/D2Common/D2ParsedTreasureClassStrc.h"
 #include "Source/D2Game/Game/Event.h"
 #include "Source/D2Game/Game/Targets.h"
+#include "Source/D2Game/Items/ImmunityCharms.h"
 #include "Source/D2Game/Items/Items/Drop.h"
 #include "Source/D2Game/Monster/Ai/AI.h"
 #include "Source/D2Game/Monster/Monster.h"
@@ -530,6 +531,7 @@ void __fastcall TryDropTreasure(::SGAMEDATA * pGame, D2ModeChangeStrc * pUnitKil
           }
 
           ItemDecideDrops(pGame, pVictim, 0, pUnitKill);
+          ITEMS::ImmunityCharms::DropFrom(pGame, pVictim);
           return;
         }
       }

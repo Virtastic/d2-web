@@ -369,7 +369,7 @@ void __stdcall InitPosition() {
           gnAutomapClipLeft = gnAutomapCenterX - 8;
           gnAutomapClipRight = (ui::ScreenSizeX - 2 * WideScreen_PanelShift()) / 3 + gnAutomapCenterX;
           gnAutomapClipTop = nAutomapCenterY;
-          gnAutomapClipBottom = Inv::ScreenSizeY / 3 + nAutomapCenterY;
+          gnAutomapClipBottom = (Inv::ScreenSizeY - 2 * WideScreen_PanelShiftY()) / 3 + nAutomapCenterY;
           return;
         }
       default:
@@ -393,7 +393,7 @@ void __fastcall CenterOnPlayer(int32_t bForceCenter) {
       case 1:
         {
           AutoMapMoveX = (ui::ScreenSizeX - 2 * WideScreen_PanelShift()) / 3 - gnAutomapCenterX - 0x10;
-          AutoMapMoveY = Inv::ScreenSizeY / 3 - nAutomapCenterY - 0x10;
+          AutoMapMoveY = (Inv::ScreenSizeY - 2 * WideScreen_PanelShiftY()) / 3 - nAutomapCenterY - 0x10;
           break;
         }
       default:
@@ -1720,8 +1720,9 @@ void __stdcall DrawMap() {
     // what the view's half gains at the map's scale, and the mini map, whose box does not widen,
     // the view's half as well: else the map and its markers drift right of the player, or of the box.
     const int nShift = WideScreen_PanelShift();
+    const int nShiftY = WideScreen_PanelShiftY();  // and the same for a higher view
     nAutoMapScrollX = AutoMapMoveX + nViewX + 0x28 + (MiniMapType == 1 ? nShift + nShift / 20 : nShift / 10);
-    nAutoMapScrollY = AutoMapMoveY + nViewY + 0xf;
+    nAutoMapScrollY = AutoMapMoveY + nViewY + 0xf + (MiniMapType == 1 ? nShiftY + nShiftY / 20 : nShiftY / 10);
 
     D2AutomapDrawCtxStrc pDC6;
     switch (MiniMapType) {
@@ -1730,7 +1731,7 @@ void __stdcall DrawMap() {
       pDC6.nClipLeft = gnAutomapCenterX - 8;
       pDC6.nClipTop = nAutomapCenterY - 0x10;
       pDC6.nClipRight = gnAutomapCenterX + SpellSel::WindowSizeX / 3 + 8;
-      pDC6.nClipBottom = nAutomapCenterY + ui::WindowSizeY / 3 + 0x10;
+      pDC6.nClipBottom = nAutomapCenterY + (ui::WindowSizeY - 2 * WideScreen_PanelShiftY()) / 3 + 0x10;
       pDC6.nOffsetX = 4;
       pDC6.nOffsetY = 8;
       nAutoMapZoomDivisor = 0x14;
@@ -1758,7 +1759,7 @@ void __stdcall DrawMap() {
           pDC6.nClipLeft = gnAutomapCenterX - 0xa0;
           pDC6.nClipTop = nAutomapCenterY - 100;
           pDC6.nClipRight = gnAutomapCenterX + SpellSel::WindowSizeX / 3 + 0xa0;
-          pDC6.nClipBottom = nAutomapCenterY + ui::WindowSizeY / 3 + 100;
+          pDC6.nClipBottom = nAutomapCenterY + (ui::WindowSizeY - 2 * WideScreen_PanelShiftY()) / 3 + 100;
           pDC6.nOffsetX = 0x50;
           pDC6.nOffsetY = 0x32;
         break;
@@ -1767,7 +1768,7 @@ void __stdcall DrawMap() {
           pDC6.nClipLeft = gnAutomapCenterX - 0x88;
           pDC6.nClipTop = nAutomapCenterY - 0x5a;
           pDC6.nClipRight = gnAutomapCenterX + SpellSel::WindowSizeX / 3 + 0x88;
-          pDC6.nClipBottom = nAutomapCenterY + ui::WindowSizeY / 3 + 0x5a;
+          pDC6.nClipBottom = nAutomapCenterY + (ui::WindowSizeY - 2 * WideScreen_PanelShiftY()) / 3 + 0x5a;
           pDC6.nOffsetX = 0x44;
           pDC6.nOffsetY = 0x2d;
         break;
@@ -1776,7 +1777,7 @@ void __stdcall DrawMap() {
           pDC6.nClipLeft = gnAutomapCenterX - 0xb4;
           pDC6.nClipTop = nAutomapCenterY - 0xaa;
           pDC6.nClipRight = gnAutomapCenterX + SpellSel::WindowSizeX / 3 + 0xb4;
-          pDC6.nClipBottom = nAutomapCenterY + ui::WindowSizeY / 3 + 0xaa;
+          pDC6.nClipBottom = nAutomapCenterY + (ui::WindowSizeY - 2 * WideScreen_PanelShiftY()) / 3 + 0xaa;
           pDC6.nOffsetX = 0x5a;
           pDC6.nOffsetY = 0x55;
         break;
@@ -1785,7 +1786,7 @@ void __stdcall DrawMap() {
           pDC6.nClipLeft = gnAutomapCenterX - 8;
           pDC6.nClipTop = nAutomapCenterY - 0x10;
           pDC6.nClipRight = gnAutomapCenterX + SpellSel::WindowSizeX / 3 + 8;
-          pDC6.nClipBottom = nAutomapCenterY + ui::WindowSizeY / 3 + 0x10;
+          pDC6.nClipBottom = nAutomapCenterY + (ui::WindowSizeY - 2 * WideScreen_PanelShiftY()) / 3 + 0x10;
           pDC6.nOffsetX = 4;
           pDC6.nOffsetY = 8;
         break;

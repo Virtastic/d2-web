@@ -46,6 +46,16 @@ std::list<Ticket> gaTickets;
    means a save that is on disk. */
 std::map<std::string, uint32_t> gaSeats;
 
+/* The characters in a game that were given stash pages, by name in lower case. The one with
+   bShared holds its account's shared pages of that kind, so only its saves write them. An entry
+   goes with its seat, which is after the last save. */
+struct Pages {
+    std::string sAccount;
+    int nKind;
+    bool bShared;
+};
+std::map<std::string, Pages> gaPages;
+
 constexpr uint32_t kStatusKind = 0x04 | 0x20 | 0x40; /* hardcore, expansion, ladder */
 
 void DropExpired() {
@@ -133,11 +143,55 @@ int32_t OD2_CALL ReleaseStaleSeat(void*, const char* szCharacter) {
     return 0;
 }
 
+/* Hands a character to the engine, with its stash pages when the realm has them on. */
+void Deliver(const od2_character_request& tRequest, const std::vector<uint8_t>& aSave) {
+    const std::string sName = Lower(tRequest.char_name);
+    const std::string sAccount = Lower(tRequest.account_name);
+    const RealmRules& tRules = Rules();
+    od2_server_set_stash_pages(gpServer, tRules.bStashPages, tRules.nStashOwn, tRules.nStashShared);
+    od2_server_set_auto_gold(gpServer, tRules.bAutoGold);
+    od2_server_set_ladder_items(gpServer, tRules.bLadderItems);
+    od2_server_set_pandemonium_event(gpServer, tRules.bPandemonium);
+    od2_server_set_immunity_charms(gpServer, tRules.bImmunityCharms);
+    od2_server_set_terror_zones(gpServer, tRules.bTerrorZones);
+    od2_server_set_tall_view(gpServer, tRules.bTallView);
+    const int nKind = StashKind(aSave[0x24]);
+    gaPages.erase(sName);
+    if (!tRules.bStashPages || nKind < 0) {
+        od2_character_deliver(gpServer, tRequest.request_id, aSave.data(), (uint32_t)aSave.size());
+        return;
+    }
+    std::vector<uint8_t> aOwn, aShared;
+    if (!LoadOwnStash(sAccount, sName, aOwn)) {
+        aOwn.assign(1, 0); /* no file reads as this, so the engine keeps it closed and unwritten */
+    }
+    /* Between two seasons the ladder's shared pages are the ended one's. */
+    bool bShared = !((nKind & 2) && SeasonChanging()) && !SharedStashHeld(sAccount, nKind);
+    if (bShared) {
+        if (!(nKind & 2)) {
+            MergeEndedStash("chars/" + sAccount, (nKind & 1) != 0);
+        }
+        bShared = LoadSharedStash(sAccount, nKind, aShared);
+    }
+    od2_character_pages tPages;
+    memset(&tPages, 0, sizeof(tPages));
+    tPages.struct_size = sizeof(tPages);
+    tPages.shared_open = bShared;
+    tPages.own = aOwn.data();
+    tPages.own_size = (uint32_t)aOwn.size();
+    tPages.shared = aShared.data();
+    tPages.shared_size = (uint32_t)aShared.size();
+    if (od2_character_deliver_with_pages(gpServer, tRequest.request_id, aSave.data(), (uint32_t)aSave.size(), &tPages) ==
+        OD2_OK) {
+        gaPages[sName] = {sAccount, nKind, bShared};
+    }
+}
+
 void OD2_CALL LoadCharacter(void*, const od2_character_request* pRequest) {
     std::vector<uint8_t> aSave;
     /* Banned between its ticket and here: it is in no game yet that it could be taken out of. */
     if (!Banned(pRequest->account_name) && LoadCharacterSave(pRequest->account_name, pRequest->char_name, aSave)) {
-        od2_character_deliver(gpServer, pRequest->request_id, aSave.data(), (uint32_t)aSave.size());
+        Deliver(*pRequest, aSave);
     } else {
         od2_character_refuse(gpServer, pRequest->request_id);
     }
@@ -148,9 +202,22 @@ void OD2_CALL SaveCharacter(void*, const od2_character_save* pSave) {
     Log("saved %s: %u bytes%s", pSave->char_name, pSave->size, bOk ? "" : ", NOT STORED");
 }
 
+/* The save with the stash pages of the same moment: all of it is stored or none. */
+void OD2_CALL SaveCharacterPages(void*, const od2_character_save* pSave, const od2_character_pages* pPages) {
+    const auto it = gaPages.find(Lower(pSave->char_name));
+    /* Shared pages from a character that does not hold them would be written over another's. */
+    const bool bHeld = it != gaPages.end() && it->second.sAccount == Lower(pSave->account_name) &&
+        (!pPages->shared || it->second.bShared);
+    const bool bOk = bHeld && StoreCharacterStash(pSave->account_name, pSave->char_name, pSave->data, pSave->size,
+        {pPages->own, pPages->own_size}, it->second.nKind, {pPages->shared, pPages->shared_size});
+    Log("saved %s: %u bytes, %u and %u of stash pages%s", pSave->char_name, pSave->size, pPages->own_size,
+        pPages->shared_size, bOk ? "" : ", NOT STORED");
+}
+
 void FreeSeat(const char* szCharacter, uint32_t nGame) {
     auto it = gaSeats.find(Lower(szCharacter));
     if (it != gaSeats.end() && it->second == nGame) {
+        gaPages.erase(it->first);
         gaSeats.erase(it);
     }
 }
@@ -197,7 +264,12 @@ void OD2_CALL OnRefused(void*, const od2_join_refusal* pRefusal) {
 void OD2_CALL OnClose(void*, const od2_game_closed* pClosed) {
     gaGames.remove_if([pClosed](const Game& t) { return t.nId == pClosed->game_id; });
     for (auto it = gaSeats.begin(); it != gaSeats.end();) {
-        it = it->second == pClosed->game_id ? gaSeats.erase(it) : std::next(it);
+        if (it->second == pClosed->game_id) {
+            gaPages.erase(it->first);
+            it = gaSeats.erase(it);
+        } else {
+            ++it;
+        }
     }
     Log("game %u closed", pClosed->game_id);
 }
@@ -485,6 +557,16 @@ bool CharacterBusy(const std::string& sCharacter) {
     return gaSeats.count(sName) != 0;
 }
 
+bool SharedStashHeld(const std::string& sAccount, int nKind) {
+    const std::string sLower = Lower(sAccount);
+    for (const auto& t : gaPages) {
+        if (t.second.bShared && t.second.nKind == nKind && t.second.sAccount == sLower) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int RunServer(const Config& tConfig) {
     od2_server_config tServer;
     od2_server_config_init(&tServer);
@@ -506,6 +588,16 @@ int RunServer(const Config& tConfig) {
     tRealm.on_join_refused = &OnRefused;
     tRealm.on_game_close = &OnClose;
     tRealm.on_tick = &OnTick;
+    tRealm.save_character_with_pages = &SaveCharacterPages;
+    tServer.stash_pages = Rules().bStashPages;
+    tServer.stash_own_max = Rules().nStashOwn;
+    tServer.stash_shared_max = Rules().nStashShared;
+    tServer.auto_gold = Rules().bAutoGold;
+    tServer.ladder_items = Rules().bLadderItems;
+    tServer.pandemonium_event = Rules().bPandemonium;
+    tServer.immunity_charms = Rules().bImmunityCharms;
+    tServer.terror_zones = Rules().bTerrorZones;
+    tServer.tall_view = Rules().bTallView;
 
     od2_result nResult = od2_server_create(&tServer, &tRealm, &gpServer);
     if (nResult == OD2_OK) {

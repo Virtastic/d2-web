@@ -33,7 +33,8 @@ fi
 # names its images after its version and remembers the settings in <home>/settings.
 remembered=(D2_DATA D2_NAME D2_PORT D2_BIND D2_ASSETS D2_ACCESS D2_URL D2_REALM D2_UID D2_GID D2_NET
   D2_MAX_PER_IP D2_TRUSTED_PROXY D2_BACKGROUNDS D2_GAME_SERVER D2_PACKAGE_URL D2_ASSETS_AT D2_ACCESS_AT
-  D2_SAVES D2_SAVES_AT D2_USER_HEADER D2_KEEPER D2_HTTPS D2_ACME_CA D2_ACME_ROOT D2_DOCKER_SOCK)
+  D2_SAVES D2_SAVES_AT D2_USER_HEADER D2_KEEPER D2_HTTPS D2_ACME_CA D2_ACME_ROOT D2_DOCKER_SOCK
+  D2_STASH D2_AUTO_GOLD D2_LADDER_ITEMS D2_PANDEMONIUM D2_IMMUNITY_CHARMS D2_TERROR_ZONES)
 # The admin page changes these three as well, and the last word counts (web/settings.mjs): when one
 # was given here. An update passes on what was remembered with its time, which is not a new word.
 for key in D2_ASSETS D2_ACCESS D2_SAVES; do
@@ -85,6 +86,9 @@ keeper="${D2_KEEPER:-off}"
 https="${D2_HTTPS:-off}"
 [ "$keeper" = on ] || [ "$keeper" = off ] || die "D2_KEEPER is on or off, not $keeper"
 [ "$https" = on ] || [ "$https" = off ] || die "D2_HTTPS is on or off, not $https"
+for key in D2_STASH D2_AUTO_GOLD D2_LADDER_ITEMS D2_PANDEMONIUM D2_IMMUNITY_CHARMS D2_TERROR_ZONES; do
+  case "${!key:-0}" in 0 | 1) ;; *) die "$key is 1 or 0, not ${!key}" ;; esac
+done
 [ "$keeper" = off ] || [ -n "$version" ] || die "D2_KEEPER=on is for an installed package"
 compose=(docker compose -f "$root/selfhost/compose.yaml")
 # Everything there may be, whatever is turned on now: to stop, to look and to remove.

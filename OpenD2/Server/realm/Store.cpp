@@ -17,8 +17,13 @@
 #include <map>
 
 #include "Realm.h"
+#include "Source/D2Game/Player/StashFile.h"
 
 namespace Realm {
+
+namespace StashFile = D2Game::PLAYER::StashFile;
+
+void (*gpfnStoreStep)() = nullptr;
 
 namespace {
 
@@ -101,10 +106,18 @@ std::string Upper(const std::string& s) {
     return r;
 }
 
+namespace {
+void RecoverAll();
+}
+
 bool StoreOpen(const std::string& sFolder) {
     gsFolder = sFolder;
-    return MakeFolder(gsFolder) && MakeFolder(gsFolder + "/accounts") && MakeFolder(gsFolder + "/chars") &&
-        MakeFolder(gsFolder + "/names") && MakeFolder(gsFolder + "/seasons");
+    if (!(MakeFolder(gsFolder) && MakeFolder(gsFolder + "/accounts") && MakeFolder(gsFolder + "/chars") &&
+            MakeFolder(gsFolder + "/names") && MakeFolder(gsFolder + "/seasons"))) {
+        return false;
+    }
+    RecoverAll();
+    return true;
 }
 
 bool SeasonChanging() { return !access((gsFolder + "/seasons/journal").c_str(), F_OK); }
@@ -162,6 +175,10 @@ std::string SavePath(const std::string& sAccount, const std::string& sName) {
 
 std::string NamePath(const std::string& sName) { return gsFolder + "/names/" + Lower(sName); }
 
+std::string OwnStashPath(const std::string& sAccount, const std::string& sName) {
+    return AccountFolder(sAccount) + "/" + Lower(sName) + ".d2x";
+}
+
 void Put32(uint8_t* p, uint32_t n) {
     for (int i = 0; i < 4; i++) {
         p[i] = (uint8_t)(n >> (8 * i));
@@ -191,6 +208,110 @@ bool WriteWhole(const std::string& sPath, const void* pData, size_t nSize) {
         unlink(sTemp.c_str());
     }
     return bOk;
+}
+
+constexpr char kJournal[] = "/.journal";
+
+void Step() {
+    if (gpfnStoreStep) {
+        gpfnStoreStep();
+    }
+}
+
+bool SyncFolder(const std::string& sFolder) {
+    const int nFd = open(sFolder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (nFd < 0) {
+        return false;
+    }
+    const bool bOk = !fsync(nFd);
+    close(nFd);
+    return bOk;
+}
+
+bool WriteSynced(const std::string& sPath, const void* pData, size_t nSize) {
+    const int nFd = open(sPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (nFd < 0) {
+        return false;
+    }
+    bool bOk = write(nFd, pData, nSize) == (ssize_t)nSize && !fsync(nFd);
+    return !close(nFd) && bOk;
+}
+
+/* Does what a folder's journal says is left to do: a line "w <file>" moves <file>.new over the
+   file, when it has not been moved yet, and "d <file>" removes the file. */
+bool Recover(const std::string& sFolder) {
+    const std::string sJournal = sFolder + kJournal;
+    const int nFd = open(sJournal.c_str(), O_RDONLY | O_CLOEXEC);
+    if (nFd < 0) {
+        return errno == ENOENT || errno == ENOTDIR;
+    }
+    std::string s;
+    char a[512];
+    ssize_t n;
+    while ((n = read(nFd, a, sizeof(a))) > 0) {
+        s.append(a, (size_t)n);
+    }
+    close(nFd);
+    bool bOk = !n;
+    for (size_t i = 0, nEnd; bOk && (nEnd = s.find('\n', i)) != std::string::npos; i = nEnd + 1) {
+        const std::string sLine = s.substr(i, nEnd - i);
+        if (sLine.size() < 3 || sLine[1] != ' ' || sLine.find('/') != std::string::npos) {
+            bOk = false;
+            break;
+        }
+        const std::string sFile = sFolder + "/" + sLine.substr(2);
+        if (sLine[0] == 'w') {
+            bOk = !rename((sFile + ".new").c_str(), sFile.c_str()) || errno == ENOENT;
+        } else {
+            bOk = !unlink(sFile.c_str()) || errno == ENOENT;
+        }
+        Step();
+    }
+    bOk = bOk && SyncFolder(sFolder) && !unlink(sJournal.c_str()) && SyncFolder(sFolder);
+    if (!bOk) {
+        Log("cannot finish the save in %s: %s", sFolder.c_str(), strerror(errno));
+    }
+    return bOk;
+}
+
+struct FileChange {
+    std::string sFile;
+    FileBytes tData; /* null: the file is removed */
+};
+
+/* Changes several files of a folder together. False: none of them changed. True: the journal is
+   on the disk, so they all will have, at the latest before the folder is next read. */
+bool Commit(const std::string& sFolder, const std::vector<FileChange>& aChanges) {
+    if (!Recover(sFolder)) {
+        return false;
+    }
+    std::string sLines;
+    bool bOk = true;
+    for (const FileChange& t : aChanges) {
+        sLines += (t.tData.p ? "w " : "d ") + t.sFile + "\n";
+        if (t.tData.p) {
+            bOk = bOk && WriteSynced(sFolder + "/" + t.sFile + ".new", t.tData.p, t.tData.n);
+            Step();
+        }
+    }
+    /* The new files' names are on the disk before a journal that speaks of them. */
+    bOk = bOk && SyncFolder(sFolder);
+    Step();
+    const std::string sJournal = sFolder + kJournal;
+    bOk = bOk && WriteSynced(sJournal + ".new", sLines.data(), sLines.size());
+    Step();
+    bOk = bOk && !rename((sJournal + ".new").c_str(), sJournal.c_str());
+    if (!bOk) {
+        unlink((sJournal + ".new").c_str());
+        for (const FileChange& t : aChanges) {
+            unlink((sFolder + "/" + t.sFile + ".new").c_str());
+        }
+        return false;
+    }
+    SyncFolder(sFolder);
+    Step();
+    Recover(sFolder);
+    return true;
 }
 
 }  // namespace
@@ -244,6 +365,9 @@ StoreResult CreateCharacter(const std::string& sAccount, const std::string& sNam
     bool bOk = write(nFd, sOwner.data(), sOwner.size()) == (ssize_t)sOwner.size();
     bOk = !close(nFd) && bOk;
 
+    /* Pages a character of this name left are not this one's. */
+    bOk = bOk && (!unlink(OwnStashPath(sAccount, sName).c_str()) || errno == ENOENT);
+
     uint8_t a[kHeaderSize] = {0};
     Put32(a + 0x00, 0xaa55aa55);
     Put32(a + 0x04, 0x60);
@@ -270,10 +394,11 @@ StoreResult CreateCharacter(const std::string& sAccount, const std::string& sNam
 }
 
 bool DeleteCharacter(const std::string& sAccount, const std::string& sName) {
-    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName) ||
+    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName) || !Recover(AccountFolder(sAccount)) ||
         unlink(SavePath(sAccount, sName).c_str())) {
         return false;
     }
+    unlink(OwnStashPath(sAccount, sName).c_str());
     unlink(NamePath(sName).c_str());
     return true;
 }
@@ -306,7 +431,7 @@ std::vector<std::string> ListCharacters(const std::string& sAccount) {
 
 bool LoadCharacterSave(const std::string& sAccount, const std::string& sName, std::vector<uint8_t>& aData) {
     aData.clear();
-    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName)) {
+    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName) || !Recover(AccountFolder(sAccount))) {
         return false;
     }
     int nFd = open(SavePath(sAccount, sName).c_str(), O_RDONLY | O_CLOEXEC);
@@ -326,10 +451,196 @@ bool LoadCharacterSave(const std::string& sAccount, const std::string& sName, st
 
 bool StoreCharacterSave(const std::string& sAccount, const std::string& sName, const void* pData, size_t nSize) {
     if (!ValidAccountName(sAccount) || !ValidCharacterName(sName) || nSize < kHeaderSize || nSize > kMaxSave ||
-        access(SavePath(sAccount, sName).c_str(), F_OK)) {
+        !Recover(AccountFolder(sAccount)) || access(SavePath(sAccount, sName).c_str(), F_OK)) {
         return false;
     }
     return WriteWhole(SavePath(sAccount, sName), pData, nSize);
+}
+
+namespace {
+
+const char* const kSharedStash[kStashKinds] = {"softcore.sss", "hardcore.sss", "ladder.sss", "ladder-hardcore.sss"};
+
+/* True with no bytes when there is no file. */
+bool ReadStash(const std::string& sPath, std::vector<uint8_t>& aData) {
+    aData.clear();
+    const int nFd = open(sPath.c_str(), O_RDONLY | O_CLOEXEC);
+    if (nFd < 0) {
+        return errno == ENOENT;
+    }
+    struct stat t;
+    bool bOk = !fstat(nFd, &t) && S_ISREG(t.st_mode) && (uint64_t)t.st_size <= StashFile::kFileBytesMax;
+    if (bOk) {
+        aData.resize((size_t)t.st_size);
+        bOk = read(nFd, aData.data(), aData.size()) == (ssize_t)aData.size();
+    }
+    close(nFd);
+    if (!bOk) {
+        aData.clear();
+    }
+    return bOk;
+}
+
+/* "ended-<season>[.<n>]-softcore.sss" or "-hardcore.sss"; the season, or 0. */
+long EndedSeason(const std::string& sFile, bool& bHardcore) {
+    if (sFile.compare(0, 6, "ended-") || sFile.size() > 40) {
+        return 0;
+    }
+    char* pEnd = nullptr;
+    const long nSeason = strtol(sFile.c_str() + 6, &pEnd, 10);
+    if (sFile[6] < '1' || sFile[6] > '9') {
+        return 0;
+    }
+    if (*pEnd == '.') {
+        pEnd++;
+        while (*pEnd >= '0' && *pEnd <= '9') {
+            pEnd++;
+        }
+    }
+    const std::string sRest = pEnd;
+    bHardcore = sRest == "-hardcore.sss";
+    return bHardcore || sRest == "-softcore.sss" ? nSeason : 0;
+}
+
+}  // namespace
+
+int StashKind(uint32_t nStatus) {
+    return nStatus & 0x20 ? (nStatus & 0x04 ? 1 : 0) + (nStatus & 0x40 ? 2 : 0) : -1;
+}
+
+bool SharedStashName(const std::string& sFile) {
+    bool bHardcore;
+    return std::find(kSharedStash, kSharedStash + kStashKinds, sFile) != kSharedStash + kStashKinds ||
+        EndedSeason(sFile, bHardcore) != 0;
+}
+
+bool LoadOwnStash(const std::string& sAccount, const std::string& sName, std::vector<uint8_t>& aData) {
+    aData.clear();
+    return ValidAccountName(sAccount) && ValidCharacterName(sName) && Recover(AccountFolder(sAccount)) &&
+        ReadStash(OwnStashPath(sAccount, sName), aData);
+}
+
+bool LoadSharedStash(const std::string& sAccount, int nKind, std::vector<uint8_t>& aData) {
+    aData.clear();
+    return ValidAccountName(sAccount) && nKind >= 0 && nKind < kStashKinds && Recover(AccountFolder(sAccount)) &&
+        ReadStash(AccountFolder(sAccount) + "/" + kSharedStash[nKind], aData);
+}
+
+bool StoreCharacterStash(const std::string& sAccount, const std::string& sName, const void* pSave, size_t nSize,
+    FileBytes tOwn, int nKind, FileBytes tShared) {
+    if (!ValidAccountName(sAccount) || !ValidCharacterName(sName) || nSize < kHeaderSize || nSize > kMaxSave ||
+        tOwn.n > StashFile::kFileBytesMax || tShared.n > StashFile::kFileBytesMax ||
+        (tShared.p && (nKind < 0 || nKind >= kStashKinds)) || !Recover(AccountFolder(sAccount)) ||
+        access(SavePath(sAccount, sName).c_str(), F_OK)) {
+        return false;
+    }
+    if (!tOwn.p && !tShared.p) {
+        return WriteWhole(SavePath(sAccount, sName), pSave, nSize);
+    }
+    std::vector<FileChange> aChanges = {{Lower(sName) + ".d2s", {(const uint8_t*)pSave, nSize}}};
+    if (tOwn.p) {
+        aChanges.push_back({Lower(sName) + ".d2x", tOwn});
+    }
+    if (tShared.p) {
+        aChanges.push_back({kSharedStash[nKind], tShared});
+    }
+    return Commit(AccountFolder(sAccount), aChanges);
+}
+
+bool RecoverSaves(const std::string& sFolder) { return Recover(gsFolder + "/" + sFolder); }
+
+bool SetAsideLadderStash(const std::string& sFolder, int nSeason) {
+    const std::string sPath = gsFolder + "/" + sFolder;
+    if (!Recover(sPath)) {
+        return false;
+    }
+    bool bMoved = false;
+    for (int i = 0; i < 2; i++) {
+        const std::string sFrom = sPath + "/" + kSharedStash[2 + i];
+        if (access(sFrom.c_str(), F_OK)) {
+            continue;
+        }
+        const std::string sKind = i ? "-hardcore.sss" : "-softcore.sss";
+        std::string sTo = sPath + "/ended-" + std::to_string(nSeason) + sKind;
+        /* A season's number comes again after a backup from before its end was put back. */
+        for (int n = 2; !access(sTo.c_str(), F_OK); n++) {
+            sTo = sPath + "/ended-" + std::to_string(nSeason) + "." + std::to_string(n) + sKind;
+        }
+        if (rename(sFrom.c_str(), sTo.c_str())) {
+            Log("cannot put %s aside: %s", sFrom.c_str(), strerror(errno));
+            return false;
+        }
+        bMoved = true;
+    }
+    return !bMoved || SyncFolder(sPath);
+}
+
+bool MergeEndedStash(const std::string& sFolder, bool bHardcore) {
+    const std::string sPath = gsFolder + "/" + sFolder;
+    if (!Recover(sPath)) {
+        return false;
+    }
+    std::vector<std::pair<long, std::string>> aEnded;
+    if (DIR* pFolder = opendir(sPath.c_str())) {
+        while (dirent* pEntry = readdir(pFolder)) {
+            bool bKind;
+            const long nSeason = EndedSeason(pEntry->d_name, bKind);
+            if (nSeason && bKind == bHardcore) {
+                aEnded.push_back({nSeason, pEntry->d_name});
+            }
+        }
+        closedir(pFolder);
+    }
+    std::sort(aEnded.begin(), aEnded.end());
+    const std::string sTarget = kSharedStash[bHardcore ? 1 : 0];
+    for (const auto& t : aEnded) {
+        std::vector<uint8_t> aFrom, aTo;
+        StashFile::Book tFrom, tTo;
+        if (!ReadStash(sPath + "/" + t.second, aFrom) || !ReadStash(sPath + "/" + sTarget, aTo) ||
+            !StashFile::Read(StashFile::SHARED, aFrom.data(), aFrom.size(), nullptr, tFrom) ||
+            !StashFile::Read(StashFile::SHARED, aTo.data(), aTo.size(), nullptr, tTo)) {
+            Log("%s/%s stays as it is: it or %s cannot be read", sFolder.c_str(), t.second.c_str(), sTarget.c_str());
+            continue;
+        }
+        std::vector<FileChange> aChanges;
+        std::vector<uint8_t> aBoth;
+        if (!tFrom.aPages.empty() || tFrom.nGold) {
+            tTo.aPages.insert(tTo.aPages.end(), tFrom.aPages.begin(), tFrom.aPages.end());
+            tTo.nGold += std::min(tFrom.nGold, UINT32_MAX - tTo.nGold);
+            aBoth = StashFile::Write(StashFile::SHARED, tTo);
+            StashFile::Book tCheck;
+            if (!StashFile::Read(StashFile::SHARED, aBoth.data(), aBoth.size(), nullptr, tCheck)) {
+                Log("%s/%s stays as it is: %s has no room for it", sFolder.c_str(), t.second.c_str(), sTarget.c_str());
+                continue;
+            }
+            aChanges.push_back({sTarget, {aBoth.data(), aBoth.size()}});
+        }
+        aChanges.push_back({t.second, {}});
+        if (!Commit(sPath, aChanges)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool AccountFiles(const std::string& sFolder, std::vector<std::string>& aPaths) {
+    aPaths.clear();
+    if (!Recover(gsFolder + "/" + sFolder)) {
+        return false;
+    }
+    if (DIR* pFolder = opendir((gsFolder + "/" + sFolder).c_str())) {
+        while (dirent* pEntry = readdir(pFolder)) {
+            const std::string s = pEntry->d_name;
+            struct stat t;
+            if (s[0] != '.' && !(s.size() > 4 && !s.compare(s.size() - 4, 4, ".new")) &&
+                !lstat((gsFolder + "/" + sFolder + s).c_str(), &t) && S_ISREG(t.st_mode)) {
+                aPaths.push_back(sFolder + s);
+            }
+        }
+        closedir(pFolder);
+    }
+    std::sort(aPaths.begin(), aPaths.end());
+    return true;
 }
 
 std::string CharacterPortrait(const std::string& sAccount, const std::string& sName) {
@@ -453,6 +764,12 @@ bool EndsWith(const std::string& s, const std::string& sEnd) {
     return s.size() >= sEnd.size() && !s.compare(s.size() - sEnd.size(), sEnd.size(), sEnd);
 }
 
+void RecoverAll() {
+    for (const std::string& s : Entries(gsFolder + "/chars")) {
+        Recover(gsFolder + "/chars/" + s);
+    }
+}
+
 void Gather(const std::string& sUnder, std::vector<std::string>& aPaths) {
     for (const std::string& sName : Entries(gsFolder + "/" + sUnder)) {
         struct stat t;
@@ -520,6 +837,11 @@ bool DeleteAccount(const std::string& sAccount) {
             return false;
         }
     }
+    for (const std::string& s : Entries(AccountFolder(sAccount))) {
+        if (EndsWith(s, ".sss") || EndsWith(s, ".d2x") || EndsWith(s, ".new")) {
+            unlink((AccountFolder(sAccount) + "/" + s).c_str());
+        }
+    }
     if (rmdir(AccountFolder(sAccount).c_str()) && errno != ENOENT) {
         return false; /* a save too damaged to be listed */
     }
@@ -540,6 +862,7 @@ uint32_t DataGeneration() { return gnData; }
 void DataReplaced() { gnData++; }
 
 std::vector<std::string> DataFiles() {
+    RecoverAll();
     std::vector<std::string> aPaths;
     Gather("", aPaths);
     return aPaths;
@@ -702,7 +1025,8 @@ bool EndLadder(const std::string& sPath) {
     std::string s;
     int64_t nTime = 0;
     struct stat t;
-    if (!ReadDataFile(sPath, s, nTime) || s.size() < kHeaderSize || s.size() > kMaxSave || stat(sFile.c_str(), &t)) {
+    if (!Recover(sFile.substr(0, sFile.rfind('/'))) || !ReadDataFile(sPath, s, nTime) || s.size() < kHeaderSize ||
+        s.size() > kMaxSave || stat(sFile.c_str(), &t)) {
         return false;
     }
     std::vector<uint8_t> a(s.begin(), s.end());

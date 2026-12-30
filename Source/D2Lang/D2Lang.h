@@ -74,6 +74,9 @@ char * __fastcall WideCharToUTF8(char * pDest, const UnicodeChar * pSrc, int nMa
 namespace D2Lang::StrTable::strtable {
 uint16_t * __fastcall GetLocaleString(uint16_t nStringIndex);
 uint16_t __stdcall FindString(uint8_t * pbKey, uint16_t * * ppwszText);
+// A string the game's tables lack, in plain ASCII: the index GetLocaleString has it under, the same one
+// every time; 0 when there is no room for it.
+uint16_t AddString(const char * szText);
 uint16_t * __fastcall GetStringByKey(uint8_t * szKey);
 void __stdcall StringTableFreeStringTables();
 int32_t __stdcall GetLanguageCode();

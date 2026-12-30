@@ -39,6 +39,12 @@
 #include "Source/D2Client/UI/MiniPanel.h"
 #include "Source/D2Client/UI/QuestLog.h"
 #include "Source/D2Client/UI/SpellSel.h"
+#include "Source/D2Client/UI/LootFilter.h"
+#include "Source/D2Client/UI/StashPages.h"
+#include "Source/D2Game/Player/AutoGold.h"
+#include "Source/D2Game/Player/TallView.h"
+#include "Source/Win32Posix/WideScreen.h"
+#include "Source/D2Game/Player/StashPages.h"
 #include "Source/D2Client/UI/Text.h"
 #include "Source/D2Client/UI/Trade.h"
 #include "Source/D2Client/UI/Waypoint.h"
@@ -2423,6 +2429,18 @@ void __fastcall SCmdEventMessage(char * pBytes) {
     D2SCmdSystemMsgStrc packet;
     D2SCmdSystemMsgStrc* pDst = &packet;
     memcpy(pDst, pBytes, sizeof(*pDst));
+    if (packet.nMessageType == D2Game::PLAYER::StashPages::MESSAGE_PAGE) {
+      UI::StashPages::OnMessage(&packet);
+      return;
+    }
+    if (packet.nMessageType == D2Game::PLAYER::AutoGold::MESSAGE_OFFER) {
+      UI::LootFilter::OnGoldOffer();
+      return;
+    }
+    if (packet.nMessageType == D2Game::PLAYER::TallView::MESSAGE_ALLOWED) {
+      TallScreen_Allowed() = true;
+      return;
+    }
     UI::Text::HandleEventMessagePacket(&packet);
 }
 

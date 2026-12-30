@@ -237,9 +237,7 @@ typedef int (__fastcall *UNITFINDTEST)(D2UnitStrc * pUnit, D2UnitFindArgStrc * p
 #include "Source/D2Headers/D2UnitAccess.h"
 #include "Source/D2Game/Unwritten.h"
 #include "Source/D2Headers/D2MaxPlayers.h"
-#if D2_TARGET_SERVER
-#include "OpenD2/Server/PandemoniumEvent.h"
-#endif
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 
 namespace D2Game::Monster::AI {
 
@@ -5338,12 +5336,11 @@ void __fastcall ThinkDiablo(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2AiParamSt
       int32_t nTargetPosY;
       pTarget = SelectTarget(pGame, pUnit, &nTargetRisk, &nTargetPosY, pMonAi, IsTargetWithinBossRange);
       pAiGeneral = pAiParam->pMonsterAiGeneral;
-#if D2_TARGET_SERVER
       if (UnitGetClass(pUnit) == MonsterUnitUberDiablo) {
         nDecision = ::OpenD2::PandemoniumEvent::DiabloDecideAction(pGame, pAiGeneral, pUnit, pTarget, nTargetRisk, nTargetPosY, pMonAi);
-      } else
-#endif
-      nDecision = DiabloDecideAction(pAiGeneral, pUnit, pTarget, nTargetRisk, nTargetPosY, pMonAi);
+      } else {
+        nDecision = DiabloDecideAction(pAiGeneral, pUnit, pTarget, nTargetRisk, nTargetPosY, pMonAi);
+      }
     }
     // Diablo has no eighth skill in monstats; the clone (Diablogeddon) does.
     if (nDecision != 5 && pMonStat->aSkill[7] >= 0) {
@@ -5791,10 +5788,7 @@ void __thiscall SpawnSpecificMinions(::SGAMEDATA * pThis, D2UnitStrc * pUnit) {
 }
 
 void __fastcall ThinkUberDiablo(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2AiParamStrc * pAiParam) {
-#if D2_TARGET_SERVER
     ::OpenD2::PandemoniumEvent::ThinkDiablo(pGame, pUnit, pAiParam);
-#endif
-
 }
 
 void __fastcall ThinkVendor(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2AiParamStrc * pAiParam) {

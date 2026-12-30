@@ -186,6 +186,26 @@ typedef struct od2_character_save {
     uint32_t size;             /* bytes at data */
 } od2_character_save;
 
+/* More pages for the stash (od2_server_config.stash_pages): a character's own, and the ones the
+ * characters of an owner share. The host keeps them as two files beside the .d2s, which only the
+ * library reads and writes. Expansion characters only. */
+#define OD2_CHARACTER_PAGES_MAX 0x200000 /* bytes of either */
+#define OD2_STASH_PAGES_MAX     1000     /* pages the config's limits may name */
+
+typedef struct od2_character_pages {
+    uint32_t struct_size;   /* sizeof(od2_character_pages) */
+    /* od2_character_deliver_with_pages: 1 lets the character use the shared pages. 0 keeps them
+     * closed to it, and its saves never carry them: a host gives them to one character of an
+     * owner at a time, from its load until it has left the game. In a save: unused. */
+    uint32_t shared_open;
+    /* The files. Delivered: no bytes means there is none yet. Saved: NULL means that file is
+     * not to be written. */
+    const uint8_t * own;
+    uint32_t own_size;
+    const uint8_t * shared;
+    uint32_t shared_size;
+} od2_character_pages;
+
 /* A player, as the enter, leave and update notifications describe it. */
 typedef struct od2_player_info {
     od2_game_id game_id;
@@ -325,6 +345,13 @@ typedef struct od2_realm_callbacks {
      * always. Server thread, inside the game's frame: no waiting here. */
     int32_t (OD2_CALL * on_player_chat)(void * user, const od2_player_info * player, const char * text,
                                        const char * whisper_to);
+
+    /* The engine saved a character that has stash pages: called in place of save_character, with
+     * the .d2s and the pages as they were at one moment. Items move between the three, so store
+     * all of them or none, also over a crash. Without this callback no pages can be delivered.
+     * Synchronous, like save_character. */
+    void (OD2_CALL * save_character_with_pages)(void * user, const od2_character_save * save,
+                                                const od2_character_pages * pages);
 } od2_realm_callbacks;
 
 /* The size of od2_realm_callbacks as the first release of OD2_SERVER_API_VERSION 1 had it,
@@ -440,8 +467,45 @@ typedef struct od2_server_config {
 
     /* 1: run the Pandemonium Event: in Hell the cube's three keys and three organs open
      * their portals from Harrogath, the levels behind them have their bosses, and the three
-     * of Uber Tristram think. 0 is the original game: the cube refuses the ingredients and no boss is made. */
+     * of Uber Tristram think. 0 is the original game: the cube refuses the ingredients and no boss is made.
+     * od2_server_set_pandemonium_event changes it while the server runs. */
     uint32_t pandemonium_event;
+
+    uint32_t reserved0;        /* 0: was the end of the struct's padding */
+
+    /* 1: characters delivered with od2_character_deliver_with_pages have stash pages. 0 is the
+     * original game. od2_server_set_stash_pages changes it while the server runs. */
+    uint32_t stash_pages;
+    /* The most pages of a character's own and shared ones, up to OD2_STASH_PAGES_MAX; 0: 100.
+     * Pages a file has beyond the limit stay and can be emptied. */
+    uint32_t stash_own_max;
+    uint32_t stash_shared_max;
+
+    /* 1: players whose client asks for it pick up gold by walking over it. 0 is the original
+     * game. od2_server_set_auto_gold changes it while the server runs. */
+    uint32_t auto_gold;
+
+    /* 1: the unique items, cube recipes and runewords the game's tables mark for the ladder alone
+     * are had in every game. 0 is the original game: in ladder games only.
+     * od2_server_set_ladder_items changes it while the server runs. */
+    uint32_t ladder_items;
+
+    /* 1: in Hell, champions, uniques, super uniques and bosses of the areas of level 85 may drop six
+     * grand charms with which their carrier gets through monsters immune to one kind of damage. 0 is
+     * the original game: none drops, and one there is breaks no immunity.
+     * od2_server_set_immunity_charms changes it while the server runs. */
+    uint32_t immunity_charms;
+
+    /* 1: in expansion games whose maker has beaten Baal in their difficulty, one group of areas at a
+     * time, for half an hour, has monsters of his level, a quarter more experience and the items of
+     * that level. All games have the same one, by the machine's clock. 0 is the original game.
+     * od2_server_set_terror_zones changes it while the server runs. */
+    uint32_t terror_zones;
+
+    /* 1: players whose client is set to a view higher than 600 lines have it, and so see further.
+     * 0: they stay at 600, as in the original game. od2_server_set_tall_view changes it while the
+     * server runs. */
+    uint32_t tall_view;
 } od2_server_config;
 
 #define OD2_MAX_EXTRA_ARCHIVES 16
@@ -496,6 +560,35 @@ OD2_SERVER_API od2_result OD2_CALL od2_server_post(od2_server * server, void (OD
  * five minutes) from now on, for every game, including those empty now: a host short of game
  * slots shortens it, and lengthens it again when it has room. [server thread] */
 OD2_SERVER_API od2_result OD2_CALL od2_server_set_empty_game_idle(od2_server * server, uint32_t milliseconds);
+
+/* od2_server_config.stash_pages and its limits from now on, for characters loaded from now on;
+ * those in a game keep what they have. [server thread] */
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_stash_pages(od2_server * server, uint32_t on, uint32_t own_max,
+                                                          uint32_t shared_max);
+
+/* od2_server_config.auto_gold from now on. Off, nobody's gold is picked up for them any more; on,
+ * players get it from the next game they enter. [server thread] */
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_auto_gold(od2_server * server, uint32_t on);
+
+/* od2_server_config.tall_view from now on. Players get it from the next game they enter; a change does
+ * not reach those in one. [server thread] */
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_tall_view(od2_server * server, uint32_t on);
+
+/* od2_server_config.ladder_items from now on, in the games there are too. Items made while it was on
+ * stay. [server thread] */
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_ladder_items(od2_server * server, uint32_t on);
+
+/* od2_server_config.pandemonium_event from now on, in the games there are too: off, bosses of the
+ * event already there stand still. [server thread] */
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_pandemonium_event(od2_server * server, uint32_t on);
+
+/* od2_server_config.immunity_charms from now on, in the games there are too. Charms there are stay,
+ * with what they take from their carrier. [server thread] */
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_immunity_charms(od2_server * server, uint32_t on);
+
+/* od2_server_config.terror_zones from now on, in the games there are too. Monsters there are stay as
+ * they are. [server thread] */
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_terror_zones(od2_server * server, uint32_t on);
 
 /* What the server loop and the engine's pools look like now. */
 typedef struct od2_server_stats {
@@ -636,6 +729,13 @@ OD2_SERVER_API od2_result OD2_CALL od2_game_get_ex(od2_server * server, od2_game
  * already, or its client left). [any thread] */
 OD2_SERVER_API od2_result OD2_CALL od2_character_deliver(od2_server * server, od2_request_id request_id,
                                                      const uint8_t * data, uint32_t size);
+
+/* As od2_character_deliver, with the character's stash pages (copied, like the .d2s). With
+ * stash pages off the character plays without them and is saved with save_character.
+ * OD2_ERR_UNSUPPORTED when the realm has no save_character_with_pages. [any thread] */
+OD2_SERVER_API od2_result OD2_CALL od2_character_deliver_with_pages(od2_server * server, od2_request_id request_id,
+                                                                const uint8_t * data, uint32_t size,
+                                                                const od2_character_pages * pages);
 
 /* Answers a load_character request with "no such character": the engine disconnects the
  * client. [any thread] */

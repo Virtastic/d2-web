@@ -47,14 +47,14 @@ add() {
 cd "$root"
 shopt -s nullglob
 for f in web/*.mjs; do
-  case "$f" in web/drive.mjs | web/drive-browser.mjs | web/serve.mjs | web/*.test.mjs) continue ;; esac
+  case "$f" in web/drive.mjs | web/drive-browser.mjs | web/serve.mjs | web/stash-stand-in.mjs | web/*.test.mjs) continue ;; esac
   add "$root" "$f"
 done
 for f in web/admin/*.mjs web/door/*.mjs web/door/vendor/libarchive/*; do
   case "$f" in *.test.mjs) continue ;; esac
   add "$root" "$f"
 done
-for f in web/audio-worklet.js web/freeres/*.dc6 web/freeres/*.md web/*.html web/*.css \
+for f in web/audio-worklet.js web/freeres/*.dc6 web/freeres/*.md web/loot/*.filter web/*.html web/*.css \
   selfhost/{d2-host,compose.yaml,compose.https.yaml,Caddyfile,README.md,Dockerfile,Dockerfile.dockerignore,Dockerfile.realm,Dockerfile.realm.dockerignore} \
   selfhost/Dockerfile.keeper* selfhost/keeper/* LICENSE LICENSE.MIT NOTICE; do
   case "$f" in *.test.mjs) continue ;; esac

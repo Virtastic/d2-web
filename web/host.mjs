@@ -35,6 +35,18 @@
 //                   browser, or "browser", there only. Unset: "server" with D2_ASSETS=hosted,
 //                   "browser" with "own". Here is the folder "saves" in D2_ACCESS_DIR
 //                   (saves-store.mjs)
+//   D2_STASH        "1": single-player characters have more stash pages and    0
+//                   a shared stash, unless the player switches them off
+//   D2_AUTO_GOLD    "1": single-player characters pick up the gold they      0
+//                   walk over, unless the player switches it off
+//   D2_LADDER_ITEMS "1": single-player games have the ladder's runewords,       0
+//                   unless the player switches them off
+//   D2_PANDEMONIUM  "1": single-player games have the Pandemonium Event,       0
+//                   unless the player switches it off
+//   D2_IMMUNITY_CHARMS "1": single-player games have the charms that break     0
+//                   immunities, unless the player switches them off
+//   D2_TERROR_ZONES "0": single-player games have no terror zones, unless      1
+//                   the player switches them on
 //   D2_USER_HEADER  the request header in which a sign-in in front of the    none
 //                   server names the player; read from D2_TRUSTED_PROXY only
 //   D2_URL          the address players open, for invitation links       http://localhost:<port>/
@@ -93,7 +105,8 @@ const existed = existsSync(join(accessDir(), 'key'));
 
 const build = resolve(env('D2_BUILD', join(here, '..', 'build-wasm')));
 const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8',
-  mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', txt: 'text/plain; charset=utf-8' };
+  mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', txt: 'text/plain; charset=utf-8',
+  filter: 'text/plain; charset=utf-8' };
 
 // The page's files, held in memory with their compressed forms. Their address carries a hash of
 // all of them, so a browser keeps them for good and an update is a new address.
@@ -101,13 +114,14 @@ const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8'
 const app = new Map();
 const digest = createHash('sha256');
 const SERVER_SIDE = ['access.mjs', 'archives.mjs', 'audio-report.mjs', 'bridge.mjs', 'door-art.mjs', 'drive.mjs', 'host.mjs', 'linktime.mjs',
-  'mpq.mjs', 'realm-admin.mjs', 'saves-store.mjs', 'serve.mjs', 'settings.mjs', 'slowlink.mjs', 'warm-list.mjs'];
+  'mpq.mjs', 'realm-admin.mjs', 'saves-store.mjs', 'serve.mjs', 'settings.mjs', 'slowlink.mjs', 'stash-stand-in.mjs', 'warm-list.mjs'];
 const pageFiles = [...readdirSync(here).filter((f) => /(?<!\.test)\.(mjs|css)$/.test(f) && !SERVER_SIDE.includes(f) && !/^admin[.-]/.test(f)), 'audio-worklet.js'].sort();
 const doorFiles = readdirSync(join(here, 'door'), { recursive: true }).filter((f) => /(?<!\.test)\.(mjs|js|wasm)$/.test(f)).sort();
 for (const [path, file] of [
   ...pageFiles.map((f) => [`web/${f}`, join(here, f)]),
   ...doorFiles.map((f) => [`web/door/${f}`, join(here, 'door', f)]),
   ...readdirSync(join(here, 'freeres')).filter((f) => f.endsWith('.dc6')).sort().map((f) => [`web/freeres/${f}`, join(here, 'freeres', f)]),
+  ...readdirSync(join(here, 'loot')).filter((f) => f.endsWith('.filter')).sort().map((f) => [`web/loot/${f}`, join(here, 'loot', f)]),
   ...['opend2.js', 'opend2.wasm'].map((f) => [`build/${f}`, join(build, f)]),
   ...paintings(),
 ]) {
@@ -161,7 +175,8 @@ async function offer(assets, files, saves) {
     art = `door-art-${hash(from)}/`;
     if (!app.has(`${art}meta.json`)) for (const [name, content] of await doorArt(from.map(([, f]) => f.path))) add(art + name, content);
   }
-  const config = JSON.stringify({ assets, saves, data: `mpq/${dataVersion}`, archives: [...served.keys()],
+  const config = JSON.stringify({ assets, saves, stash: process.env.D2_STASH === '1', ladder: process.env.D2_LADDER_ITEMS === '1',
+    pandemonium: process.env.D2_PANDEMONIUM === '1', charms: process.env.D2_IMMUNITY_CHARMS === '1', terror: process.env.D2_TERROR_ZONES !== '0', autoGold: process.env.D2_AUTO_GOLD === '1', data: `mpq/${dataVersion}`, archives: [...served.keys()],
     doorArt: art && `v/${version}/${art}`,
     wasmBytes: app.get('build/opend2.wasm').body.length,
     backgrounds: app.has('backgrounds/manifest.json') && `v/${version}/backgrounds/` });

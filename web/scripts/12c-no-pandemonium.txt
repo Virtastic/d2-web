@@ -1,0 +1,31 @@
+# 12a-pandemonium-keys.txt and 12b-pandemonium-organs.txt without the setting, as in the original's single
+# player: the cube leaves the keys and the organs as they are.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+# The difficulty: Hell.
+20500 down 400 366
+20650 up 400 366
+21500 waitfor ingame
+22000 timeout 60
+22100 expect area == 109
+22200 key I
+23000 use box inv right
+23500 waitfor ui 26
+24000 put pk1 inv cube 0 0
+24500 put pk2 inv cube 1 0
+25000 put pk3 inv cube 2 0
+25600 transmute
+28000 expect n:pk*:cube == 3
+28500 put pk1 cube inv 2 0
+29000 put pk2 cube inv 3 0
+29500 put pk3 cube inv 4 0
+30000 put mbr inv cube 0 0
+30500 put dhn inv cube 1 0
+31000 put bey inv cube 2 0
+31600 transmute
+34000 expect n:any:cube == 3
+34100 expect area == 109
+34200 end

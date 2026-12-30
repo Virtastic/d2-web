@@ -20,6 +20,7 @@
 #include "Source/D2Common/Drlg/D2DrlgActStrc.h"
 #include "Source/D2Common/Drlg/Preset.h"
 #include "Source/D2Common/Inventory/Inventory.h"
+#include "Source/D2Common/Items/ImmunityCharmRows.h"
 #include "Source/D2Common/Items/ItemMods.h"
 #include "Source/D2Common/Merc.h"
 #include "Source/D2Common/Path/DynamicPath.h"
@@ -2352,12 +2353,12 @@ static int __stdcall sDeserializeItemHeader(int32_t bIsOnGround, uint32_t nFileV
 // Reads one item stat from a bit-buffer during .d2s / stash deserialization. Applies legacy file-version
 // fixups (versions below 0x58/0x5a/0x5d remap specific stats and narrow their bit-widths), reads the param-lo
 // nibble if the stat has a size field, then calls D2AddStatToStatsListEx to append the decoded stat to
-// pStatList.
-static void __stdcall sDeserializeSingleStat(D2BitBufferStrc * pBitBuffer, D2StatListExStrc * pStatList, D2ItemStatCostTxt * pItemStatCost, eD2UnitStat eUnitStat, uint32_t nFileVersion, int32_t nStatIndex) {
+// pStatList. pItem: the item it is of, where it can be one of the charms with a saveAdd of their own.
+static void __stdcall sDeserializeSingleStat(D2BitBufferStrc * pBitBuffer, D2StatListExStrc * pStatList, D2ItemStatCostTxt * pItemStatCost, eD2UnitStat eUnitStat, uint32_t nFileVersion, int32_t nStatIndex, D2UnitStrc * pItem = nullptr) {
     uint32_t nRawValue;
     int32_t nSaveParamBits = pItemStatCost->saveAdd[nStatIndex + 2];
     uint32_t nSaveBits = (uint32_t)pItemStatCost->saveBits[nStatIndex];
-    int32_t nSaveAdd = pItemStatCost->saveAdd[nStatIndex];
+    int32_t nSaveAdd = ImmunityCharmRows::SaveAdd(pItem, eUnitStat, pItemStatCost->saveAdd[nStatIndex]);
     int32_t nParamLo = 0;
     switch (eUnitStat) {
       case UNITSTAT_secondary_mindamage:
@@ -4366,7 +4367,7 @@ static int32_t __stdcall DeserializeFromBitBuffer(D2UnitStrc * pUnit, D2BitBuffe
                 }
                 break;
               default:
-                sDeserializeSingleStat(pBitBuffer, pStatsEx, pStatCostTxt, eStatId, nFileVersion, nStatIndex);
+                sDeserializeSingleStat(pBitBuffer, pStatsEx, pStatCostTxt, eStatId, nFileVersion, nStatIndex, pUnit);
                 break;
             }
           } while ((eStatId = BitManipReadInline(pBitBuffer, 9)) != 0x1ff);
@@ -5856,7 +5857,7 @@ NoRecord:
                 }
 
                 if (pStatCostTxt->saveBits[0] > 0) {
-                  ITEMS_WriteBitsInline(pBitBuffer, pStatCostTxt->saveAdd[0] + nValue, pStatCostTxt->saveBits[0]);
+                  ITEMS_WriteBitsInline(pBitBuffer, ImmunityCharmRows::SaveAdd(pItemUnit, nStatId, pStatCostTxt->saveAdd[0]) + nValue, pStatCostTxt->saveBits[0]);
                 }
               }
             } else {

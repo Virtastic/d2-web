@@ -4,7 +4,9 @@ import { oneByte } from './realm-admin.mjs';
 
 // What may be set, by the realm's names (Rules.h). It checks the values itself.
 const RULES = ['accounts', 'accounts-per-hour', 'max-games', 'max-players', 'ladder-characters', 'hardcore-characters',
-  'classic-characters', 'ladder-games', 'hardcore-games', 'classic-games', 'name', 'description'];
+  'classic-characters', 'ladder-games', 'hardcore-games', 'classic-games', 'stash-pages', 'stash-own-pages',
+  'stash-shared-pages', 'auto-gold', 'ladder-items', 'pandemonium-event', 'immunity-charms', 'terror-zones',
+  'tall-view', 'name', 'description'];
 
 export function rulesPart({ control, realm }) {
   if (!control) return {};

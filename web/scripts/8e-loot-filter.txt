@@ -1,0 +1,70 @@
+# The loot filter (drive.mjs --loot web/scripts/8e-loot-filter.filter): every name is there while there is
+# room for all; in a pile with no room, those the filter hides give way. The made character of check-camp.sh
+# with thirty more scrolls (--pile 30).
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 60
+20100 expect lootrules == 4
+20200 expect autogold == 0
+# One of each on the ground: both names, though the filter hides one.
+20250 key I
+20270 waitfor ui 1
+20300 put isc inv ground
+20600 put tsc inv ground
+21000 key Escape
+21500 expect noui 1
+21600 move 400 100 panel
+21800 keydown Left Alt
+22300 expect labels == 2
+22400 shot /shots/room.bmp
+22600 keyup Left Alt
+# A pile.
+23000 key I
+23020 waitfor ui 1
+23100 put tsc inv ground
+23101 put tsc inv ground
+23102 put tsc inv ground
+23103 put tsc inv ground
+23104 put tsc inv ground
+23105 put tsc inv ground
+23106 put tsc inv ground
+23107 put tsc inv ground
+23108 put tsc inv ground
+23109 put tsc inv ground
+23110 put tsc inv ground
+23111 put tsc inv ground
+23112 put tsc inv ground
+23113 put tsc inv ground
+23114 put tsc inv ground
+23115 put tsc inv ground
+23116 put tsc inv ground
+23117 put tsc inv ground
+23118 put tsc inv ground
+23119 put tsc inv ground
+23120 put tsc inv ground
+23121 put tsc inv ground
+23122 put tsc inv ground
+23123 put tsc inv ground
+23124 put tsc inv ground
+23125 put tsc inv ground
+23126 put tsc inv ground
+23127 put tsc inv ground
+23128 put tsc inv ground
+23129 put tsc inv ground
+23500 key Escape
+24000 expect noui 1
+24100 move 400 100 panel
+24300 keydown Left Alt
+24800 expect labels == 1
+24900 shot /shots/pile.bmp
+25100 keyup Left Alt
+# Every item can be picked by the mouse all the same.
+25500 hover tsc yes
+25700 move 400 100 panel
+25900 pickup tsc
+26200 expect item tsc inv
+26300 end

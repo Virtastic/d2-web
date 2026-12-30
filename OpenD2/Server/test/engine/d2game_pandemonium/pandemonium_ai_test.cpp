@@ -1,11 +1,11 @@
-// The three bosses of Uber Tristram thinking on the engine (OpenD2/Server/PandemoniumEvent.cpp):
+// The three bosses of Uber Tristram thinking on the engine (D2Game/Quests/PandemoniumEvent.cpp):
 // which minions a think makes beside the monsters already there, and nothing while the event is off.
 #include "OpenD2/Server/test/engine/d2game_ai4/ai4_world.h"
 
-#include "OpenD2/Server/PandemoniumEvent.h"
 #include "Source/D2Common/DataTbls/ItemStats.h"
 #include "Source/D2Common/DataTbls/MonsterTbls.h"
 #include "Source/D2Game/Monster/Ai/Baal.h"
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 
 using namespace d2game_ai4;
 

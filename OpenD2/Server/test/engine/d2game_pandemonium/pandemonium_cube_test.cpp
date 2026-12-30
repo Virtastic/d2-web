@@ -3,8 +3,8 @@
 #include "OpenD2/Server/test/engine/d2game_items/items_fixture.h"
 #include "OpenD2/Server/test/engine/d2game_quests/quests_a4_fixture.h"
 
-#include "OpenD2/Server/PandemoniumEvent.h"
 #include "Source/D2Game/Player/PlayerTrade.h"
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 
 #include <vector>
 

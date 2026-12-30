@@ -96,7 +96,7 @@ static BOOL sSdlCreateSurface(int nResolution, int nDepth) {
     UniEngineSetResolution();
     UniSpriteSetResolution(nResolution);
     gnUniScreenWidth = nResolution == 2 ? WideScreen_Width() : gaSdlScreenWidths[nResolution];
-    gnUniScreenHeight = nResolution == 2 ? 600 : gaSdlScreenHeights[nResolution];
+    gnUniScreenHeight = nResolution == 2 ? WideScreen_Height() : gaSdlScreenHeights[nResolution];
 
     if (!Win32Posix_GetSdlWindow(ghSdlWindow)) {
         LogPrintf("SDLCreateSurface: *** The window has no SDL window.");

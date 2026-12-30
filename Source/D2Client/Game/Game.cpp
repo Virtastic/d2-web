@@ -24,6 +24,7 @@
 #include "Source/D2Client/Sound/SoundHdr.h"
 #include "Source/D2Client/Source/ClientEngine.h"
 #include "Source/D2Client/UI/Automap.h"
+#include "Source/D2Client/UI/LootFilter.h"
 #include "Source/D2Client/UI/Chat.h"
 #include "Source/D2Client/UI/CmdTbl.h"
 #include "Source/D2Client/UI/Draw.h"
@@ -54,6 +55,7 @@
 #include "Source/D2Client/Game/Server.h"
 #include "Source/D2Headers/D2UnitAccess.h"
 #include "Source/D2Client/Game/SmoothFrames.h"
+#include "Source/Win32Posix/WideScreen.h"
 
 #ifndef D2_FREE_AT
 #define D2_FREE_AT(p, szFile, nLine) Fog::Memory::FreeClientMemory((p), (szFile), (nLine), 0)
@@ -2125,9 +2127,20 @@ uint32_t __stdcall GameLoopFrame(uint32_t dwUnused) {
 
       // This is what pauses the game in single player: the (single player) server runs further down.
       if ((UI::ui::GetFlag(UI_ESCMENU) || UI::ui::GetFlag(UI_CONFIG)) && pPlayer && UNIT::CUnit::GetCurrentRoom()) {
-        SmoothFrames::Invalidate();
         gClientGameData.uGlobalElapsed = GetTickCount();
+        if (SmoothFrames::KeepsEveryDraw()) {
+          // No more of them than a display shows: what moves in the menu goes by the clock.
+          static uint32_t uPausedDraw;
+          if ((uint32_t)gClientGameData.uGlobalElapsed - uPausedDraw < 15) {
+            return 0;
+          }
+          uPausedDraw = gClientGameData.uGlobalElapsed;
+          SmoothFrames::BeginTickFrame();
+        } else {
+          SmoothFrames::Invalidate();
+        }
         gClientGameData.CurrentDrawFunction(0);
+        SmoothFrames::EndTickFrame();
         D2Client::Sound::SoundHdr::DrawAfterDraw();
         return 0;
       }
@@ -2252,6 +2265,7 @@ uint32_t __stdcall GameLoopFrame(uint32_t dwUnused) {
 
     if (ServerLoadingComplete) {
       UNIT::Player::ClearRecursionClick();
+      UI::LootFilter::Poll();
       Select::UpdateSelectedUnit();
       if (D2Sound::Src::D2SoundFast::IsAmbientStreaming()) {
         D2Sound::Src::D2SoundSmp::FreeSoundBuffer(0xb4);
@@ -2262,7 +2276,7 @@ uint32_t __stdcall GameLoopFrame(uint32_t dwUnused) {
       if (!gnFrameSkipCounter) {
         if (UNIT::CUnit::GetCurrentRoom()) {
           // What a tick draws is kept for the frames in between (SmoothFrames.cpp).
-          if (didClientLoop) {
+          if (didClientLoop || SmoothFrames::KeepsEveryDraw()) {
             SmoothFrames::BeginTickFrame();
           } else {
             SmoothFrames::Invalidate();
@@ -2459,6 +2473,9 @@ static uint32_t gdwHostGameThreadId;
 
     View::InitLookupTables();
     InvResetItemDescFlags();
+    UI::LootFilter::Reset();
+    // The taller view: single player's own choice, elsewhere only what the server allows.
+    TallScreen_Allowed() = geGameType == GAMETYPE_SINGLEPLAYER || geGameType == GAMETYPE_SINGLEPLAYER_UNCAPPED;
     _Message::SnapshotEventHandlers();
     Cursor::UIInitCursor(0);
     _Message::RegisterEventHandlerBatch(D2gfx::D2GFX::GetHwnd(), gsGameDataFlagInit, 10);

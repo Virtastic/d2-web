@@ -17,6 +17,7 @@
 #include "Source/D2Client/UI/Path.h"
 #include "Source/D2Client/UI/SkillDesc.h"
 #include "Source/D2Client/UI/SpellSel.h"
+#include "Source/D2Client/UI/StashPages.h"
 #include "Source/D2Client/UI/Text.h"
 #include "Source/D2Client/UI/Trade.h"
 #include "Source/D2Client/UI/npcmenu.h"
@@ -29,6 +30,7 @@
 #include "Source/D2Common/D2Common.h"
 #include "Source/D2Common/D2CharStatsTxt.h"
 #include "Source/D2Common/D2UnitStrc.h"
+#include "Source/D2Common/Items/ImmunityCharmRows.h"
 #include "Source/D2Game/D2Game.h"
 #include "Source/D2Lang/D2Lang.h"
 #include "Source/D2Win/D2Win.h"
@@ -2403,6 +2405,19 @@ static inline void FormatCharmDesc(uint16_t * wszText) {
     D2Lang::Unicode::UNISYS::toUnicode(wszText, pwszNewLine);
 }
 
+// The line above an immunity charm's stats.
+static void sAppendImmunityCharm(uint16_t * wszText, D2UnitStrc * pItem) {
+    const int nKind = D2Common::ITEMS::ImmunityCharmRows::KindOfItem(pItem);
+    if (nKind < 0) {
+      return;
+    }
+
+    uint16_t wszLine[64];
+    D2Lang::toUnicode(wszLine, (char*)D2Common::ITEMS::ImmunityCharmRows::gaKinds[nKind].szImmunity, _countof(wszLine));
+    D2Lang::Unicode::UNISYS::toUnicode(wszText, wszLine);
+    D2Lang::Unicode::UNISYS::toUnicode(wszText, D2Lang::StrTable::strtable::GetLocaleString(0xf9e));
+}
+
 static void __stdcall sFormatRunewordName(uint16_t * wszText, D2UnitStrc * pItem) {
     uint32_t bIsRune;
     D2ItemsTxt* pItemsTxt;
@@ -4393,6 +4408,12 @@ void __stdcall HandleStashLeftClick(D2UIMouseMsgStrc * pMsg) {
     gbInvPanelButtonPressed = 0;
     gnInvMouseX = uMouseX;
     gnInvMouseY = uMouseY;
+    if (StashPages::OnMouseUp((int)uMouseX, (int)uMouseY)) {
+      pMsg->bHandled = 1;
+      pMsg->dwResult = 0;
+      Storm::SMsgBreakHandlerChain(pMsg);
+      return;
+    }
     D2UnitStrc* pPlayerOrCursorItem;
     pPlayerOrCursorItem = UNIT::Player::GetPlayerUnitUI();
     D2InventoryStrc* pInventory;
@@ -4584,6 +4605,7 @@ void __stdcall FreeStashImages() {
       ui::SetUIFlag(UI_STASH, UI_RESET, 0);
       GAME::Msg::D2GSSendShortShortShort(0x4f, 0x12, 0, 0);
     }
+    StashPages::Reset();
     if (gpInvStashImage1) {
       Core::Archive::DC6FreeAndDelete(gpInvStashImage1);
       gpInvStashImage1 = 0;
@@ -7111,6 +7133,7 @@ void __stdcall LoadItemDesc(D2UnitStrc * pUnit, int32_t bUsePlayer) {
             sAppendQuanity(wszStatCost, pItemToDescribe);
           }
           SkillDesc::AppendStatBuffText(pItemToDescribe, wszStatBuffs, 0x1000, 1, nullptr);
+          sAppendImmunityCharm(wszStatBuffs, pItemToDescribe);
         } else {
           D2Lang::Unicode::UNISYS::strcpy(wszUnidentified, D2Lang::StrTable::strtable::GetLocaleString(0xd7f));
           D2Lang::Unicode::UNISYS::toUnicode(wszUnidentified, pwszNewLine);
@@ -7333,6 +7356,7 @@ void __stdcall DrawInventory() {
           uint16_t* pwszText = D2Lang::StrTable::strtable::GetLocaleString(0x1030);
           D2Win::Src::D2WinFont::TextTooltipSetAttributes(pwszText, GetGoldButtonX() - D2Win::Src::D2WinFont::DrawText0(pwszText) / 2 + 12, GetGoldButtonY() - 0x23, 0, 0);
         }
+        StashPages::Draw(pBigBankPageGridScreenCoordinates.nPixelLeft, pBigBankPageGridScreenCoordinates.nRight, pBigBankPageGridScreenCoordinates.nBottom, nCursorX, nCursorY);
         break;
       }
     }
@@ -7624,6 +7648,10 @@ static BOOL __stdcall sClickItemLeft(D2UnitStrc * pUnit, D2InventoryStrc * pInve
         const BOOL bIsPlayer = pUnit == UNIT::Player::GetPlayerUnitUI();
         if (IsInteractiveMode() && bIsPlayer == 1) {
           if (!UNIT::PlayerIsUnInterruptable(pItem) && CheckActionThrottle()) {
+            if (StashPages::Active() && g_nCurrentInventoryPage == 0xc && (nPage == 0 || nPage == 4) && (GetAsyncKeyState(0x11 /* VK_CONTROL */) & 0x8000)) {
+              StashPages::MoveItem(pItem);
+              return 1;
+            }
             if (GetAsyncKeyState(0x11 /* VK_CONTROL */) & 0x8000) {
               int nNpcGuid;
               if (npcmenu::GetInteractedUnitGuid(&nNpcGuid)) {
@@ -8716,6 +8744,12 @@ void __stdcall InputStashLeftClick(D2UIMouseMsgStrc * pMsg) {
     const int32_t nX = pMsg->uLParam.sMousePos.nMouseX;
     gnInvMouseX = nX;
     gnInvMouseY = nY;
+    if (!gbInvGoldDialogOpen && StashPages::OnMouseDown(nX, nY)) {
+      pMsg->bHandled = 1;
+      pMsg->dwResult = 0;
+      Storm::SMsgBreakHandlerChain(pMsg);
+      return;
+    }
     if ((!Panel::GetBeltSlotHoverFlag() || !Panel::CalcBeltSlotIndex(pMsg)) && INV_IS_MOUSE_OVER_CLOSE_BUTTON(nX, nY)) {
       gbInvPanelButtonPressed = 1;
       pMsg->bHandled = 1;

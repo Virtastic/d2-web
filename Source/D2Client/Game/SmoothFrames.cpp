@@ -20,6 +20,11 @@
 // two projections, a sprite is scaled as the projection says, and the walls, which the renderer
 // projects itself, only need the origin. The origin is put back after each frame.
 //
+// A renderer may draw the extra frames itself (SmoothPresenter.h, fpKeepBegin; D2WebGpu does). The
+// kept calls are then made once a tick, each for where the draw is and for where it was, and
+// nothing here draws until the next tick. What the calls point to can then go away without
+// harm, so a click or a packet does not stop the movement.
+//
 // D2_SMOOTH=check also draws each tick's kept calls unmoved over an emptied back buffer and counts
 // the pixels that differ; while the camera moves it also draws them a whole step back and counts
 // against the tick before's picture, next to the count between the two ticks: a moved frame that is
@@ -33,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <string>
@@ -65,9 +71,10 @@ namespace D2Client::GAME::SmoothFrames {
 namespace {
 
 constexpr double kTickMs = 40.0;
-constexpr double kMinFrameMs = 15.0;  // 60 a second and a little over, whatever the display does
+constexpr double kMinFrameMs = 15.0;  // 60 a second and a little over
 constexpr int kMaxStep = 64;          // pixels a tick: more is a jump, not a movement
 constexpr int kMaxWorldStep = 3 << 16;  // the same for world positions, with perspective on
+constexpr int kPointerMargin = 4096;    // the mouse can be anywhere on the screen by the next frame
 
 // Forced is a test's: after each tick its four frames at once, a quarter of a step apart, whatever
 // the clock says, and every draw of a unit and of the floor written to /shots/smooth.txt.
@@ -103,10 +110,12 @@ struct Unit {
     uint64_t nKey;
     int nX, nY;
     int nStepX, nStepY;  // since the tick before
-    bool bScreen = false;  // a label: a screen position, whatever the camera does
+    bool bScreen = false;  // a label or the weather: a screen position, whatever the camera does
+    Win32Posix::Weather eWeather = Win32Posix::Weather::None;
 };
 
 constexpr uint64_t kLabelKey = 1ull << 63;  // a unit's label, beside the unit
+constexpr uint64_t kWeatherKey = 1ull << 62;
 
 struct State {
     std::vector<Command> aCommands;
@@ -116,6 +125,7 @@ struct State {
     D2RendererFunctionsStrc tRecording = {};
     D2RendererFunctionsStrc* pDrawn = nullptr;  // the table the kept frame was drawn with
     int nLayer = kScreen;
+    bool bSent = false;       // the renderer has it, and draws the frames between ticks
     bool bValid = false;      // the kept frame may be drawn
     bool bPresented = true;   // the kept frame has been on the screen
     bool bBefore = false;     // there is a tick before to move from
@@ -137,6 +147,10 @@ struct State {
     int nOriginX = 0, nOriginY = 0;
     int nOriginStepX = 0, nOriginStepY = 0;
     double fLeft = 0.0;  // while drawing: how much of the step is still to go
+    bool bFine = false;  // while sending: moves are in eighths of a pixel, not whole ones
+    bool bOutdoors = false;
+    int nPlaceX = 0, nPlaceY = 0;  // the world's place at the screen's (0, 0)
+    int nShift = 0;                // the view's left edge: a panel moves the world's middle
     bool bEnded = false;  // the recorded tick ended its scene
     // the forced mode
     int nTick = 0;
@@ -169,6 +183,12 @@ Mode GetMode() {
 
 const Win32Posix::SmoothPresenter& Presenter() {
     return *Win32Posix::gpSmoothPresenter;
+}
+
+// Whether the renderer draws the frames between ticks itself, from what it is given once a tick. The
+// check and the forced mode compare and log the frames drawn here.
+bool RendererKeeps() {
+    return GetMode() == Mode::On && Presenter().fpKeepBegin;
 }
 
 double Now() {
@@ -221,6 +241,17 @@ void Reproject(const Projection& t, int* pX, int* pY) {
     } else {
         s_t.pDrawn->nfpAdjustPerspectivePosition(nX, nY, t.nZ, pX, pY);
     }
+}
+
+// The same, not rounded.
+void ReprojectFine(const Projection& t, double* pX, double* pY) {
+    int nX = t.nX, nY = t.nY;
+    if (t.nLayer >= 0) {
+        const Unit& tUnit = s_t.aUnits[t.nLayer];
+        nX -= Part(s_t.fLeft, tUnit.nStepX);
+        nY -= Part(s_t.fLeft, tUnit.nStepY);
+    }
+    Presenter().fpProject(nX, nY, t.nZ, t.bScaled, pX, pY);
 }
 
 void __fastcall RecSetPerspectiveScale(int nCenterX, int nCenterY) {
@@ -319,6 +350,16 @@ void __fastcall RecDrawGroundTile(D2TileLibraryEntryStrc* pTile, D2GfxLightExStr
         for (size_t i = 0; i < aMoved.size(); i++) {
             D2GfxLightExStrc& tLight = aMoved[i];
             int nMoveX = dx, nMoveY = dy;
+            if (s_t.bFine && s_t.bPerspective) {
+                // In eighths of a pixel: neighbouring tiles project the same point, and so still meet.
+                double fX = tLight.nX, fY = tLight.nY;
+                if (aPoint[i] >= 0) {
+                    ReprojectFine(s_t.aProjections[aPoint[i]], &fX, &fY);
+                }
+                tLight.nX = (int)lround(fX * 8.0);
+                tLight.nY = (int)lround(fY * 8.0);
+                continue;
+            }
             if (i < aPoint.size() && aPoint[i] >= 0) {
                 const Projection& t = s_t.aProjections[aPoint[i]];
                 int nNewX, nNewY;
@@ -613,81 +654,205 @@ void LogFloorUnderUnits() {
     }
 }
 
-// The kept frame, fLeft of the last step still to go (1: where the tick before had it).
-void Draw(double fLeft, bool bMouse) {
-    if (s_t.bJumped) {
-        fLeft = 0.0;
-    }
+// The frames drawn from here on have fLeft of the last step still to go (1: where the tick before had
+// everything).
+void SetLeft(double fLeft) {
     s_t.fLeft = fLeft;
-    int nCameraX = Part(fLeft, s_t.nStepX);
-    int nCameraY = Part(fLeft, s_t.nStepY);
-    int nMouseX = bMouse ? D2Client::Cursor::GetMouseX() - s_t.nMouseX : 0;
-    int nMouseY = bMouse ? D2Client::Cursor::GetMouseY() - s_t.nMouseY : 0;
-    s_t.pDrawn = RENDERER_CurrentRenderedFunctions;
     if (s_t.bPerspective) {
         s_t.pDrawn->nfpSetPerspectiveScale(s_t.nOriginX - Part(fLeft, s_t.nOriginStepX),
                                            s_t.nOriginY - Part(fLeft, s_t.nOriginStepY));
     }
+}
+
+// How much further right and down a kept draw goes than the tick had it: in whole pixels, or
+// (s_t.bFine) in eighths of one. For the world's own places it is what its call takes.
+struct Move {
+    int nX = 0, nY = 0;
+};
+
+Move MoveOf(const Command& tCommand) {
+    const Unit* pUnit = tCommand.nLayer >= 0 ? &s_t.aUnits[tCommand.nLayer] : nullptr;
+    const double fLeft = s_t.fLeft;
+    const int nUnit = s_t.bFine ? 8 : 1;
+    if (pUnit && (pUnit->bScreen || (s_t.bPerspective && tCommand.bWorldArgs))) {
+        return {-Part(fLeft, pUnit->nStepX) * nUnit, -Part(fLeft, pUnit->nStepY) * nUnit};
+    }
+    if (!s_t.bPerspective) {
+        if (tCommand.nLayer != kWorld && !pUnit) {
+            return {};
+        }
+        Move tMove = {Part(fLeft * nUnit, s_t.nStepX), Part(fLeft * nUnit, s_t.nStepY)};
+        if (pUnit) {
+            tMove.nX -= Part(fLeft * nUnit, pUnit->nStepX);
+            tMove.nY -= Part(fLeft * nUnit, pUnit->nStepY);
+        }
+        return tMove;
+    }
+    if (tCommand.bWorldArgs || tCommand.nLayer == kScreen || tCommand.nLayer == kCursor || tCommand.nAnchor < 0) {
+        return {};
+    }
+    // Off its projection by as much as the tick had it, so that what rounding did to the tick's own
+    // place does not move it from one tick to the next.
+    const Projection& t = s_t.aProjections[tCommand.nAnchor];
+    if (s_t.bFine) {
+        double fX, fY;
+        ReprojectFine(t, &fX, &fY);
+        return {(int)lround((fX - t.nOutX) * 8.0), (int)lround((fY - t.nOutY) * 8.0)};
+    }
+    int nX, nY;
+    Reproject(t, &nX, &nY);
+    return {nX - t.nOutX, nY - t.nOutY};
+}
+
+// A kept draw again, moved.
+void DrawMoved(Command& tCommand, Move tMove) {
+    if (s_t.bPerspective) {
+        // The sprite scale the tick had at this call.
+        if (tCommand.nScale >= 0) {
+            int nX, nY;
+            Reproject(s_t.aProjections[tCommand.nScale], &nX, &nY);
+        } else {
+            s_t.pDrawn->nfpSetDefaultPerspectiveFactor();
+        }
+    }
+    if (tCommand.bFlat) {
+        D2gfx::D2GFX::SetPerspectiveCapable(FALSE);
+    }
+    if (s_t.bFine) {
+        // The whole pixels of the move are the draw's, the eighths left over the renderer's.
+        Presenter().fpNudge(tMove.nX & 7, tMove.nY & 7);
+        tMove = {tMove.nX >> 3, tMove.nY >> 3};
+    }
+    using Win32Posix::Weather;
+    const Weather eWeather = tCommand.nLayer >= 0 ? s_t.aUnits[tCommand.nLayer].eWeather : Weather::None;
+    if (eWeather != Weather::None) {
+        TellWeather(eWeather);
+    }
+    tCommand.fnDraw(tMove.nX, tMove.nY);
+    if (eWeather != Weather::None) {
+        TellWeather(Weather::None);
+    }
+    if (tCommand.bFlat) {
+        D2gfx::D2GFX::SetPerspectiveCapable(TRUE);
+    }
+}
+
+// The game picks with these projections between ticks: leave them as the tick did.
+void RestoreProjection() {
+    if (s_t.bPerspective) {
+        s_t.pDrawn->nfpSetPerspectiveScale(s_t.nOriginX, s_t.nOriginY);
+        s_t.pDrawn->nfpSetDefaultPerspectiveFactor();
+    }
+}
+
+// The page's atmosphere lays its mist on the ground by the camera's place (D2WebGpu.h), outdoors only:
+// in pixels, or for the perspective view as a point on the ground, in the pixels that are across and
+// twice down at the screen's middle.
+void TellPlace(double fX, double fY, bool bPerspective, double fBeforeX, double fBeforeY) {
+#if defined(__EMSCRIPTEN__)
+    if (s_t.bOutdoors) {
+        WebGpu_Place((int32_t)lround(fX * 8.0), (int32_t)lround(fY * 8.0), bPerspective ? 2 : 1, s_t.nShift,
+                     (int32_t)lround(fBeforeX * 8.0), (int32_t)lround(fBeforeY * 8.0));
+    }
+#endif
+}
+
+struct Ground {
+    double fX, fY;
+};
+
+// A world point (16.16) as such a place.
+Ground OnGround(double fWorldX, double fWorldY) {
+    constexpr double kGround = 24.0 / 65536.0 * 0.70710678;  // wgPerspective.cpp's diagonals
+    return {(fWorldX - fWorldY) * kGround, (fWorldX + fWorldY) * kGround};
+}
+
+// The kept frame's, fLeft of the last step still to go.
+void TellKeptPlace(double fLeft) {
+    const bool b = s_t.bPerspective;
+    const Ground tStep = b ? OnGround(s_t.nOriginStepX, s_t.nOriginStepY) : Ground{(double)s_t.nStepX, (double)s_t.nStepY};
+    const Ground t = b ? OnGround(s_t.nOriginX, s_t.nOriginY) : Ground{(double)s_t.nPlaceX, (double)s_t.nPlaceY};
+    const double fStep = s_t.bJumped ? 0.0 : 1.0;
+    TellPlace(t.fX - fLeft * tStep.fX, t.fY - fLeft * tStep.fY, b, -fStep * tStep.fX, -fStep * tStep.fY);
+}
+
+// The kept frame, fLeft of the last step still to go.
+void Draw(double fLeft, bool bMouse) {
+    s_t.pDrawn = RENDERER_CurrentRenderedFunctions;
+    SetLeft(s_t.bJumped ? 0.0 : fLeft);
+    TellKeptPlace(s_t.fLeft);
+    const Move tMouse = {bMouse ? D2Client::Cursor::GetMouseX() - s_t.nMouseX : 0,
+                         bMouse ? D2Client::Cursor::GetMouseY() - s_t.nMouseY : 0};
     const bool bLog = s_t.pLog && s_t.nForced >= 0;
     std::unordered_map<std::string, int> mapOrdinal;
     if (bLog) {
         LogFloorUnderUnits();
     }
     for (Command& tCommand : s_t.aCommands) {
-        int dx = 0, dy = 0;
-        if (tCommand.nLayer == kCursor) {
-            dx = nMouseX;
-            dy = nMouseY;
-        } else if (tCommand.nLayer >= 0 && s_t.aUnits[tCommand.nLayer].bScreen) {
-            dx = -Part(fLeft, s_t.aUnits[tCommand.nLayer].nStepX);
-            dy = -Part(fLeft, s_t.aUnits[tCommand.nLayer].nStepY);
-        } else if (!s_t.bPerspective) {
-            if (tCommand.nLayer == kWorld) {
-                dx = nCameraX;
-                dy = nCameraY;
-            } else if (tCommand.nLayer >= 0) {
-                const Unit& tUnit = s_t.aUnits[tCommand.nLayer];
-                dx = nCameraX - Part(fLeft, tUnit.nStepX);
-                dy = nCameraY - Part(fLeft, tUnit.nStepY);
-            }
-        } else if (tCommand.bWorldArgs) {
-            if (tCommand.nLayer >= 0) {
-                const Unit& tUnit = s_t.aUnits[tCommand.nLayer];
-                dx = -Part(fLeft, tUnit.nStepX);
-                dy = -Part(fLeft, tUnit.nStepY);
-            }
-        } else if (tCommand.nLayer != kScreen && tCommand.nAnchor >= 0) {
-            const Projection& t = s_t.aProjections[tCommand.nAnchor];
-            int nX, nY;
-            Reproject(t, &nX, &nY);
-            dx = nX - t.nOutX;
-            dy = nY - t.nOutY;
-        }
-        if (s_t.bPerspective) {
-            // The sprite scale the tick had at this call.
-            if (tCommand.nScale >= 0) {
-                int nX, nY;
-                Reproject(s_t.aProjections[tCommand.nScale], &nX, &nY);
-            } else {
-                s_t.pDrawn->nfpSetDefaultPerspectiveFactor();
-            }
-        }
-        if (tCommand.bFlat) {
-            D2gfx::D2GFX::SetPerspectiveCapable(FALSE);
-        }
+        const Move tMove = tCommand.nLayer == kCursor ? tMouse : MoveOf(tCommand);
         if (bLog && tCommand.szKind) {
-            LogDraw(tCommand, dx, dy, mapOrdinal);
+            LogDraw(tCommand, tMove.nX, tMove.nY, mapOrdinal);
         }
-        tCommand.fnDraw(dx, dy);
-        if (tCommand.bFlat) {
-            D2gfx::D2GFX::SetPerspectiveCapable(TRUE);
+        DrawMoved(tCommand, tMove);
+    }
+    RestoreProjection();
+}
+
+// How far a draw can be from where the tick has it, in pixels; a little more than that.
+int MarginOf(const Command& tCommand) {
+    int nFar = std::max(abs(s_t.nStepX), abs(s_t.nStepY));
+    if (tCommand.nLayer >= 0) {
+        const Unit& tUnit = s_t.aUnits[tCommand.nLayer];
+        // A world position is in 65536ths of a square, 16 pixels wide and 8 high to either side.
+        nFar += s_t.bPerspective && !tUnit.bScreen ? (abs(tUnit.nStepX) + abs(tUnit.nStepY)) >> 12
+                                                   : std::max(abs(tUnit.nStepX), abs(tUnit.nStepY));
+    }
+    return 2 * nFar + 2;  // the perspective view brings the near closer
+}
+
+// The kept frame for a renderer that draws the frames between ticks itself: every draw where the tick
+// has it, and what it is to come from to get there.
+void Send() {
+    using How = Win32Posix::SmoothPresenter::How;
+    const Win32Posix::SmoothPresenter& tPresenter = Presenter();
+    tPresenter.fpUnrecorded(true);
+    s_t.pDrawn = RENDERER_CurrentRenderedFunctions;
+    s_t.bFine = tPresenter.fpKeepBegin();
+    tPresenter.fpBeginFine(s_t.bFine && s_t.bPerspective);
+    SetLeft(0.0);
+    for (Command& tCommand : s_t.aCommands) {
+        const bool bPointer = tCommand.nLayer == kCursor;
+        const Move tNow = MoveOf(tCommand);
+        if (!bPointer && (s_t.bJumped || (tCommand.nLayer == kScreen && !tCommand.bWorldArgs))) {
+            DrawMoved(tCommand, tNow);
+            continue;
         }
+        tPresenter.fpKeepDraw(bPointer ? kPointerMargin : MarginOf(tCommand));
+        DrawMoved(tCommand, tNow);
+        Move tBefore = tNow;
+        if (!bPointer) {
+            SetLeft(1.0);
+            tBefore = MoveOf(tCommand);
+            if (tPresenter.fpKeepAgain()) {
+                DrawMoved(tCommand, tBefore);
+            }
+            SetLeft(0.0);
+        }
+        const int nEighths = s_t.bFine ? 1 : 8;
+        const Unit* pUnit = tCommand.nLayer >= 0 ? &s_t.aUnits[tCommand.nLayer] : nullptr;
+        const bool bLabel = pUnit && pUnit->bScreen && pUnit->eWeather == Win32Posix::Weather::None;
+        tPresenter.fpKeepDrawn((tBefore.nX - tNow.nX) * nEighths, (tBefore.nY - tNow.nY) * nEighths,
+                               bPointer ? How::Pointer : bLabel ? How::Whole : How::Any);
     }
-    if (s_t.bPerspective) {
-        // The game picks with these projections between ticks: leave them as the tick did.
-        s_t.pDrawn->nfpSetPerspectiveScale(s_t.nOriginX, s_t.nOriginY);
-        s_t.pDrawn->nfpSetDefaultPerspectiveFactor();
-    }
+    tPresenter.fpNudge(0, 0);
+    tPresenter.fpBeginFine(false);
+    const bool bFine = s_t.bFine;
+    s_t.bFine = false;
+    RestoreProjection();
+    RENDERER_CurrentRenderedFunctions->fpEndScene1();
+    TellKeptPlace(0.0);
+    tPresenter.fpKeepEnd(Now() - s_t.fTick, bFine, s_t.nMouseX, s_t.nMouseY);
+    tPresenter.fpUnrecorded(false);
 }
 
 // One extra frame on the screen. Returns when it was drawn, before it was presented.
@@ -883,13 +1048,13 @@ int EnterUnit(int nUnit) {
 }  // namespace
 
 void Invalidate() {
+    s_t.bSent = false;
     s_t.bValid = false;
     s_t.bBefore = false;
 }
 
 void Reset() {
-    s_t.bValid = false;
-    s_t.bBefore = false;
+    Invalidate();
 }
 
 void Stale() {
@@ -906,6 +1071,10 @@ void Message(uint32_t uMsg) {
 
 bool IsOn() {
     return GetMode() != Mode::Off && Win32Posix::gpSmoothPresenter;
+}
+
+bool KeepsEveryDraw() {
+    return IsOn() && RendererKeeps();
 }
 
 void BeginTickFrame() {
@@ -939,6 +1108,10 @@ void BeginTickFrame() {
     s_t.pReal = RENDERER_CurrentRenderedFunctions;
     s_t.tRecording = RecordingTable(*s_t.pReal);
     RENDERER_CurrentRenderedFunctions = &s_t.tRecording;
+    // Checked and forced frames stand beside the tick's own picture, which is then wanted.
+    if (GetMode() == Mode::On && Presenter().fpTick) {
+        Presenter().fpTick(true);
+    }
 }
 
 void EndTickFrame() {
@@ -947,6 +1120,9 @@ void EndTickFrame() {
     }
     RENDERER_CurrentRenderedFunctions = s_t.pReal;
     s_t.pReal = nullptr;
+    if (GetMode() == Mode::On && Presenter().fpTick) {
+        Presenter().fpTick(false);
+    }
 
     double fNow = Now();
     // Ticks come every 40 ms, seen a few late: keep their own beat.
@@ -978,6 +1154,11 @@ void EndTickFrame() {
         ShowForced();
         return;
     }
+    s_t.bSent = RendererKeeps();
+    if (s_t.bSent) {
+        Send();
+        return;
+    }
     bool bOwed = !s_t.bPresented;  // the tick before was never shown
     s_t.bPresented = false;
     if (bOwed || (Presenter().fpReady() && fNow - s_t.fPresent >= kMinFrameMs)) {
@@ -985,7 +1166,22 @@ void EndTickFrame() {
     }
 }
 
+// The renderer has the frame, whatever has come of it here since: it only wants the mouse. A key, a
+// button or the mouse's next move ends the wait.
+static void IdleSent(uint32_t nMs) {
+    const double fEnd = Now() + nMs;
+    MSG tMessage;
+    do {
+        Presenter().fpMouse(D2Client::Cursor::GetMouseX(), D2Client::Cursor::GetMouseY());
+        usleep(1000);
+    } while (Now() < fEnd && !PeekMessageA(&tMessage, nullptr, 0, 0, 0));
+}
+
 bool Idle(uint32_t nMs) {
+    if (s_t.bSent) {
+        IdleSent(nMs);
+        return true;
+    }
     if (!s_t.bValid) {
         return false;
     }
@@ -1009,7 +1205,21 @@ bool Idle(uint32_t nMs) {
 }
 
 void Camera(int32_t nCenterX, int32_t nCenterY, int32_t nLeft, int32_t nTop, int32_t nRight, int32_t nBottom) {
+    int nLevel = LevelOfPlayer(UNIT::Player::GetPlayerUnitUI());
+    D2LevelsTxt* pLevel = nLevel > 0 ? D2Common::DATATBLS::LvlTbls::LevelsGetLine((eD2LevelId)nLevel) : nullptr;
+    s_t.bOutdoors = pLevel && !pLevel->IsInside;
+    s_t.nPlaceX = nCenterX - nLeft;
+    s_t.nPlaceY = nCenterY - nTop;
+    s_t.nShift = nLeft;
     if (!s_t.pReal) {
+        // No frames between: the tick's own is shown. The perspective view looks at the player.
+        D2UnitStrc* pPlayer = UNIT::Player::GetPlayerUnitUI();
+        if (D2gfx::D2GFX::IsPerspectiveActive() && pPlayer) {
+            const Ground t = OnGround(D2Common::Units::GetPrecisionX(pPlayer), D2Common::Units::GetPrecisionY(pPlayer));
+            TellPlace(t.fX, t.fY, true, 0.0, 0.0);
+        } else {
+            TellPlace(s_t.nPlaceX, s_t.nPlaceY, false, 0.0, 0.0);
+        }
         return;
     }
     int aView[4] = {nLeft, nTop, nRight, nBottom};
@@ -1091,6 +1301,20 @@ int SetLabelLayer(D2UnitStrc* pUnit, int nX, int nY) {
     }
     s_t.aUnits.push_back(tLabel);
     return SetLayer((int)s_t.aUnits.size() - 1);
+}
+
+int SetWeatherLayer(Win32Posix::Weather eWeather, int nIndex, int nStepX, int nStepY) {
+    if (!s_t.pReal) {
+        return SetLayer(s_t.nLayer);
+    }
+    s_t.aUnits.push_back({kWeatherKey | (uint64_t)nIndex, 0, 0, nStepX, nStepY, true, eWeather});
+    return SetLayer((int)s_t.aUnits.size() - 1);
+}
+
+void TellWeather(Win32Posix::Weather eWeather) {
+    if (Win32Posix::gpSmoothPresenter && Win32Posix::gpSmoothPresenter->fpWeather) {
+        Win32Posix::gpSmoothPresenter->fpWeather(eWeather);
+    }
 }
 
 }  // namespace D2Client::GAME::SmoothFrames

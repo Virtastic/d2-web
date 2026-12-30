@@ -17,6 +17,16 @@ stay on your computer.
 > wide view that fits the window. Nobody has yet played it through all five acts, so expect to find bugs, and please
 > [report them](https://github.com/Virtastic/d2-web/issues). Weak graphics cards and phones are little tested.
 
+## What it adds to the original
+
+- **The picture:** drawn at your screen's own size and refresh rate, with finer figures, soft light and shadows, and
+  moving water. It eases off by itself where the graphics card cannot keep up.
+- **Terror Zones:** once a character has beaten Baal, every 30 minutes another group of areas has monsters of that
+  character's level, which give a quarter more experience. On unless switched off.
+- **Off unless switched on:** more stash pages with a shared stash, gold picked up by walking over it, a loot filter, the
+  ladder's items and the Pandemonium Event in every game, and six rare charms that break monsters' immunities. In single
+  player you choose on the page; on a realm the host does, but the loot filter is always the player's own.
+
 ## What you need to play
 
 - A browser with WebGPU on a computer: a current Chrome, Edge or other Chromium browser, or a current Firefox where

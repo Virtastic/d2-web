@@ -1,0 +1,23 @@
+// Tidy: where the names on the ground do not all fit, leaves out what nearly nobody picks up. A new
+// character in Normal sees everything.
+// One rule a line. The first rule that matches an item decides: "show" keeps its name, nothing after
+// the colon leaves it out.
+
+// Always kept, whatever the rules below say.
+ItemDisplay[RUNE>0]: show
+ItemDisplay[SET OR UNI OR RARE OR CRAFT OR ETH OR SOCK>0]: show
+ItemDisplay[JEWELRY OR CHARM OR JEWEL OR GEM>0 OR leg]: show
+
+// Inferior weapons and armour, after the first levels.
+ItemDisplay[INF (WEAPON OR ARMOR) CLVL>=15]:
+
+// Small gold piles.
+ItemDisplay[GOLD<50 CLVL>=15]:
+ItemDisplay[GOLD<150 DIFF>0 CLVL>=25]:
+
+// Potions the character has grown out of.
+ItemDisplay[(hp1 OR mp1) CLVL>=18]:
+ItemDisplay[(hp2 OR mp2) CLVL>=30]:
+
+// Plain low-tier weapons and armour in Nightmare and Hell.
+ItemDisplay[NMAG NORM (WEAPON OR ARMOR) !SUP !CIRC !THROWING DIFF>0 CLVL>=25]:

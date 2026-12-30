@@ -29,6 +29,7 @@
 #include "Source/D2Game/Game/Clients.h"
 #include "Source/D2Game/Game/Server.h"
 #include "Source/D2Game/Game/Server/ServerCmd.h"
+#include "Source/D2Game/Player/StashPages.h"
 #include "Source/D2Game/Unit/SUnit.h"
 #include "Source/D2Net/D2Net.h"
 #include "OpenD2/Server/ServerInternal.h"
@@ -256,7 +257,9 @@ void __fastcall SaveDatabaseCharacter(uint32_t *, char * szCharName, char * szAc
         return;
     }
     const od2_realm_callbacks & r = Realm();
-    if (!r.save_character) {
+    // The stash pages of the same moment, when the character has them.
+    const D2Game::PLAYER::StashPages::Files * pFiles = D2Game::PLAYER::StashPages::gpFilesBeingSaved;
+    if (pFiles ? !r.save_character_with_pages : !r.save_character) {
         Log(OD2_LOG_WARN, "save of %s (account %s, %d bytes) dropped, no realm to store it", Str(szCharName), Str(szAccount), nSize - 2);
         return;
     }
@@ -275,7 +278,22 @@ void __fastcall SaveDatabaseCharacter(uint32_t *, char * szCharName, char * szAc
     t.account_name = Str(szAccount);
     t.data = (const uint8_t *)pSave + 2;
     t.size = (uint32_t)(nSize - 2);
-    r.save_character(r.user, &t);
+    if (!pFiles) {
+        r.save_character(r.user, &t);
+        return;
+    }
+    od2_character_pages tPages;
+    memset(&tPages, 0, sizeof(tPages));
+    tPages.struct_size = sizeof(tPages);
+    if (pFiles->bOwn) {
+        tPages.own = pFiles->aOwn.data();
+        tPages.own_size = (uint32_t)pFiles->aOwn.size();
+    }
+    if (pFiles->bShared) {
+        tPages.shared = pFiles->aShared.data();
+        tPages.shared_size = (uint32_t)pFiles->aShared.size();
+    }
+    r.save_character_with_pages(r.user, &t, &tPages);
 }
 
 // 0x10: the engine's own log line, cdecl and variadic. Only ever tested for null
@@ -692,7 +710,9 @@ bool IsRequestPending(od2_request_id nRequestId) {
     return false;
 }
 
-void DeliverCharacter(od2_request_id nRequestId, const uint8_t * pData, uint32_t nSize, bool bRefuse) {
+void DeliverCharacter(od2_request_id nRequestId, const uint8_t * pData, uint32_t nSize, bool bRefuse,
+                      const od2_character_pages * pPages) {
+    char szName[OD2_CHAR_NAME_MAX] = {};
     {
         LockGuard tLock(gRealmLock);
         bool bFound = false;
@@ -706,6 +726,16 @@ void DeliverCharacter(od2_request_id nRequestId, const uint8_t * pData, uint32_t
         if (!bFound) {
             return;  // answered twice, or the client left meanwhile
         }
+        const Session * s = FindSessionByCookie((uint32_t)(nRequestId >> 32));
+        CopyField(szName, sizeof(szName), s ? s->szCharName : "");
+    }
+    // The engine takes the pages when it loads the .d2s; what an earlier join left for this
+    // name is not this one's.
+    if (pPages && !bRefuse) {
+        D2Game::PLAYER::StashPages::Deliver(szName, pPages->own, pPages->own_size, pPages->shared, pPages->shared_size,
+                                            pPages->shared_open != 0);
+    } else {
+        D2Game::PLAYER::StashPages::Forget(szName);
     }
     const uint32_t nClientId = (uint32_t)nRequestId;
     const uint32_t nCookie = (uint32_t)(nRequestId >> 32);

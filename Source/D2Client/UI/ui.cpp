@@ -5814,7 +5814,7 @@ void __fastcall DrawUI(D2GameViewStrc * pGameView) {
     dwResolutionMode = D2gfx::D2GFX::GetResolutionMode();
     if (dwResolutionMode == 2) {
       Inv::gnPanelOffsetX = 80 + WideScreen_PanelShift();
-      Inv::gnPanelOffsetY = -60;
+      Inv::gnPanelOffsetY = -60 - WideScreen_PanelShiftY();
     } else {
       Inv::gnPanelOffsetX = 0;
       Inv::gnPanelOffsetY = 0;

@@ -136,6 +136,10 @@ void __stdcall GetInvDimensions(int32_t neInventoryPage, int32_t nScreenMode, D2
         pOutput->nLeft += WideScreen_PanelShift();
         pOutput->nRight += WideScreen_PanelShift();
       }
+      if (nScreenMode == 1 && pOutput->nTop >= 0) {
+        pOutput->nTop += WideScreen_PanelShiftY();
+        pOutput->nBottom += WideScreen_PanelShiftY();
+      }
       return;
     }
 }
@@ -161,6 +165,10 @@ void __stdcall GetGridDimensions(int32_t neInventoryPage, int32_t nScreenMode, D
       if (nScreenMode == 1 && pOutput->nPixelLeft >= 0) {
         pOutput->nPixelLeft += WideScreen_PanelShift();
         pOutput->nRight += WideScreen_PanelShift();
+      }
+      if (nScreenMode == 1 && pOutput->nTop >= 0) {
+        pOutput->nTop += WideScreen_PanelShiftY();
+        pOutput->nBottom += WideScreen_PanelShiftY();
       }
       return;
     }
@@ -193,6 +201,10 @@ void __stdcall GetBodyDimensions(int32_t neInventoryPage, int32_t nScreenMode, D
     if (nScreenMode == 1 && pOutput->nLeft >= 0) {
       pOutput->nLeft += WideScreen_PanelShift();
       pOutput->nRight += WideScreen_PanelShift();
+    }
+    if (nScreenMode == 1 && pOutput->nTop >= 0) {
+      pOutput->nTop += WideScreen_PanelShiftY();
+      pOutput->nBottom += WideScreen_PanelShiftY();
     }
 }
 

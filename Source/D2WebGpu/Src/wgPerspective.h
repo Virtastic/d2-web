@@ -28,6 +28,24 @@ void SetOrigin(int nX, int nY);
 void Project(int nX, int nY, int nBias, int* pnX, int* pnY);
 void ScalePosition(int nX, int nY, int* pnX, int* pnY, bool bOrder);
 void SetDefaultScale();
+// Finer than a pixel, for the frames between ticks: the corners come out, and a floor's light
+// points go in, in eighths. Off, everything is whole pixels, rounded as the game rounds it.
+void SetFine(bool bOn);
+int Unit();  // corners' units to a pixel: 1 or 8
+void ProjectFine(int nX, int nY, int nBias, double* pX, double* pY);
+void ScalePositionFine(int nX, int nY, int nBias, double* pX, double* pY);
+
+// A kept frame's draw (wgTable.cpp) is worked out twice, where it is and where it was a tick ago,
+// and the page draws it anywhere between. Both have to come to the same quads: what the first
+// leaves out as off the screen is written down, and the second goes by that.
+enum class Pose { None, Now, Before };
+// nMargin: how far, in pixels, the draw may be from where it is now; what comes no nearer than that
+// to the screen is left out.
+void SetPose(Pose ePose, int nMargin);
+Pose GetPose();
+int Margin();
+// Whether to leave a draw out, by the test bOut made with Margin().
+bool Cull(bool bOut);
 
 struct Cel {
     int nWidth, nHeight, nOffsetX, nOffsetY;

@@ -1,3 +1,4 @@
+#include "Source/D2Game/Game/TerrorZones.h"
 #include "Source/D2Game/Game/Server.h"
 #include "Source/D2Client/D2BattleNetEventCallbackTable.h"
 #include "Source/D2Client/D2ClientStrc.h"
@@ -18,6 +19,8 @@
 #include "Source/D2Game/Monsters/Spawn.h"
 #include "Source/D2Game/Objects/Objects.h"
 #include "Source/D2Game/Objects/ObjectsRgn.h"
+#include "Source/D2Game/Player/AutoGold.h"
+#include "Source/D2Game/Player/TallView.h"
 #include "Source/D2Game/Player/PlayerMsg.h"
 #include "Source/D2Game/Player/PlayerSave.h"
 #include "Source/D2Game/Quests/QUESTS.h"
@@ -37,9 +40,7 @@
 #include "Source/D2Game/Game/Server.data.h"
 #include "Source/D2Game/Objects/Objects.data.h"
 #include "Source/D2Headers/D2UnitAccess.h"
-#if D2_TARGET_SERVER
-#include "OpenD2/Server/PandemoniumEvent.h"
-#endif
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 
 using ::D2Common::Units::GetTypeInline;
 
@@ -701,9 +702,7 @@ static inline void ClearGameToken(uint32_t nGameToken) {
 // FreeDungeons. Finally destroys memory pool, leaves and deletes critical section. Called after 5 min idle
 // timeout or when game empties (frames 1500-7500 with zero clients).
 void __fastcall DestroyGame(uint32_t nGameToken, ::SGAMEDATA * pGame) {
-#if D2_TARGET_SERVER
     ::OpenD2::PandemoniumEvent::ForgetGame(pGame);
-#endif
     ClearGameToken(nGameToken);
     Monster::MonsterRegion::FreeMonsterRegion(pGame->pMemoryPool, pGame->pMonsterRegion);
     Objects::ObjectsRgn::FreeObjectControl(pGame);
@@ -711,6 +710,7 @@ void __fastcall DestroyGame(uint32_t nGameToken, ::SGAMEDATA * pGame) {
     UNIT::sunitproxy::FreeNpcControl(pGame);
     Clients::FreeClientList(pGame);
     Level::FreeAllUnits(pGame);
+    TerrorZones::ForgetGame(pGame);
     UNIT::SUnitInactive::FreeAllInactiveLists(pGame);
     Event::FreeTimerQueue(pGame);
     UNIT::Party::FreePartyControl(pGame);
@@ -1220,6 +1220,9 @@ static void sUpdateClients(::SGAMEDATA * pGame) {
 
               Storm::Source::SSTR::SStrCopy(packet0x5a.szName1, pClient->szCharName, sizeof(packet0x5a.szName1));
               PLAYER::PlayerMsg::BroadcastEventMessage(pGame, &packet0x5a);
+              PLAYER::AutoGold::OnClientEntered(pClient);
+              PLAYER::TallView::OnClientEntered(pClient);
+              TerrorZones::OnClientEntered(pClient);
             }
 
             break;
@@ -1346,6 +1349,8 @@ void __fastcall ServerGameLoop(::SGAMEDATA * pGame) {
     sInitNewRooms(pGame);
     Event::DispatchAllTimers(pGame);
     sUpdateClients(pGame);
+    PLAYER::AutoGold::Tick(pGame);
+    TerrorZones::Tick(pGame);
     Level::ProcessUnitUpdateFlags(pGame);
     Clients::FreePendingDrlgDeletes(pGame);
     /* Every 20th frame */ if (!(pGame->dwGameFrame % 0x14)) {

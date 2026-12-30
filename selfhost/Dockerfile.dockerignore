@@ -7,6 +7,7 @@
 web/drive.mjs
 web/drive-browser.mjs
 web/serve.mjs
+web/stash-stand-in.mjs
 web/*.test.mjs
 !web/admin
 !web/door
@@ -14,6 +15,7 @@ web/door/*.test.mjs
 !web/audio-worklet.js
 !web/freeres/*.dc6
 !web/freeres/*.md
+!web/loot/*.filter
 !web/*.html
 !web/*.css
 !build-wasm/opend2.js

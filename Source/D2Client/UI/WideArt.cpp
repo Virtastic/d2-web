@@ -90,7 +90,7 @@ DC6 * LoadPiece(const char * szFolder, const char * szName) {
 
 // All the pictures or none: a frame with holes is worse than the game's own.
 bool Ready() {
-    if (WideScreen_Width() <= 800 || D2gfx::D2GFX::GetResolutionMode() != 2) {
+    if ((WideScreen_Width() <= 800 && WideScreen_Height() <= 600) || D2gfx::D2GFX::GetResolutionMode() != 2) {
         return false;
     }
     static const bool s_bLoaded = [] {

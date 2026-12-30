@@ -22,10 +22,16 @@
 #include "Source/D2Game/Game/Clients.h"
 #include "Source/D2Game/Game/SCmd.h"
 #include "Source/D2Game/Game/Server.h"
+#include "Source/D2Game/Game/TerrorZones.h"
+#include "Source/D2Game/Items/ImmunityCharms.h"
+#include "Source/D2Game/Items/LadderItems.h"
+#include "Source/D2Game/Player/AutoGold.h"
+#include "Source/D2Game/Player/TallView.h"
+#include "Source/D2Game/Player/StashPages.h"
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 #include "Source/D2Net/D2Net.h"
 #include "Source/Fog/Fog.h"  // D2MemoryManagerStrc
 #include "Source/D2Headers/D2MaxPlayers.h"
-#include "OpenD2/Server/PandemoniumEvent.h"
 #include "OpenD2/Server/ServerInternal.h"
 #include "OpenD2/Server/ServerListen6.h"
 
@@ -42,6 +48,10 @@ namespace OpenD2::Server {
 namespace {
 
 namespace GS = D2Game::GAME::Server;
+
+void SetStashPages(uint32_t nOn, uint32_t nOwnMax, uint32_t nSharedMax) {
+    D2Game::PLAYER::StashPages::Configure(nOn != 0, nOwnMax ? (int)nOwnMax : 100, nSharedMax ? (int)nSharedMax : 100);
+}
 
 // The game ids D2Game hands out: its game table's slots (Server.cpp gaQServerGameTokens).
 constexpr od2_game_id kServerGameSlots = 1024;
@@ -60,7 +70,11 @@ struct Delivery {
     od2_request_id nRequestId;
     bool bRefuse;
     uint32_t nSize;
-    uint8_t aData[1];  // nSize bytes
+    bool bPages;       // stash pages follow the .d2s
+    bool bShared;
+    uint32_t nOwn;
+    uint32_t nShared;
+    uint8_t aData[1];  // nSize bytes, then nOwn, then nShared
 };
 
 template <typename T>
@@ -297,7 +311,14 @@ void RunPendingWork() {
         w->fn(w->pUser);
     }
     for (Delivery * d = pDeliveries; d; d = d->pNext) {
-        DeliverCharacter(d->nRequestId, d->aData, d->nSize, d->bRefuse);
+        od2_character_pages tPages = {};
+        tPages.struct_size = sizeof(tPages);
+        tPages.shared_open = d->bShared;
+        tPages.own = d->aData + d->nSize;
+        tPages.own_size = d->nOwn;
+        tPages.shared = tPages.own + d->nOwn;
+        tPages.shared_size = d->nShared;
+        DeliverCharacter(d->nRequestId, d->aData, d->nSize, d->bRefuse, d->bPages ? &tPages : nullptr);
     }
     Queue<PostedWork>::FreeList(pPosted);
     Queue<Delivery>::FreeList(pDeliveries);
@@ -493,6 +514,10 @@ OD2_SERVER_API od2_result OD2_CALL od2_server_create(const od2_server_config * p
     uint32_t nBindAddress;
     memcpy(&nBindAddress, aBind, sizeof(nBindAddress));
     if (pConfig->raw_stream > 1 || pConfig->keep_young_games > 1 || pConfig->pandemonium_event > 1 ||
+        pConfig->stash_pages > 1 || pConfig->stash_own_max > OD2_STASH_PAGES_MAX ||
+        pConfig->stash_shared_max > OD2_STASH_PAGES_MAX || pConfig->auto_gold > 1 ||
+        pConfig->ladder_items > 1 || pConfig->immunity_charms > 1 || pConfig->terror_zones > 1 ||
+        pConfig->tall_view > 1 ||
         pConfig->save_interval_frames > 0x7fffffff ||
         (pConfig->realm_size && pConfig->realm_size < OD2_REALM_CALLBACKS_SIZE_V1)) {
         return OD2_ERR_INVALID_ARGUMENT;
@@ -521,7 +546,14 @@ OD2_SERVER_API od2_result OD2_CALL od2_server_create(const od2_server_config * p
     s.tListener.nPort = pConfig->listen_port ? pConfig->listen_port : 4000;
     s.tListener.nConnectionsPerIp = pConfig->connections_per_ip;
     s.tListener.bRawStream = pConfig->raw_stream != 0;
+    // Set even when off: the engine would else read single player's settings from the environment.
     OpenD2::PandemoniumEvent::SetEnabled(pConfig->pandemonium_event != 0);
+    SetStashPages(pConfig->stash_pages, pConfig->stash_own_max, pConfig->stash_shared_max);
+    D2Game::PLAYER::AutoGold::Configure(pConfig->auto_gold != 0);
+    D2Game::ITEMS::LadderItems::Configure(pConfig->ladder_items != 0);
+    D2Game::ITEMS::ImmunityCharms::Configure(pConfig->immunity_charms != 0);
+    D2Game::GAME::TerrorZones::Configure(pConfig->terror_zones != 0);
+    D2Game::PLAYER::TallView::Configure(pConfig->tall_view != 0);
     s.nSaveIntervalFrames = pConfig->save_interval_frames;
     s.nEmptyGameIdleMs = pConfig->empty_game_idle_ms;
     s.bKeepYoungGames = pConfig->keep_young_games != 0;
@@ -653,6 +685,84 @@ OD2_SERVER_API od2_result OD2_CALL od2_server_set_empty_game_idle(od2_server * p
         return OD2_ERR_WRONG_THREAD;
     }
     GS::SetServerEmptyGameIdleMs(nMilliseconds);
+    return OD2_OK;
+}
+
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_stash_pages(od2_server * pServer, uint32_t nOn, uint32_t nOwnMax,
+                                                          uint32_t nSharedMax) {
+    if (!IsServer(pServer) || nOn > 1 || nOwnMax > OD2_STASH_PAGES_MAX || nSharedMax > OD2_STASH_PAGES_MAX) {
+        return OD2_ERR_INVALID_ARGUMENT;
+    }
+    if (!OnServerThread()) {
+        return OD2_ERR_WRONG_THREAD;
+    }
+    SetStashPages(nOn, nOwnMax, nSharedMax);
+    return OD2_OK;
+}
+
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_auto_gold(od2_server * pServer, uint32_t nOn) {
+    if (!IsServer(pServer) || nOn > 1) {
+        return OD2_ERR_INVALID_ARGUMENT;
+    }
+    if (!OnServerThread()) {
+        return OD2_ERR_WRONG_THREAD;
+    }
+    D2Game::PLAYER::AutoGold::Configure(nOn != 0);
+    return OD2_OK;
+}
+
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_tall_view(od2_server * pServer, uint32_t nOn) {
+    if (!IsServer(pServer) || nOn > 1) {
+        return OD2_ERR_INVALID_ARGUMENT;
+    }
+    if (!OnServerThread()) {
+        return OD2_ERR_WRONG_THREAD;
+    }
+    D2Game::PLAYER::TallView::Configure(nOn != 0);
+    return OD2_OK;
+}
+
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_ladder_items(od2_server * pServer, uint32_t nOn) {
+    if (!IsServer(pServer) || nOn > 1) {
+        return OD2_ERR_INVALID_ARGUMENT;
+    }
+    if (!OnServerThread()) {
+        return OD2_ERR_WRONG_THREAD;
+    }
+    D2Game::ITEMS::LadderItems::Configure(nOn != 0);
+    return OD2_OK;
+}
+
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_immunity_charms(od2_server * pServer, uint32_t nOn) {
+    if (!IsServer(pServer) || nOn > 1) {
+        return OD2_ERR_INVALID_ARGUMENT;
+    }
+    if (!OnServerThread()) {
+        return OD2_ERR_WRONG_THREAD;
+    }
+    D2Game::ITEMS::ImmunityCharms::Configure(nOn != 0);
+    return OD2_OK;
+}
+
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_terror_zones(od2_server * pServer, uint32_t nOn) {
+    if (!IsServer(pServer) || nOn > 1) {
+        return OD2_ERR_INVALID_ARGUMENT;
+    }
+    if (!OnServerThread()) {
+        return OD2_ERR_WRONG_THREAD;
+    }
+    D2Game::GAME::TerrorZones::Configure(nOn != 0);
+    return OD2_OK;
+}
+
+OD2_SERVER_API od2_result OD2_CALL od2_server_set_pandemonium_event(od2_server * pServer, uint32_t nOn) {
+    if (!IsServer(pServer) || nOn > 1) {
+        return OD2_ERR_INVALID_ARGUMENT;
+    }
+    if (!OnServerThread()) {
+        return OD2_ERR_WRONG_THREAD;
+    }
+    OpenD2::PandemoniumEvent::SetEnabled(nOn != 0);
     return OD2_OK;
 }
 
@@ -850,7 +960,8 @@ OD2_SERVER_API od2_result OD2_CALL od2_game_get_ex(od2_server * pServer, od2_gam
     return OD2_OK;
 }
 
-static od2_result QueueDelivery(od2_server * pServer, od2_request_id nRequestId, const uint8_t * pData, uint32_t nSize, bool bRefuse) {
+static od2_result QueueDelivery(od2_server * pServer, od2_request_id nRequestId, const uint8_t * pData, uint32_t nSize, bool bRefuse,
+                                const od2_character_pages * pPages = nullptr) {
     if (!IsServer(pServer)) {
         return OD2_ERR_INVALID_ARGUMENT;
     }
@@ -861,15 +972,27 @@ static od2_result QueueDelivery(od2_server * pServer, od2_request_id nRequestId,
         return OD2_ERR_NOT_FOUND;
     }
     ServerState & s = State();
-    Delivery * d = (Delivery *)malloc(offsetof(Delivery, aData) + (bRefuse ? 1 : nSize));
+    const uint32_t nOwn = pPages ? pPages->own_size : 0;
+    const uint32_t nShared = pPages && pPages->shared_open ? pPages->shared_size : 0;
+    Delivery * d = (Delivery *)malloc(offsetof(Delivery, aData) + (bRefuse ? 1 : (size_t)nSize + nOwn + nShared));
     if (!d) {
         return OD2_ERR_NO_MEMORY;
     }
     d->nRequestId = nRequestId;
     d->bRefuse = bRefuse;
     d->nSize = bRefuse ? 0 : nSize;
+    d->bPages = pPages != nullptr;
+    d->bShared = pPages && pPages->shared_open;
+    d->nOwn = nOwn;
+    d->nShared = nShared;
     if (!bRefuse) {
         memcpy(d->aData, pData, nSize);
+    }
+    if (nOwn) {
+        memcpy(d->aData + nSize, pPages->own, nOwn);
+    }
+    if (nShared) {
+        memcpy(d->aData + nSize + nOwn, pPages->shared, nShared);
     }
     LockGuard tLock(s.tQueueLock);
     if (GetStage() != kStageRunning) {
@@ -883,6 +1006,21 @@ static od2_result QueueDelivery(od2_server * pServer, od2_request_id nRequestId,
 OD2_SERVER_API od2_result OD2_CALL od2_character_deliver(od2_server * pServer, od2_request_id nRequestId,
                                                      const uint8_t * pData, uint32_t nSize) {
     return QueueDelivery(pServer, nRequestId, pData, nSize, false);
+}
+
+OD2_SERVER_API od2_result OD2_CALL od2_character_deliver_with_pages(od2_server * pServer, od2_request_id nRequestId,
+                                                                const uint8_t * pData, uint32_t nSize,
+                                                                const od2_character_pages * pPages) {
+    if (!pPages || pPages->struct_size < sizeof(od2_character_pages) ||
+        pPages->own_size > OD2_CHARACTER_PAGES_MAX || pPages->shared_size > OD2_CHARACTER_PAGES_MAX ||
+        (pPages->own_size && !pPages->own) || (pPages->shared_size && !pPages->shared)) {
+        return OD2_ERR_INVALID_ARGUMENT;
+    }
+    // Pages that could be taken out of the .d2s and never stored would be lost.
+    if (IsServer(pServer) && !Realm().save_character_with_pages) {
+        return OD2_ERR_UNSUPPORTED;
+    }
+    return QueueDelivery(pServer, nRequestId, pData, nSize, false, pPages);
 }
 
 OD2_SERVER_API od2_result OD2_CALL od2_character_refuse(od2_server * pServer, od2_request_id nRequestId) {

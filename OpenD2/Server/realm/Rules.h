@@ -21,6 +21,14 @@ struct RealmRules {
     int nMaxPlayers = 8;       /* in one game */
     bool bLadderCharacters = true, bHardcoreCharacters = true, bClassicCharacters = true;
     bool bLadderGames = true, bHardcoreGames = true, bClassicGames = true;
+    bool bStashPages = false; /* more pages in the stash, for expansion characters */
+    int nStashOwn = 100, nStashShared = 100;
+    bool bAutoGold = false; /* players may pick gold up by walking over it */
+    bool bLadderItems = false; /* the ladder's items in the other games too */
+    bool bPandemonium = false; /* the Pandemonium Event */
+    bool bImmunityCharms = false; /* charms that break monsters' immunities */
+    bool bTerrorZones = true; /* half an hour each, areas with monsters of the game's maker's level */
+    bool bTallView = false; /* players may have a view higher than 600 lines, and see further */
     /* The client keeps 23 letters of the name and its statstrings end it at a ','. */
     std::string sName = "opend2";
     std::string sDescription; /* empty: the usual one */
@@ -72,10 +80,21 @@ inline bool SetRule(RealmRules& t, const std::string& sName, const std::string& 
     if (sName == "max-players") {
         return Number(t.nMaxPlayers, 1, 8);
     }
+    /* 500 full pages still fit one file (StashFile::kFileBytesMax). */
+    if (sName == "stash-own-pages") {
+        return Number(t.nStashOwn, 1, 500);
+    }
+    if (sName == "stash-shared-pages") {
+        return Number(t.nStashShared, 1, 500);
+    }
     const std::pair<const char*, bool RealmRules::*> aSwitches[] = {
         {"ladder-characters", &RealmRules::bLadderCharacters}, {"hardcore-characters", &RealmRules::bHardcoreCharacters},
         {"classic-characters", &RealmRules::bClassicCharacters}, {"ladder-games", &RealmRules::bLadderGames},
-        {"hardcore-games", &RealmRules::bHardcoreGames}, {"classic-games", &RealmRules::bClassicGames}};
+        {"hardcore-games", &RealmRules::bHardcoreGames}, {"classic-games", &RealmRules::bClassicGames},
+        {"stash-pages", &RealmRules::bStashPages}, {"auto-gold", &RealmRules::bAutoGold},
+        {"ladder-items", &RealmRules::bLadderItems}, {"pandemonium-event", &RealmRules::bPandemonium},
+        {"immunity-charms", &RealmRules::bImmunityCharms}, {"terror-zones", &RealmRules::bTerrorZones},
+        {"tall-view", &RealmRules::bTallView}};
     for (const auto& tSwitch : aSwitches) {
         if (sName == tSwitch.first) {
             t.*tSwitch.second = sValue == "1";
@@ -102,11 +121,14 @@ inline bool SetRule(RealmRules& t, const std::string& sName, const std::string& 
 inline std::string RulesText(const RealmRules& t) {
     std::string s = "accounts " + std::string(t.bNewAccounts ? "open" : "closed") +
         "\naccounts-per-hour " + std::to_string(t.nAccountsPerHour) + "\nmax-games " + std::to_string(t.nMaxGames) +
-        "\nmax-players " + std::to_string(t.nMaxPlayers);
+        "\nmax-players " + std::to_string(t.nMaxPlayers) + "\nstash-pages " + (t.bStashPages ? "1" : "0") +
+        "\nstash-own-pages " + std::to_string(t.nStashOwn) + "\nstash-shared-pages " + std::to_string(t.nStashShared);
     const std::pair<const char*, bool> aSwitches[] = {
         {"ladder-characters", t.bLadderCharacters}, {"hardcore-characters", t.bHardcoreCharacters},
         {"classic-characters", t.bClassicCharacters}, {"ladder-games", t.bLadderGames},
-        {"hardcore-games", t.bHardcoreGames}, {"classic-games", t.bClassicGames}};
+        {"hardcore-games", t.bHardcoreGames}, {"classic-games", t.bClassicGames}, {"auto-gold", t.bAutoGold},
+        {"ladder-items", t.bLadderItems}, {"pandemonium-event", t.bPandemonium},
+        {"immunity-charms", t.bImmunityCharms}, {"terror-zones", t.bTerrorZones}, {"tall-view", t.bTallView}};
     for (const auto& tSwitch : aSwitches) {
         s += "\n" + std::string(tSwitch.first) + (tSwitch.second ? " 1" : " 0");
     }

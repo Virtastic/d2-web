@@ -1,6 +1,7 @@
 #include "Source/D2Common/DataTbls/ItemTbls.h"
 #include "Source/D2Common/D2GambleTxt.h"
 #include "Source/D2Common/DataTbls/DataTbls.h"
+#include "Source/D2Common/Items/ImmunityCharmRows.h"
 #include "Source/D2Common/Items/Items.h"
 #include "Source/D2Hell/D2Hell.h"
 #include "Source/D2Lang/D2Lang.h"
@@ -734,12 +735,18 @@ void __fastcall AllocTxtUniqueitems(D2PoolManagerStrc * pMemory) {
       return;
     }
 
+    MonsterTbls::sgtDataTable.nTxtUniqueItemsSize = ITEMS::ImmunityCharmRows::Append((void**)&MonsterTbls::sgtDataTable.pTxtUniqueItems, MonsterTbls::sgtDataTable.nTxtUniqueItemsSize);
+
     do {
       pCurRecord = &MonsterTbls::sgtDataTable.pTxtUniqueItems[nIdx];
       pCurRecord->wId = (int16_t)nIdx;
       Fog::Src::Excel::ParseStringField(MonsterTbls::sgtDataTable.pTxtUniqueItemsLink, pCurRecord->index);
       pStringLookup = 0;
-      pCurRecord->wNameStr = D2Lang::StrTable::strtable::FindString((uint8_t*)pCurRecord->index, &pStringLookup);
+      if (ITEMS::ImmunityCharmRows::KindOf(nIdx) >= 0) {
+        pCurRecord->wNameStr = D2Lang::StrTable::strtable::AddString(pCurRecord->index);
+      } else {
+        pCurRecord->wNameStr = D2Lang::StrTable::strtable::FindString((uint8_t*)pCurRecord->index, &pStringLookup);
+      }
       if (!pCurRecord->wNameStr) {
         pCurRecord->wNameStr = 0x1507;
       }

@@ -2230,6 +2230,18 @@ int main(void) {
     CHECK_EQ(od2_server_create(&tConfig, NULL, &pServer), OD2_ERR_UNSUPPORTED);
     od2_server_config_init(&tConfig);
     CHECK_EQ(tConfig.pandemonium_event, 0);
+    CHECK_EQ(tConfig.ladder_items, 0);
+    tConfig.ladder_items = 2;
+    CHECK_EQ(od2_server_create(&tConfig, NULL, &pServer), OD2_ERR_INVALID_ARGUMENT);
+    od2_server_config_init(&tConfig);
+    CHECK_EQ(tConfig.immunity_charms, 0);
+    tConfig.immunity_charms = 2;
+    CHECK_EQ(od2_server_create(&tConfig, NULL, &pServer), OD2_ERR_INVALID_ARGUMENT);
+    od2_server_config_init(&tConfig);
+    CHECK_EQ(tConfig.terror_zones, 0);
+    tConfig.terror_zones = 2;
+    CHECK_EQ(od2_server_create(&tConfig, NULL, &pServer), OD2_ERR_INVALID_ARGUMENT);
+    od2_server_config_init(&tConfig);
     tConfig.raw_stream = 2;
     CHECK_EQ(od2_server_create(&tConfig, NULL, &pServer), OD2_ERR_INVALID_ARGUMENT);
     od2_server_config_init(&tConfig);

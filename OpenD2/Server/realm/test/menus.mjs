@@ -83,6 +83,7 @@ export async function createGame(p, game, { password = '', difficulty = 0, playe
   await p.click(522, 155);
   await p.type(game);
   if (password) { await p.click(522, 205); await p.type(password); }
+  if (difficulty) await p.click([438, 563, 706][difficulty], 373);  // offered once she has got that far
   if (players !== null) for (let n = 4; n > players; n--) await p.click(688, 307, 300);  // it opens at 4
   await p.click(682, 421, 1000);
   return from;

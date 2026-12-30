@@ -1,0 +1,7 @@
+// For 8e-loot-filter.txt: the scrolls of town portal give way where there is no room for every name.
+ItemDisplay[tsc]:
+// A name of the filter's own is not used: the item keeps the game's.
+ItemDisplay[isc]: %RED%>> %NAME%%GREEN% <<
+ItemDisplay[GOLD<500]:
+// Said in the log, and no more.
+ItemDisplay[NOSUCHWORD]: show

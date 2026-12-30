@@ -147,9 +147,7 @@
 #include "Source/D2Game/Skills/SkillAss.h"
 #include "Source/D2Headers/D2UnitAccess.h"
 #include "Source/D2Headers/D2MaxPlayers.h"
-#if D2_TARGET_SERVER
-#include "OpenD2/Server/PandemoniumEvent.h"
-#endif
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 
 using ::D2Common::Units::GetTypeInline;
 
@@ -2402,9 +2400,7 @@ void __fastcall SpawnPresetUnitsForRoom(::SGAMEDATA * pGame, D2RoomStrc * pRoom)
 
     D2PresetUnitStrc* pPresetUnitHead = D2Common::DUNGEON::Dungeon::GetPresetUnitsFromRoom(pRoom);
     const eD2LevelId eRoomLevelId = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pRoom);
-#if D2_TARGET_SERVER
     D2PresetUnitStrc* pBossPreset = nullptr;
-#endif
     for (D2PresetUnitStrc* pPresetUnit = pPresetUnitHead; pPresetUnit; pPresetUnit = pPresetUnit->pPresetUnitNext) {
       if (pPresetUnit->eType != UNIT_MONSTER && !(pPresetUnit->nFlags & 1)) {
         if (eRoomLevelId == LEVEL_UberTristram) {
@@ -2434,21 +2430,17 @@ void __fastcall SpawnPresetUnitsForRoom(::SGAMEDATA * pGame, D2RoomStrc * pRoom)
         } else {
           SpawnPresetUnit(pGame, pRoom, pPresetUnit);
         }
-#if D2_TARGET_SERVER
         if (::OpenD2::PandemoniumEvent::HoldsBoss(pGame, pRoom, pPresetUnit)) {
           pBossPreset = pPresetUnit;
         }
-#endif
       }
     }
 
     D2PresetUnitStrc* pMonsterPreset = pPresetUnitHead;
     if (eRoomLevelId == LEVEL_UberTristram) {
-#if D2_TARGET_SERVER
       if (pBossPreset) {
         ::OpenD2::PandemoniumEvent::SpawnBosses(pGame, pRoom, pBossPreset);
       }
-#endif
       return;
     }
 
@@ -2457,11 +2449,9 @@ void __fastcall SpawnPresetUnitsForRoom(::SGAMEDATA * pGame, D2RoomStrc * pRoom)
         SpawnPresetUnit(pGame, pRoom, pMonsterPreset);
       }
     }
-#if D2_TARGET_SERVER
     if (pBossPreset) {
       ::OpenD2::PandemoniumEvent::SpawnBosses(pGame, pRoom, pBossPreset);
     }
-#endif
 }
 
 // Server-side teardown of a unit's entire inventory when the unit is being freed. Walks each inventory node:

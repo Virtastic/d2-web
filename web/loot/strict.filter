@@ -1,0 +1,32 @@
+// Strict: where the names on the ground do not all fit, keeps the room for what a character that knows
+// what it wants looks for. A new character in Normal still sees weapons, armour and potions.
+// One rule a line. The first rule that matches an item decides: "show" keeps its name, nothing after
+// the colon leaves it out.
+
+// Always kept, whatever the rules below say.
+ItemDisplay[RUNE>0]: show
+ItemDisplay[SET OR UNI OR RARE OR CRAFT OR ETH OR SOCK>0]: show
+ItemDisplay[JEWELRY OR CHARM OR JEWEL OR GEM>0 OR leg]: show
+
+// Inferior weapons and armour.
+ItemDisplay[INF (WEAPON OR ARMOR) CLVL>=12]:
+
+// Gold piles that are not worth the walk.
+ItemDisplay[GOLD<100 CLVL>=15]:
+ItemDisplay[GOLD<500 DIFF>0 CLVL>=25]:
+
+// All but the best potions, as the character grows.
+ItemDisplay[(hp1 OR mp1) CLVL>=12]:
+ItemDisplay[(hp2 OR mp2) CLVL>=20]:
+ItemDisplay[(hp3 OR mp3) CLVL>=30]:
+ItemDisplay[(hp4 OR mp4) DIFF=2 CLVL>=50]:
+
+// Stamina, antidote, thawing and throwing potions.
+ItemDisplay[(vps OR yps OR wms) CLVL>=30]:
+ItemDisplay[(gps OR gpm OR gpl OR ops OR opm OR opl) CLVL>=30]:
+
+// Plain low-tier weapons and armour, superior ones too, in Nightmare and Hell.
+ItemDisplay[NMAG NORM (WEAPON OR ARMOR) !CIRC !THROWING DIFF>0 CLVL>=25]:
+
+// Magic low-tier weapons and armour in Hell.
+ItemDisplay[MAG NORM (WEAPON OR ARMOR) !CIRC !THROWING DIFF=2 CLVL>=50]:

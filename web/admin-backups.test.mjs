@@ -12,6 +12,7 @@ import { keeper } from './admin-backups.mjs';
 import { END, entries, entry } from './admin-tar.mjs';
 import { adminPages } from './admin.mjs';
 import { savesPages } from './saves-store.mjs';
+import { stash } from './stash-stand-in.mjs';
 
 const DAY = 24 * 3600 * 1000;
 const PLAYER = 'ab'.repeat(16);
@@ -155,6 +156,34 @@ test('restore: everything or the characters, what was there backed up first, adm
   assert.notDeepEqual(then, now);
   await assert.rejects(s.backups.restore(name, 'account', 'anna'), /no Battle\.net accounts/);
   await assert.rejects(s.backups.restore('../key', 'all'), /no such backup/);
+});
+
+test('stash files are backed up and restored with their characters; a damaged one is never taken', async (t) => {
+  const s = server(t);
+  const own = stash('Hero.d2x', 'of then');
+  const shared = stash('_LOD_SharedStashSave.sss', 'of then', 80, 0x4000);  // larger than a character may be
+  write(s.dir, `saves/${PLAYER}/Hero.d2x`, own);
+  write(s.dir, `saves/${PLAYER}/_LOD_SharedStashSave.sss`, shared);
+  const name = await s.backups.make();
+  const then = kept(s.dir);
+  write(s.dir, `saves/${PLAYER}/Hero.d2x`, stash('Hero.d2x', 'later'));
+  write(s.dir, `saves/${PLAYER}/_LOD_HC_SharedStashSave.sss`, stash('_LOD_HC_SharedStashSave.sss', 'later'));
+  rmSync(join(s.dir, `saves/${PLAYER}/_LOD_SharedStashSave.sss`));
+  s.clock.at += 1000;
+  await s.backups.restore(name, 'characters');
+  assert.deepEqual(kept(s.dir), then);
+
+  const tar = (file, content) => Buffer.concat([entry('saves/'), entry(`saves/${PLAYER}/`), entry(`saves/${PLAYER}/${file}`, content), END]);
+  const sent = (content) => s.backups.upload([content], 0, content.length);
+  assert.equal((await sent(tar('Hero.d2x', own)))[0], 200);
+  for (const [file, content] of [['Hero.d2x', own.subarray(0, 30)], ['_LOD_SharedStashSave.sss', own]]) {
+    const [code, said] = await sent(tar(file, content));
+    assert.equal(code, 400);
+    assert.match(said.error, /damaged/);
+  }
+  assert.equal((await sent(tar('Hero.d2x.new', own)))[0], 400);
+  assert.equal((await sent(tar('Hero.d2s', Buffer.alloc(20000))))[0], 400, 'a character stays small');
+  assert.deepEqual(kept(s.dir), then);
 });
 
 test('a crash in the middle of the swap is finished at the next start', (t) => {

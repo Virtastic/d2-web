@@ -4,7 +4,11 @@
 // it makes the same calls with the same arguments as it does for D2Uni; only the table differs (D2gfx/Src/D2GFX.cpp). Each draw becomes one instance record: an 8-bit picture in an atlas
 // and the game's own tables, looked up in WGSL (web/renderer.mjs). The scene is drawn in palette
 // indices, as the software renderer draws it, and turned into colours once, at the end. So the two
-// are compared index for index.
+// are compared index for index. The page may ask for full colour instead (its "colour" setting): the
+// same calls, with the light's intensity and the kind of blend in the record in place of table rows.
+//
+// With frames drawn between ticks a tick's own picture is not shown. It is drawn only where a check,
+// a shot or a lockstep record looks at it.
 //
 // -gpucheck also runs the software renderer over every call and sends its buffer with each
 // frame; the page counts the differing pixels and classes them by the slot and draw mode that wrote
@@ -41,19 +45,25 @@
 // A single-producer single-consumer ring in shared memory (Src/wgStream.cpp). The header is 64
 // bytes of 32-bit words: head (bytes written, free running), tail (bytes consumed), frames done on
 // the GPU, reads done, device epoch (the page adds one when it lost its device: every picture and
-// table is then sent again), ring bytes. A record is {opcode, bytes including this header},
-// padded to 4 bytes and never split over the end:
+// table is then sent again), ring bytes, frames shown, what the page wishes for (1 full colour,
+// 2 places finer than a pixel), the mouse (x and y, 16 bits each). A record is {opcode, bytes
+// including this header}, padded to 4 bytes and never split over the end:
 //   0 wrap                                   the rest of the ring is unused
 //   1 scene     width, height                the target's size, cleared
 //   2 picture   layer, x, y, w, h, texels    two bytes a texel: palette index, coverage (0 none; a
 //                                                                       tile: 1 + the column in its run)
 //   3 table     row, rows, bytes             256 bytes a row
-//   4 draws     count, instances             12 words each (Src/wgStream.h)
+//   4 draws     count, runs, their ends, instances
+//                                            20 words each (Src/wgStream.h); a run is a stretch put
+//                                            the same way (Put, in the end's top two bits)
 //   5 sync      x0, y0, x1, y1               copy the scene into the backdrop, where blends read
 //   6 palette   256 words 0xAARRGGBB
-//   7 frame     view x, y, w, h, scale mode  show the scene; counted when the GPU has finished it
+//   7 frame     view x, y, w, h, scale mode, show the scene; counted when the GPU has finished it
+//               record time, place (6 words)  (the place: WebGpu_Place's, kind 0 for none)
 //   8 check     width, height, bytes         the software renderer's buffer for the next frame
-//   9 submit                                 submit before an atlas region or table row is reused
+//   9 submit    this frame                   submit before an atlas region or table row is reused. The
+//                                            kept frame before can then not be drawn again; with a 1
+//                                            nor can what was recorded of this one
 //  10 read      address low, high            the scene's indices into memory, width bytes a row
 //  11 bare      background                   a menu's full-screen picture has just been drawn: keep
 //                                            the scene as it is, for the wide view's painting
@@ -61,6 +71,12 @@
 //                                            enhancements keep the scene as it is
 //  13 held                                   the end of a picture that is not shown (a tick's own,
 //                                            with frames drawn between ticks): only its check runs
+//  14 mode      wishes                       those in use from here on
+//  15 keep                                   the draws from here to 16 are a tick's, for the page to
+//                                            draw at every refresh until the next tick's (web/kept.mjs)
+//  16 kept      view x, y, w, h, scale mode, recording time in us, 1 it moves + 2 finer than a pixel,
+//               mouse x, y, the edges tiles are cut to (left, right, bottom), the tick's time in ms (f64),
+//               place (6 words)
 //
 // A video's pictures do not come through the ring: the software driver presents them into
 // WebHost.cpp's mailbox, which the page's renderer takes while the ring is silent.
@@ -74,6 +90,8 @@
 
 #if defined(__EMSCRIPTEN__)
 
+#include <stdint.h>
+
 struct D2RendererFunctionsStrc;
 
 // D2gfx selects this unless the page asks for the software renderer (D2_WEBGPU, which the page sets).
@@ -84,5 +102,12 @@ D2RendererFunctionsStrc * D2WebGpu_Table();
 // the world is drawn and compares the rest.
 extern "C" void WebGpu_WorldBegins(void);
 extern "C" void WebGpu_WorldDrawn(void);
+
+// The camera's place for the next frame sent, in eighths of a pixel. nKind 1: the world's at the
+// picture's (0, 0); 2: the perspective view's, the ground under the world's middle, which stands
+// nShift pixels right of the picture's. Only told where it is outdoors; the page's atmosphere lays
+// its mist by it. nBeforeX, nBeforeY: from there to where it was at the tick before, for a kept frame.
+extern "C" void WebGpu_Place(int32_t nX, int32_t nY, int32_t nKind, int32_t nShift, int32_t nBeforeX,
+                             int32_t nBeforeY);
 
 #endif

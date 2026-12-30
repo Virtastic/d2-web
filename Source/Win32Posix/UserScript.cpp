@@ -7,7 +7,8 @@
 //   <ms> up <x> <y> [right]     move there and release it
 //                               "panel" after the numbers of move, click, down or up: x,y is a
 //                               place of the in-game 800x600 screen, which a wider view (WideScreen.h)
-//                               keeps in its middle. The menus before a game are 800x600: no "panel".
+//                               keeps in its middle (and a higher one, its bar at the bottom). The
+//                               menus before a game are 800x600: no "panel".
 //                               "redge" instead: a place by the right edge of that screen, as the
 //                               right button's skill and its list, which stay by the right edge.
 //                               The left ones stay where they are and take neither word.
@@ -273,7 +274,8 @@ bool IsGameVerb(const char* szVerb) {
     static const char* const aVerbs[] = {"waitfor", "timeout", "state", "look", "items", "presets", "goto",
                                          "npc", "object", "travel", "kill", "clear", "pickup", "use", "end",
                                          "mark", "expect", "equip", "loot", "trade", "pick", "price", "put",
-                                         "menu", "hurt", "mercfight", "corpse", "strike"};
+                                         "menu", "hurt", "mercfight", "corpse", "strike", "stashpage", "quick",
+                                         "hover", "transmute"};
     for (const char* sz : aVerbs) {
         if (!strcmp(sz, szVerb)) {
             return true;
@@ -304,8 +306,12 @@ void RunScript() {
             break;
         }
         Step t = s.aSteps[s.nNext++];
-        // The width now, not when the script was read: it follows the window.
+        // The size now, not when the script was read: it follows the window. In a higher view the
+        // bar at the bottom (the last 47 lines of 600) stays at the bottom, the rest in the middle.
         t.nX += t.nShifts * WideScreen_PanelShift();
+        if (t.nShifts) {
+            t.nY += t.nShifts == 2 || t.nY >= 553 ? WideScreen_BottomShift() : WideScreen_PanelShiftY();
+        }
         // After a stall the steps keep their spacing, rather than all happen in one frame.
         if (uint64_t nLate = nNow - t.nAtMs; nLate > kLateMs) {
             s.nStartMs += nLate;
@@ -372,6 +378,8 @@ void RunScript() {
 }  // namespace Win32Posix
 
 using namespace Win32Posix;
+
+bool Win32Posix_ShotWaiting() { return S().szShotPath[0] != '\0'; }
 
 bool Win32Posix_TakeShotRequest(char* szPath, size_t nSize) {
     Script& s = S();

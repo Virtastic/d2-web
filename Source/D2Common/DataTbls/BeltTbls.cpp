@@ -119,9 +119,12 @@ void __stdcall GetBeltsLine(int32_t nIndex, int32_t bHigherRes, D2BeltsTxt * pRe
     D2BeltsTxt* pSrcEntry = pTxtBelts + bHigherRes * 7 + nIndex;
     *pRecord = *pSrcEntry;
     if (bHigherRes) {
+      // The belt stays with the bar at the bottom.
       for (auto & tBox : pRecord->beltBoxes) {
         tBox.nLeft += WideScreen_PanelShift();
         tBox.nRight += WideScreen_PanelShift();
+        tBox.nTop += WideScreen_BottomShift();
+        tBox.nBottom += WideScreen_BottomShift();
       }
     }
 }
@@ -146,6 +149,8 @@ void __stdcall GetInvRectFromBeltsTxt(int32_t nIndex, int32_t bHigherRes, int32_
     if (bHigherRes) {
       pInvRect[0] += WideScreen_PanelShift();
       pInvRect[1] += WideScreen_PanelShift();
+      pInvRect[2] += WideScreen_BottomShift();
+      pInvRect[3] += WideScreen_BottomShift();
     }
 }
 

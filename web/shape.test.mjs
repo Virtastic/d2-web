@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { placed, settle, widthFor } from './shape.mjs';
+import { HEIGHTS, heightFor, placed, settle, widthFor } from './shape.mjs';
 
 test('fit takes the window\'s shape, in fours, within 800 and 1400', () => {
   assert.equal(widthFor('fit', 1280, 720), 1064);
@@ -17,6 +17,20 @@ test('a kept choice does not follow the window', () => {
   }
   assert.equal(widthFor('5000', 800, 600), 1400);
   assert.equal(widthFor('nonsense', 1280, 720), 800);
+});
+
+test('a higher view is one of the heights offered, and its width goes with it', () => {
+  for (const [kept, lines] of [[undefined, 600], [null, 600], ['', 600], ['nonsense', 600], ['600', 600],
+    ['720', 720], ['800', 600], ['900', 600], ['5000', 600]]) {
+    assert.equal(heightFor(kept), lines, String(kept));
+    assert.ok(HEIGHTS.includes(lines));
+  }
+  assert.equal(widthFor('fit', 1280, 720, 720), 1232);
+  assert.equal(widthFor('fit', 2560, 1080, 720), 1232);
+  assert.equal(widthFor('fit', 1024, 768, 720), 960);
+  assert.equal(widthFor('800', 1280, 720, 720), 960);   // the kept width keeps its shape
+  assert.equal(widthFor('1068', 1280, 720, 720), 1232);
+  assert.equal(widthFor('fit', 1280, 720, 600), widthFor('fit', 1280, 720));
 });
 
 test('a frame stays where the game put it, and is fitted again when the canvas has another size', () => {

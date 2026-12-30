@@ -2,8 +2,9 @@
 import { $, ask, button, className, count, fillList, make, page, row, run, show, when } from './ui.mjs';
 
 const BANDS = ['1–9', '10–29', '30–49', '50–69', '70–89', '90–99'];
-const CHECKS = ['ladder-characters', 'hardcore-characters', 'classic-characters', 'ladder-games', 'hardcore-games', 'classic-games'];
-const VALUES = ['accounts-per-hour', 'max-games', 'max-players', 'name', 'description'];
+const CHECKS = ['ladder-characters', 'hardcore-characters', 'classic-characters', 'ladder-games', 'hardcore-games', 'classic-games',
+  'stash-pages', 'auto-gold', 'ladder-items', 'pandemonium-event', 'immunity-charms', 'terror-zones', 'tall-view'];
+const VALUES = ['accounts-per-hour', 'max-games', 'max-players', 'stash-own-pages', 'stash-shared-pages', 'name', 'description'];
 let rules = null;  // as the realm has them
 let timer = 0;
 
@@ -163,6 +164,46 @@ export default {
         ${check('ladder-characters', 'Ladder')}
         ${check('hardcore-characters', 'Hardcore')}
         ${check('classic-characters', 'Classic (without the expansion)')}
+      </fieldset>
+      <fieldset>
+        <legend>Stash pages</legend>
+        <p>Gives expansion characters more pages in the stash: pages of their own, and shared pages that all of an account’s characters can use. Softcore, hardcore and ladder characters each have their own shared pages. One character of an account can use them at a time, and a season’s ladder pages move to the others when it ends.</p>
+        <p class="quiet">Players get it from their next game. Turning it off hides the pages and keeps everything on them.</p>
+        ${check('stash-pages', 'More stash pages')}
+        ${field('stash-own-pages', 'Pages of a character’s own (1 to 500)', 'type="number" min="1" max="500" required')}
+        ${field('stash-shared-pages', 'Shared pages (1 to 500)', 'type="number" min="1" max="500" required')}
+      </fieldset>
+      <fieldset>
+        <legend>Gold</legend>
+        <p>Players who turn it on in their loot settings pick up gold by walking over it.</p>
+        <p class="quiet">Players get it from their next game. Turning it off stops it for everybody at once.</p>
+        ${check('auto-gold', 'Automatic gold pickup')}
+      </fieldset>
+      <fieldset>
+        <legend>Ladder items and the Pandemonium Event</legend>
+        <p>Some unique items, runewords and Horadric Cube recipes are only had in ladder games. Ticked, all games have them.</p>
+        ${check('ladder-items', 'Ladder items in every game')}
+        <p>The event, for ladder and other games alike: in Hell, the cube makes portals from Harrogath out of three keys, and then out of the three organs its bosses drop. Behind the last is Uber Tristram and the Hellfire Torch.</p>
+        ${check('pandemonium-event', 'Pandemonium Event')}
+        <p class="quiet">A change holds from the next time somebody joins a game. Items made until then stay.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Immunity charms</legend>
+        <p>Not in the original game: six rare grand charms, one for each kind of damage. Whoever carries one can hurt monsters immune to that damage, and has a far worse resistance to it. In Hell, champions, uniques and bosses of the hardest areas and of Terror Zones drop them.</p>
+        ${check('immunity-charms', 'Charms that break immunities')}
+        <p class="quiet">A change holds from the next time somebody joins a game. Turned off, charms found until then stay but break nothing.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Terror Zones</legend>
+        <p>Not in the original game: every 30 minutes, at the full and the half hour, another group of areas has monsters two levels above the player who made the game, who must have beaten Baal in that difficulty. They give a quarter more experience and drop items of their level. All games have the same zone, and players are told which in the chat.</p>
+        ${check('terror-zones', 'Terror Zones')}
+        <p class="quiet">A change holds from the next time somebody joins a game. Monsters already there stay as they are.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Taller view</legend>
+        <p>Not in the original game: players may choose a view higher than 600 lines, and so see further. Off, everybody has 600.</p>
+        ${check('tall-view', 'Allow the taller view')}
+        <p class="quiet">A change holds from the next game a player enters.</p>
       </fieldset>
       <fieldset>
         <legend>The realm</legend>

@@ -466,8 +466,14 @@ TEST_CASE("quests: A5Q2 kills count the guards, the losses and the freed prisone
     // The barricade (class 434) with two live prisoners beside it.
     D2UnitStrc * pBarricade = SpawnNear(pGame, tPlayer.pUnit, kBarricade);
     REQUIRE(pBarricade != nullptr);
-    D2UnitStrc * pP1 = SpawnNear(pGame, pBarricade, kPrisoner, 2, 0);
-    D2UnitStrc * pP2 = SpawnNear(pGame, pBarricade, kPrisoner, 0, 2);
+    // The groups are matched by GUID alone, and players and monsters are numbered apart: a prisoner with the
+    // player's number would make him a member of its group below, so another one is taken then.
+    auto Prisoner = [&](int nX, int nY) {
+        D2UnitStrc * p = SpawnNear(pGame, pBarricade, kPrisoner, nX, nY);
+        return p != nullptr && UnitGetId(p) == UnitGetId(tPlayer.pUnit) ? SpawnNear(pGame, pBarricade, kPrisoner, nX + 1, nY + 1) : p;
+    };
+    D2UnitStrc * pP1 = Prisoner(2, 0);
+    D2UnitStrc * pP2 = Prisoner(0, 2);
     REQUIRE(pP1 != nullptr);
     REQUIRE(pP2 != nullptr);
 

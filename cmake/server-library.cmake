@@ -168,7 +168,9 @@ if(D2_SERVER_LIB_SETUP)
     # records and replays a game with.
     file(GLOB _replay_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
         "${CMAKE_SOURCE_DIR}/OpenD2/Replay/*.cpp" "${CMAKE_SOURCE_DIR}/OpenD2/Replay/generated/*.cpp")
-    add_executable(opend2_engine_test EXCLUDE_FROM_ALL ${_engine_test_sources} ${_replay_sources})
+    # The loot filter's rules are the client's, but need nothing of it.
+    add_executable(opend2_engine_test EXCLUDE_FROM_ALL ${_engine_test_sources} ${_replay_sources}
+        "${CMAKE_SOURCE_DIR}/Source/D2Client/UI/LootRules.cpp")
     cmake_language(CALL ${D2_SERVER_LIB_SETUP} opend2_engine_test)
     target_include_directories(opend2_engine_test PRIVATE "${CMAKE_SOURCE_DIR}" "${D2_SERVER_LIB_DIR}/include")
     set_source_files_properties("${D2_SERVER_LIB_DIR}/test/engine/engine_test_main.cpp" PROPERTIES
@@ -190,14 +192,6 @@ if(D2_SERVER_LIB_SETUP)
             "OD2_DRLG_GOLDEN=${D2_SERVER_LIB_DIR}/test/engine/drlg.golden")
     d2_add_test(opend2_drlg_test opend2_drlg_test DATA
         SKIP_REGULAR_EXPRESSION "opend2_drlg_test: skipped")
-    find_program(OPEND2_NODE NAMES node DOC "Node.js 22.6 or later, for the TypeScript tools")
-    if(OPEND2_NODE)
-        # What a client build compiles has nothing of the Pandemonium Event, and 1.14d's empty
-        # functions stay empty in it.
-        add_test(NAME client_stubs_check
-            COMMAND "${OPEND2_NODE}" "${CMAKE_SOURCE_DIR}/OpenD2/tools/lint/client-stubs.mjs" "${CMAKE_SOURCE_DIR}")
-        set_tests_properties(client_stubs_check PROPERTIES LABELS unit)
-    endif()
 endif()
 # The C test against each library. Without the MPQs it checks the API contract only. With them
 # it runs the server and plays joins (POSIX), the character's files kept in a home of its own.

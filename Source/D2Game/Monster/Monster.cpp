@@ -1,3 +1,5 @@
+#include "Source/D2Game/Game/TerrorZones.h"
+#include "Source/D2Game/Game/TerrorZoneRules.h"
 #include "Source/D2Game/Monster/Monster.h"
 #include "Source/D2Client/Game/Game/SGAMEDATA.h"
 #include "Source/D2Client/UI/SkillDesc.h"
@@ -519,6 +521,7 @@ static void __stdcall sInitStats(::SGAMEDATA * pGame, D2RoomStrc * pRoom, D2Mons
       nMonLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pRoom), (eD2Difficulty)nDifficulty, pGame->bExpansion);
     }
 
+    const bool bTerrorized = GAME::TerrorZones::OnMonster(pGame, pRoom, pUnit, &nMonLevel);
     D2Common::Stats::StatsEx::AllocStatListEx(pUnit, 0, (fpStatListExChangeCb)ITEMS::ItemMode::StatsListExFuncCallback, pGame);
     D2Common::Stats::StatsEx::SetUnitStat(pUnit, UNITSTAT_level, nMonLevel, 0);
     D2Common::Stats::StatsEx::SetUnitStat(pUnit, UNITSTAT_monster_playercount, nPlayerCount, 0);
@@ -537,6 +540,9 @@ static void __stdcall sInitStats(::SGAMEDATA * pGame, D2RoomStrc * pRoom, D2Mons
     D2MonStatsInitStrc sMonStats;
     memset(&sMonStats, 0, sizeof(sMonStats));
     D2Common::DATATBLS::MonsterTbls::CalcLevelScaledStats(!pUnit ? -1 : UnitGetClass(pUnit), bMultiplayer, nDifficulty, nMonLevel, 7, &sMonStats);
+    if (bTerrorized) {
+      sMonStats.nExp = GAME::TerrorZones::Rules::Experience(sMonStats.nExp);
+    }
     int nHitpoints = D2Common::Seed::RandomRandomNumberSelector(&pUnit->sSeed, sMonStats.nMaxHP - sMonStats.nMinHP + 1) + sMonStats.nMinHP;
     nHitpoints += D2Common::DATATBLS::DataTbls::D2ApplyPercent(nHitpoints, monLevelData.nPlayerMultiplyer, 100);
     if (nHitpoints >= 0x800000) {

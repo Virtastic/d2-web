@@ -1,21 +1,38 @@
-// Enhancements the player chooses: the passes between a finished picture at the game's size (or, for
+// Enhancements of the picture: the passes between a finished picture at the game's size (or, for
 // the GPU scene, a whole multiple of it) and the canvas. Used by both presenters (present.mjs,
 // scene.mjs). With everything off nothing here runs and the presenters draw as they always have.
 //
 // Nothing is shown that the game did not draw: black stays black, and no pass looks outside the
-// picture.
+// picture. The one exception is "air" (air.mjs), which is off: a mist over what is drawn.
+import { airPipes, createAir } from './air.mjs';
+import { createPipeCache } from './pipes.mjs';
+import { lessened } from './quality.mjs';
 
 // light: the game's coloured light, which the WebGPU renderer takes (renderer.mjs); it is the game's own
 // picture, so it is on unless turned off.
-export const OFF = { upscale: false, sharpen: 0, detail: 1, bloom: 0, crt: false, brightness: 1, contrast: 1, saturation: 1,
-  light: true };
+// colour, sprites, hdr: the renderer's as well. The scene drawn in full colour instead of the game's 256,
+// so that light falls off smoothly and blends are exact; every sprite at twice its size, or four times
+// from 1440p up, enlarged once, which needs a scene detail over 1; and light that adds up to more than
+// white shown as such on a display that can.
+// shadows, contact, relief: what full colour makes possible. Shadows with a soft edge; with those, ground
+// that is darker close to what stands on it; and light that comes from somewhere, so that the side of a
+// thing towards a fire is the brighter one.
+// figures: the colours of people, monsters and things run into each other where they are alike, instead
+// of in steps as large as the game's pixels (sprites that are enlarged only).
+// air: the atmosphere (air.mjs), the renderer's too; in no preset.
+// water: rivers and ponds ripple and catch the light there (full colour; scene-wgsl.mjs).
+// fit: full colour's scene has the pixels it is shown with, "detail" being the most of them to a game's;
+// over: twice as many where that would be under one and a half, for smoother edges.
+// auto: less of them while the graphics card cannot keep up (quality.mjs).
+export const OFF = { auto: true, upscale: false, sharpen: 0, detail: 1, fit: false, over: false, bloom: 0, crt: false, brightness: 1, contrast: 1, saturation: 1,
+  light: true, colour: false, sprites: false, hdr: false, shadows: false, contact: false, relief: false, figures: false, air: 0, water: false };
 export const PRESETS = {
   original: OFF,
   sharp: { ...OFF, upscale: true, sharpen: 0.4 },
-  enhanced: { ...OFF, upscale: true, sharpen: 0.3, detail: 2, bloom: 0.5, contrast: 1.05, saturation: 1.08 },
+  enhanced: { ...OFF, colour: true, sprites: true, hdr: true, shadows: true, contact: true, relief: true, figures: true, water: true, detail: 4, fit: true, over: true,
+    upscale: true, sharpen: 0.2, bloom: 0.5, contrast: 1.05, saturation: 1.05 },
 };
-export const LIMITS = { sharpen: [0, 1], detail: [1, 3], bloom: [0, 1], brightness: [0.7, 1.4], contrast: [0.8, 1.3], saturation: [0, 1.5] };
-const KEY = 'd2enhance';
+export const LIMITS = { sharpen: [0, 1], detail: [1, 4], bloom: [0, 1], brightness: [0.7, 1.4], contrast: [0.8, 1.3], saturation: [0, 1.5], air: [0, 1] };
 
 function clean(from) {
   const out = { ...OFF };
@@ -30,36 +47,39 @@ function clean(from) {
 
 // "enhanced", "sharp,crt", "upscale,sharpen=0.5,x3,bloom": presets first, then single choices.
 export function named(list) {
-  let out = { ...OFF };
+  let out = { ...OFF, auto: false };  // a test draws what it asked for
+  const { auto } = out;
   for (const part of list.split(',').map((p) => p.trim()).filter(Boolean)) {
     const [name, value] = part.split('=');
-    if (name in PRESETS) out = { ...out, ...PRESETS[name] };
-    else if (/^x[123]$/.test(name)) out.detail = Number(name[1]);
+    if (name in PRESETS) out = { ...out, ...PRESETS[name], auto };
+    else if (/^x[123]$/.test(name)) out = { ...out, detail: Number(name[1]), fit: false };
     else if (name in OFF) out[name] = typeof OFF[name] === 'boolean' ? value !== '0' : Number(value ?? 0.5);
     else console.warn(`enhance: "${name}" is not known`);
   }
   return clean(out);
 }
 
-// The player's choices. asked: a test's list, which stands in for the kept ones and is not kept.
+// What is wanted (chosen) and what of it is in use (value): less while quality.mjs says so. A player
+// has "enhanced"; asked is a test's list.
 export function createSettings(asked = null) {
-  let value = { ...OFF };
-  try { value = clean(JSON.parse(localStorage.getItem(KEY))); } catch { /* none kept */ }
-  if (asked !== null) value = named(asked);
+  const chosen = asked === null ? PRESETS.enhanced : named(asked);
   const settings = {
-    value,
+    chosen,
+    value: chosen,
+    level: 0,
     version: 1,
-    set(change) {
-      settings.value = clean({ ...settings.value, ...change });
+    lessen(level) {
+      if (level === settings.level) return;
+      settings.level = level;
+      settings.value = lessened(chosen, level);
       settings.version++;
-      localStorage.setItem(KEY, JSON.stringify(settings.value));
     },
   };
   return settings;
 }
 
 export const changesPicture = (v) => v.upscale || v.sharpen > 0 || v.detail > 1 || v.bloom > 0 || v.crt ||
-  v.brightness !== 1 || v.contrast !== 1 || v.saturation !== 1;
+  v.brightness !== 1 || v.contrast !== 1 || v.saturation !== 1 || v.air > 0;
 
 const QUAD = /* wgsl */ `
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
@@ -76,7 +96,7 @@ const BRIGHT_WGSL = QUAD + /* wgsl */ `
 @group(0) @binding(4) var<uniform> how: vec4f;  // has the world, has the additive draws, source pixels to a game pixel
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let size = vec2f(textureDimensions(source));
-  let uv = p.xy / ceil(size / how.z / 2.0);
+  let uv = p.xy / ceil(size / how.z / 2.0 - 0.01);
   var sum = vec3f(0.0);
   for (var k = 0; k < 4; k++) {
     let at = vec2i(clamp(uv * size + (vec2f(f32(k & 1), f32(k >> 1)) - 0.5) * how.z, vec2f(0.0), size - 1.0));
@@ -130,6 +150,8 @@ struct Look {
 @group(0) @binding(4) var<uniform> look: Look;
 @group(0) @binding(5) var painting: texture_2d<f32>;
 @group(0) @binding(6) var bare: texture_2d<f32>;
+
+override peak: f32 = 1.0;  // the brightest there is, white being 1
 
 // A menu's painting, round and behind what the game drew over its own background (as present.mjs).
 fn painted(p: vec2f) -> vec3f {
@@ -230,7 +252,7 @@ fn picture(texel: vec2f, scale: f32, plain: bool) -> vec3f {
   }
   if (look.bloom > 0.0 && !ui) {
     let light = textureSampleLevel(glow, pick, at, 0.0).rgb * look.bloom * 1.6;
-    c = c + light * (vec3f(1.0) - c);
+    c = c + light * max(vec3f(peak) - c, vec3f(0.0)) / peak;
   }
   if (painting_up) {
     let under = (painted(p.xy + vec2f(-0.25, -0.25)) + painted(p.xy + vec2f(0.25, -0.25)) +
@@ -238,13 +260,16 @@ fn picture(texel: vec2f, scale: f32, plain: bool) -> vec3f {
     c = mix(under, c, over(texel, scale));
   }
   // None of these lifts black.
-  c = clamp(c * look.brightness, vec3f(0.0), vec3f(1.0));
+  c = clamp(c * look.brightness, vec3f(0.0), vec3f(peak));
   if (look.contrast != 1.0) {
+    let over = max(c - 1.0, vec3f(0.0));
+    c = min(c, vec3f(1.0));
     let low = 0.5 * pow(2.0 * c, vec3f(look.contrast));
     let high = 1.0 - 0.5 * pow(2.0 - 2.0 * c, vec3f(look.contrast));
-    c = select(high, low, c < vec3f(0.5));
+    c = select(high, low, c < vec3f(0.5)) + over;
   }
-  c = clamp(mix(vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), c, look.saturation), vec3f(0.0), vec3f(1.0));
+  // Under nothing in a channel is a colour outside sRGB, which a display brighter than white has.
+  c = clamp(mix(vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), c, look.saturation), vec3f(select(0.0, -0.2, peak > 1.0)), vec3f(peak));
   if (look.crt > 0.5) {
     // A soft one: a dimmer gap between the game's lines, a faint colour mask, darker corners. No
     // curve, so the pointer stays where the picture shows it.
@@ -292,9 +317,10 @@ export function createTimer(device, stats) {
         took.forEach((name, i) => {
           const ns = Number(at[2 * i + 1] - at[2 * i]);
           if (ns < 0 || ns > 1e9) return;
-          const sum = stats.passes[name] ??= [0, 0];
+          const sum = stats.passes[name] ??= [0, 0, 0];  // in all, passes, the longest
           sum[0] += ns / 1e6;
           sum[1]++;
+          sum[2] = Math.max(sum[2], ns / 1e6);
         });
         slot.to.unmap();
         free.push(slot);
@@ -303,24 +329,26 @@ export function createTimer(device, stats) {
   };
 }
 
-export function createEnhancer(device, format, settings, timer) {
-  const pipeline = (code, target) => {
+// format: the canvas's, unless draw() is told another.
+export function createEnhancer(device, format, settings, timer, cache = createPipeCache(device)) {
+  const whole = (code, target, constants = {}) => () => {
     const module = device.createShaderModule({ code });
-    return device.createRenderPipeline({
-      layout: 'auto', vertex: { module, entryPoint: 'vs' },
-      fragment: { module, entryPoint: 'fs', targets: [{ format: target }] },
-    });
+    return { layout: 'auto', vertex: { module, entryPoint: 'vs' },
+      fragment: { module, entryPoint: 'fs', targets: [{ format: target }], constants } };
   };
+  const BRIGHT = ['enhance bright', whole(BRIGHT_WGSL, 'rgba8unorm')];
+  const BLUR = ['enhance blur', whole(BLUR_WGSL, 'rgba8unorm')];
+  const final = (onto, bright) => [`enhance final ${onto} ${bright}`, whole(FINAL_WGSL, onto, { peak: bright ? 1.6 : 1 })];
   let pipes = null;  // made when something is first chosen
   const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const uniform = (size) => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
   let none = null;    // stands in for the world, the additive draws and the glow
   let chain = null;   // the glow's textures, for one game size
+  let atmosphere = null;  // air.mjs, once chosen
 
   function make() {
-    pipes = { bright: pipeline(BRIGHT_WGSL, 'rgba8unorm'), blur: pipeline(BLUR_WGSL, 'rgba8unorm'),
-      final: pipeline(FINAL_WGSL, format), look: uniform(96), how: uniform(16) };
+    pipes = { bright: cache.get(...BRIGHT), blur: cache.get(...BLUR), look: uniform(96), how: uniform(16) };
     none = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage }).createView();
   }
 
@@ -341,28 +369,51 @@ export function createEnhancer(device, format, settings, timer) {
     return chain;
   }
 
-  function pass(encoder, name, view, pipe, entries) {
+  // more: what else is drawn over it in the same pass.
+  function pass(encoder, name, view, pipe, entries, more) {
     const p = encoder.beginRenderPass({ timestampWrites: timer.writes(name),
       colorAttachments: [{ view, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
     p.setPipeline(pipe);
     p.setBindGroup(0, Array.isArray(entries) ? device.createBindGroup({ layout: pipe.getBindGroupLayout(0),
       entries: entries.map((resource, binding) => ({ binding, resource })) }) : entries);
     p.draw(3);
+    more?.(p);
     p.end();
   }
 
   return {
     settings,
+    // What the choices v draw with, made ahead for a canvas of this format.
+    prepare: (v, onto, bright) => (changesPicture(v) ? Promise.all([cache.ready(...BRIGHT), cache.ready(...BLUR), cache.ready(...final(onto, bright)),
+      ...(v.air > 0 ? Object.values(airPipes(device, onto)).map((pipe) => cache.ready(...pipe)) : [])]) : null),
     // Whether the presenter is to draw through here.
     active: () => changesPicture(settings.value),
     // Whether the game is to mark where its world ends and the panels begin.
-    wantsWorld: () => settings.value.upscale || settings.value.bloom > 0,
+    wantsWorld: () => settings.value.upscale || settings.value.bloom > 0 || settings.value.air > 0,
+    // Whether the standing picture is to be drawn again, for what moves in it (draw with air.again).
+    animates: (now) => settings.value.air > 0 && !!atmosphere?.due(now),
     // source: a view of the picture, size: its pixels; game: the game's size; world: the picture
     // before panels and text, or null; added: the additive draws, or null; scene: the picture is
     // the GPU scene's; view: viewValues()'s; target: the canvas's view; painting: a menu's
-    // { view, ox, oy, s, sy, bare } (bare: the picture before anything was drawn over its background).
-    draw(encoder, { source, size, game, world = null, added = null, scene = false, view, target, painting = null }) {
+    // { view, ox, oy, s, sy, bare } (bare: the picture before anything was drawn over its background);
+    // format: the target's; bright: it shows more than white; air: { canvas: its size, place: the
+    // camera's in the world, or null, again: the picture is the one drawn last }.
+    draw(encoder, args) {
       if (!pipes) make();
+      const v = settings.value;
+      const { source, size, game, world, added, scene, view, target, air, format: onto = format } = args;
+      if (!(v.air > 0 && scene && world && added && air)) {
+        atmosphere?.drop();
+        this.picture(encoder, args);
+        return;
+      }
+      (atmosphere ??= createAir(device, pass, cache)).draw(encoder, { ...air, source, world, added, size, game, target,
+        rect: [view[0], view[1], view[2], view[3]], format: onto, amount: v.air },
+        (into) => this.picture(encoder, { ...args, target: into }));
+    },
+    // The finished picture, as draw() takes it, without the atmosphere.
+    picture(encoder, { source, size, game, world = null, added = null, scene = false, view, target, painting = null,
+      format: onto = format, bright = false }) {
       const v = settings.value;
       let glow = none;
       // Without the GPU scene and without the world's mark there is no telling text from light.
@@ -382,7 +433,7 @@ export function createEnhancer(device, format, settings, timer) {
         bloom, v.crt ? 1 : 0, v.brightness, v.contrast,
         v.saturation, world ? 1 : 0, painting ? 1 : 0, 0,
         painting?.ox ?? 0, painting?.oy ?? 0, painting?.s ?? 1, painting?.sy ?? 1]));
-      pass(encoder, 'final', target, pipes.final, [source, world ?? none, glow, sampler, { buffer: pipes.look },
+      pass(encoder, 'final', target, cache.get(...final(onto, bright)), [source, world ?? none, glow, sampler, { buffer: pipes.look },
         painting?.view ?? none, painting?.bare ?? none]);
     },
   };

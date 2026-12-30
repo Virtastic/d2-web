@@ -97,6 +97,8 @@ void __stdcall ClearChatMessagesThunk();
 void __stdcall FreeTextBox(struct D2TextBoxStrc * pTextBox);
 void __stdcall InitTextDisplaySettings();
 void __stdcall FreeAllScreenMessages(struct D2ScreenMessageListStrc * pList);
+// The messages on screen now, oldest first (a script reads them).
+const struct ScreenMessage_t * ScreenMessages();
 void __fastcall SetTextDisplayMode(int32_t nDisplayMode);
 int __fastcall GetScrollTextLineY(int nValue);
 void __fastcall DrawTextBoxAtPosition(struct D2TextBoxStrc * pTextBox, int32_t nScreenX, int32_t nScreenY);

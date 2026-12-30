@@ -150,7 +150,7 @@ bool BinCharacter(const std::string& sAccount, const std::string& sName) {
     }
     const std::string sFile = Lower(sName) + ".d2s";
     const std::string sFrom = "chars/" + Lower(sAccount) + "/" + sFile;
-    if (!Exists(sFrom)) {
+    if (!RecoverSaves("chars/" + Lower(sAccount)) || !Exists(sFrom)) {
         return false;
     }
     const std::string sId = Open("character", sAccount, sName);
@@ -159,6 +159,16 @@ bool BinCharacter(const std::string& sAccount, const std::string& sName) {
     }
     if (!Move(sFrom, "bin/" + sId + "/" + sFile)) {
         Remove("bin/" + sId);
+        return false;
+    }
+    /* Its own stash pages after it: a stop in between leaves them in place, where the character
+       finds them when it is brought back. */
+    const std::string sPages = Lower(sName) + ".d2x";
+    const std::string sFromPages = "chars/" + Lower(sAccount) + "/" + sPages;
+    if (Exists(sFromPages) && !Move(sFromPages, "bin/" + sId + "/" + sPages)) {
+        if (Move("bin/" + sId + "/" + sFile, sFrom)) {
+            Remove("bin/" + sId);
+        }
         return false;
     }
     FreeName(sName, sAccount);
@@ -175,6 +185,10 @@ bool BinAccount(const std::string& sAccount) {
         return false;
     }
     const std::string sEntry = "bin/" + sId;
+    if (!RecoverSaves("chars/" + sLower)) {
+        Remove(sEntry);
+        return false;
+    }
     /* The bans of the address end with the account; the ban of the account, with its end and
        reason, is kept with it. */
     const std::string sBan = Banned(sAccount) ? ReadAccountFile(sAccount, ".banned") : std::string();
@@ -271,7 +285,9 @@ std::string BinRestore(const std::string& sId) {
         if (!LeaveEndedSeason(sEntry + "/" + sName + ".d2s") || !Folder(sFolder) || !WriteNew("names/" + sName, sLower)) {
             return sFailed;
         }
-        if (!Move(sEntry + "/" + sName + ".d2s", sFolder + "/" + sName + ".d2s")) {
+        const std::string sPages = sName + ".d2x";
+        if ((Exists(sEntry + "/" + sPages) && !Move(sEntry + "/" + sPages, sFolder + "/" + sPages)) ||
+            !Move(sEntry + "/" + sName + ".d2s", sFolder + "/" + sName + ".d2s")) {
             unlink(Data("names/" + sName).c_str());
             return sFailed;
         }
@@ -293,6 +309,9 @@ std::string BinRestore(const std::string& sId) {
         if (!LeaveEndedSeason(sPath)) {
             return sFailed;
         }
+    }
+    if (Exists(sEntry + "/chars") && !LeaveEndedSeasonStash(sEntry + "/chars")) {
+        return sFailed;
     }
     rmdir(Data(sFolder).c_str()); /* an empty one, if any */
     if (Exists(sEntry + "/chars") && !Move(sEntry + "/chars", sFolder)) {

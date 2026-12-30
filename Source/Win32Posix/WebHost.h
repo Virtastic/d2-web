@@ -13,9 +13,10 @@ void WebHost_Start(void);
 // The width the page's window asks for (web/shape.mjs), or the one in use when it asks for none.
 int WebHost_WantedWidth(void);
 
-// Takes a width (WideScreen.h) and tells the page it is in use. The game's thread, between frames,
-// and in a game only with everything that was laid out for the width before (ClientModeInGame.cpp).
-void WebHost_TakeWidth(int nWidth);
+// Takes a width and a height (WideScreen.h) and tells the page they are in use. The game's thread,
+// between frames, and in a game only with everything that was laid out for the size before
+// (ClientModeInGame.cpp).
+void WebHost_TakeShape(int nWidth, int nHeight);
 
 // Runs what the page's thread has queued for this one: SDL's input callbacks arrive that way.
 void WebHost_RunQueued(void);
@@ -43,6 +44,10 @@ void WebHost_Present(const WebFrame& tFrame);
 
 // The page's tab is hidden: nothing it would show is looked at.
 bool WebHost_PageHidden(void);
+
+// The player's loot settings (D2Client/UI/LootFilter.cpp): bit 0, pick gold up by walking over it; the
+// other bits change with every new text of the filter, which the page has then left in /loot.txt.
+uint32_t WebHost_Loot(void);
 
 // The time in its video of the picture about to be presented, and the video's length; a negative
 // time: no video. The page sets it beside the sound it is playing, to measure how far apart they are.

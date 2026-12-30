@@ -17,8 +17,9 @@
   <button id="fullscreen" type="button">Full screen</button>
   <button id="scaling" type="button">Whole pixels</button>
   <button id="widescreen" type="button">Widescreen</button>
+  <button id="taller" type="button" title="A higher view shows more of the world. On Battle.net only where the server allows it.">View: 600 lines</button>
   <button id="saves" type="button">Characters</button>
-  <button id="enhancements" type="button" aria-expanded="false">Enhancements</button>
+  <button id="loot" type="button">Loot</button>
   <a class="button" href="https://github.com/Virtastic/d2-web" target="_blank" rel="noopener">Source</a>
   <button id="menu" type="button" aria-label="Page menu" aria-expanded="false">≡</button>
 </div>
@@ -32,13 +33,36 @@
     <div><input id="saves-link" readonly aria-label="Link to your characters"><button id="saves-copy" type="button">Copy</button></div>
   </details>
   <p id="saves-note" role="status"></p>
-  <label class="button">Import a character<input id="saves-import" type="file" accept=".d2s"></label>
+  <p><label><input id="saves-stash" type="checkbox"> More stash pages, and a stash your characters share</label></p>
+  <p><label><input id="saves-ladder" type="checkbox"> Ladder runewords, such as Spirit and Insight</label></p>
+  <p><label><input id="saves-pandemonium" type="checkbox"> Pandemonium Event: in Hell, the keys and Uber Tristram</label></p>
+  <p><label><input id="saves-charms" type="checkbox"> Charms that break immunities, from the hardest areas of Hell</label></p>
+  <p><label><input id="saves-terror" type="checkbox"> Terror Zones, once you have beaten Baal: every 30 minutes other areas have monsters of your level</label><br>These five are for single player. On Battle.net the server decides.</p>
+  <label class="button">Import files<input id="saves-import" type="file" accept=".d2s,.d2x,.sss" multiple></label>
   <button id="saves-close" type="button">Close</button>
+</dialog>
+<dialog id="loot-dialog" aria-labelledby="loot-title">
+  <h2 id="loot-title">Loot</h2>
+  <p><label><input id="loot-gold" type="checkbox"> Pick up gold as you walk over it</label><br>On Battle.net this works where the server allows it, from your next game.</p>
+  <p><label>Loot filter <select id="loot-filter">
+    <option value="off">Off</option>
+    <option value="tidy">Tidy</option>
+    <option value="strict">Strict</option>
+    <option value="own">Your own</option>
+  </select></label></p>
+  <p>The filter works only where the item names shown with Alt do not all fit on the screen: it leaves some out, so that there is room for the others. The names stay the game’s own. Quest items are never left out.</p>
+  <textarea id="loot-text" rows="12" spellcheck="false" aria-label="The filter’s rules" hidden></textarea>
+  <p id="loot-note" role="status"></p>
+  <p id="loot-rules"></p>
+  <ul id="loot-trouble"></ul>
+  <button id="loot-copy" type="button" hidden>Copy into Your own</button>
+  <label id="loot-import-label" class="button" hidden>Import a file<input id="loot-import" type="file" accept=".filter,.cfg,.txt"></label>
+  <button id="loot-close" type="button">Close</button>
 </dialog>
 <dialog id="saves-choice" aria-labelledby="saves-choice-name">
   <form method="dialog">
     <h2 id="saves-choice-name"></h2>
-    <p>This character was played on both sides since they last met. Which one goes on? The other is replaced.</p>
+    <p id="saves-choice-what"></p>
     <button value="there" id="saves-choice-there"></button>
     <button value="here" id="saves-choice-here"></button>
   </form>

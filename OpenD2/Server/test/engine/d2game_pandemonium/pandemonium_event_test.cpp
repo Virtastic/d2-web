@@ -1,10 +1,10 @@
-// The Pandemonium Event around its bosses (OpenD2/Server/PandemoniumEvent.cpp) on the engine: the
+// The Pandemonium Event around its bosses (D2Game/Quests/PandemoniumEvent.cpp) on the engine: the
 // cube's keys and organs from Harrogath, the bosses the levels are made with, the reward of the third
 // death, two games at once, and the original game's behaviour while the event is off.
 #include "OpenD2/Server/test/engine/d2game_quests/quests_a4_fixture.h"
 #include "OpenD2/Server/test/engine/engine_world.h"
 
-#include "OpenD2/Server/PandemoniumEvent.h"
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 #include "Source/D2Common/D2RoomExStrc.h"
 #include "Source/D2Common/D2RoomStrc.h"
 #include "Source/D2Common/Drlg/D2DrlgLevelStrc.h"

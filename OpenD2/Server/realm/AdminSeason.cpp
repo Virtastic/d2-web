@@ -67,6 +67,7 @@ struct Change {
     std::deque<std::string> aAccounts;
     std::string sAccount;
     std::vector<std::string> aNames; /* of that account, still to see to */
+    bool bPages = false;             /* its ladder stash pages too */
     size_t nAll = 0;
     int64_t nWaitMs = 0;
     uint32_t nData = 0; /* DataGeneration() when it was opened */
@@ -212,6 +213,24 @@ Done Convert(int nId, const std::string& sAccount, const std::string& sName) {
         ? DONE : FAILED;
 }
 
+/* The ladder's shared stash pages of an account are put aside and added to the others, at once or,
+   while a character holds those, when they are next loaded. */
+Done ConvertPages(int nId, const std::string& sAccount) {
+    if (SharedStashHeld(sAccount, 2) || SharedStashHeld(sAccount, 3)) {
+        return BUSY;
+    }
+    const std::string sFolder = "chars/" + sAccount;
+    if (!SetAsideLadderStash(sFolder, nId)) {
+        return FAILED;
+    }
+    for (int nHardcore = 0; nHardcore < 2; nHardcore++) {
+        if (!SharedStashHeld(sAccount, nHardcore) && !MergeEndedStash(sFolder, nHardcore != 0)) {
+            return FAILED;
+        }
+    }
+    return DONE;
+}
+
 /* The standings from the rows, then the next season. */
 bool Finish(const Season& tEnding) {
     const Season tOld = Current();
@@ -290,6 +309,21 @@ void Advance() {
     bool bDid = false;
     do {
         if (gtChange.aNames.empty()) {
+            if (gtChange.bPages) {
+                const Done nDone = ConvertPages(tEnding.nId, gtChange.sAccount);
+                if (nDone == BUSY) {
+                    gtChange.nWaitMs = NowMs() + 1000;
+                    return;
+                }
+                if (nDone == FAILED) {
+                    Fail("The stash pages of " + gtChange.sAccount + " cannot be written.", 1000);
+                    return;
+                }
+                Going();
+                gtChange.bPages = false;
+                bDid = true;
+                continue;
+            }
             if (gtChange.aAccounts.empty()) {
                 if (bDid) {
                     break; /* the end has a tick to itself */
@@ -309,6 +343,7 @@ void Advance() {
             }
             gtChange.sAccount = sAccount;
             gtChange.aNames = aNames;
+            gtChange.bPages = true;
             gtChange.aAccounts.pop_front();
             continue;
         }
@@ -434,6 +469,26 @@ bool OfEndedSeason(const std::string& sPath) {
 }
 
 bool LeaveEndedSeason(const std::string& sPath) { return !OfEndedSeason(sPath) || EndLadder(sPath); }
+
+/* The same for a folder's ladder stash pages; they are added to the others when next loaded. */
+bool LeaveEndedSeasonStash(const std::string& sFolder) {
+    Season tSeason;
+    const bool bChanging = Load("seasons/journal", tSeason);
+    if (!bChanging) {
+        tSeason = Current();
+    }
+    if (!RecoverSaves(sFolder)) {
+        return false;
+    }
+    for (const char* szFile : {"/ladder.sss", "/ladder-hardcore.sss"}) {
+        std::string s;
+        int64_t nSaved = 0;
+        if (ReadDataFile(sFolder + szFile, s, nSaved) && nSaved <= tSeason.nStarted) {
+            return SetAsideLadderStash(sFolder, std::max(tSeason.nId - (bChanging ? 0 : 1), 1));
+        }
+    }
+    return true;
+}
 
 bool SeasonStuck() { return SeasonChanging() && gtChange.nFailingMs && NowMs() - gtChange.nFailingMs >= kStuckMs; }
 

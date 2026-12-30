@@ -283,6 +283,12 @@ says where they are. `d2-host uninstall --delete-accounts` deletes all of that. 
 | `D2_ASSETS` | `hosted` | `hosted`: players read your game archives through the page. `own`: each player chooses the files of their own copy, which stay on their computer; of your folder only `patch_d2.mpq` and the title screen's pictures are served |
 | `D2_ACCESS` | see *Who gets in* | `invited` or `open` |
 | `D2_SAVES` | `server` with hosted files, `browser` with `own` | where single-player characters are saved |
+| `D2_STASH` | `0` | `1`: single-player characters of the expansion get more stash pages and a stash they share. A player can switch it either way under *Characters*. For the realm it is a rule on the admin page |
+| `D2_AUTO_GOLD` | `0` | `1`: single-player characters pick up the gold they walk over. A player can switch it either way under *Loot* |
+| `D2_LADDER_ITEMS` | `0` | `1`: the runewords of ladder games work in single player, whose games have the ladder's unique items and cube recipes in any case. A player can switch it either way under *Characters*. For the realm a rule on the admin page has all three in every game |
+| `D2_PANDEMONIUM` | `0` | `1`: single-player games have the Pandemonium Event (the keys and Uber Tristram, in Hell). Switched in the same places |
+| `D2_IMMUNITY_CHARMS` | `0` | `1`: single-player games have six rare grand charms the original lacks, which break monsters' immunities and weaken their carrier. The hardest areas of Hell and its Terror Zones drop them. Switched in the same places |
+| `D2_TERROR_ZONES` | `1` | `0`: single-player games have no Terror Zones. The original lacks them: once a character has beaten Baal, every 30 minutes another group of areas has monsters of that character's level, which give a quarter more experience. Switched in the same places |
 | `D2_USER_HEADER` | none | the request header in which your proxy's sign-in names the player |
 | `D2_TRUSTED_PROXY` | none | address of your TLS proxy as the server sees it, comma separated |
 | `D2_REALM` | `on` | the Battle.net realm and its game server |

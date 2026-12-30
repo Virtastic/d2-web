@@ -12,6 +12,7 @@ These parts keep their own licences:
   3rdparty/doctest                doctest, MIT licence; the tests only
   web/door/vendor/libarchive      libarchive.js, MIT licence, with libarchive's BSD licence
   web/freeres                     panel art of SGD2FreeRes by Mir Drualga, AGPL v3 with additional permissions
+  web/scene-wgsl.mjs, enlarging   follows xBR by Hyllian, MIT licence, and xBRZ by Zenju, GPL v3
 
 Fetched when it is built, not kept here:
 

@@ -1,0 +1,13 @@
+# What 11a-ladder-items.txt made is still hers with the setting off: the setting is about making and
+# finding the ladder's items, not about having them. The profile of 11a's run.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 60
+20100 expect word:crs:inv == 1
+20200 expect n:r24:inv == 1
+20300 expect n:r23:inv == 0
+20400 end

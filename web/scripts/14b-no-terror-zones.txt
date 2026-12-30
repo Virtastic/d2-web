@@ -1,0 +1,22 @@
+# As 14a-terror-zones.txt without the setting: nothing is said, and Blood Moor's monsters are of the
+# original's level, too far below hers to give a character of level 80 any experience.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+# The difficulty: Normal.
+20500 down 400 280
+20650 up 400 280
+21500 waitfor ingame
+22000 timeout 300
+22100 expect area == 1
+24000 expect terror == -1
+50000 expect terror == -1
+50100 travel 2
+50200 expect area == 2
+50300 mark
+50400 kill 3
+50500 state killed
+50600 expect exp == mark
+50700 end

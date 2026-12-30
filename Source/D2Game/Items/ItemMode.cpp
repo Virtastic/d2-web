@@ -47,6 +47,7 @@
 #include "Source/D2Game/Game/SCmd.h"
 #include "Source/D2Game/Game/Targets.h"
 #include "Source/D2Game/Items/Items/Drop.h"
+#include "Source/D2Game/Items/LadderItems.h"
 #include "Source/D2Game/Player/Player.h"
 #include "Source/D2Game/Player/PlayerPets.h"
 #include "Source/D2Game/Player/PlayerTrade.h"
@@ -5115,7 +5116,7 @@ BOOL __fastcall PutItemInItem(::SGAMEDATA * pGame, D2UnitStrc * pUnit, DWORD nIt
       D2Common::Stats::StatsEx::ItemUpdateStatsAfterSocketing(pSocketable, pContainer);
       D2Common::Units::ChangeAnimMode(pSocketable, 6);
       D2RuneTableStrc* pRuneTable = D2Common::ITEMS::Items::CalcRunewordByItem(pContainer);
-      if (pRuneTable && (pRuneTable->server && pGame->eGameType != GAMETYPE_SINGLEPLAYER || !pRuneTable->server)) {
+      if (pRuneTable && (pRuneTable->server && (pGame->eGameType != GAMETYPE_SINGLEPLAYER || LadderItems::Everywhere()) || !pRuneTable->server)) {
         D2Common::ITEMS::ItemMods::RollRunewordMostlikely(pContainer, pSocketable, 0);
         Items::Drop::RefreshDurability(pGame, pContainer);
         Items::Drop::RefreshQuantity(pGame, pContainer);

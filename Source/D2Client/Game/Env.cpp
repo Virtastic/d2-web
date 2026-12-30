@@ -17,6 +17,9 @@
 #include "Source/D2Headers/d2_platform.h"
 #include "Source/D2Client/Game/Env.data.h"
 #include "Source/D2Client/Game/Game.data.h"
+#include "Source/D2Client/Game/SmoothFrames.h"
+
+#include <vector>
 
 static uint32_t gnBlizzardSoundPlayed = 0x1;
 static int DC6_UncompOverlays_bubble_FrameCount[4] = {};
@@ -538,6 +541,16 @@ static void __stdcall sGetLightingTint(int nIntensity, uint8_t * pOutTint, uint8
     exit(-1);
 }
 
+// How far each particle came in the last tick, for the frames between ticks (SmoothFrames.h).
+static std::vector<POINT> gaParticleSteps;
+
+static void sParticleStep(int nIndex, int nX, int nY) {
+    if ((size_t)nIndex >= gaParticleSteps.size()) {
+      gaParticleSteps.resize(nIndex + 1);
+    }
+    gaParticleSteps[nIndex] = {nX, nY};
+}
+
 static void sSpawnParticle(D2SeedStrc * pSeed) {
     const int nSlot = Fog::Src::DataArrays::GetMissileField(pEnvironmentParticles);
     if (nSlot == -1) {
@@ -545,6 +558,7 @@ static void sSpawnParticle(D2SeedStrc * pSeed) {
     }
 
     D2WeatherParticleStrc* pParticle = &((D2WeatherParticleStrc*)pEnvironmentParticles->pData)[(short int)(nSlot >> 0x10)];
+    sParticleStep((short int)(nSlot >> 0x10), 0, 0);
     pParticle->nDying = 0;
     pParticle->nPosX = D2Game::Seed::RollBetweenMinAndMax(pSeed, 0, UI::ui::ScreenSizeX);
     pParticle->nMaxY = D2Game::Seed::RollBetweenMinAndMax(pSeed, 0x28, UI::Inv::ScreenSizeY - 0x57);
@@ -615,7 +629,9 @@ void __stdcall UpdateParticles(D2SeedStrc * pSeed) {
       if (pParticleData->nFlags) {
         fScaledSpeed = (float)(int)((float)pParticleData->nSpeed * fDepthFactor);
         nXDrift = (int)(Fog::MathSinTableF32GetOffset(gnWeatherParticleOffsetYModulo) * fScaledSpeed);
-        pParticleData->nPosY += (int)(Fog::MathSinTableF32Get(gnWeatherParticleOffsetYModulo) * fScaledSpeed) - gnCameraWorldDeltaY;
+        const int nStepY = (int)(Fog::MathSinTableF32Get(gnWeatherParticleOffsetYModulo) * fScaledSpeed) - gnCameraWorldDeltaY;
+        bool bNew = false;
+        pParticleData->nPosY += nStepY;
         if (pParticleData->nPosY > pParticleData->nMaxY) {
           pParticleData->nDying = 1;
         }
@@ -625,6 +641,7 @@ void __stdcall UpdateParticles(D2SeedStrc * pSeed) {
             if (pEnvironmentParticles->nUsedCount < gnWeatherParticleState) {
               sSpawnParticle(pSeed);
             }
+            bNew = true;
           } else {
             pParticleData->nSpeed = 0;
             nXDrift = 0;
@@ -637,6 +654,9 @@ void __stdcall UpdateParticles(D2SeedStrc * pSeed) {
           }
 
           pParticleData->nPosX += nXDrift - gnCameraWorldDeltaX;
+          if (!bNew) {
+            sParticleStep(nIndex, nXDrift - gnCameraWorldDeltaX, nStepY);
+          }
           if (pParticleData->nPosX >= UI::ui::ScreenSizeX) {
             pParticleData->nPosX -= UI::ui::ScreenSizeX;
           }
@@ -732,6 +752,8 @@ void __stdcall DrawParticles() {
         continue;
       }
 
+      const POINT tStep = (size_t)nIndex < gaParticleSteps.size() ? gaParticleSteps[nIndex] : POINT{0, 0};
+      const GAME::SmoothFrames::WeatherScope tWeather(nWeatherParticleCountAct5 ? Win32Posix::Weather::Snow : Win32Posix::Weather::Rain, nIndex, tStep.x, tStep.y);
       if (nWeatherParticleCountAct5) {
         if (pParticleData->nPosX >= nClipLeft && pParticleData->nPosX < nClipRight && pParticleData->nPosY >= 0 && pParticleData->nPosY < nMaxY && pParticleData->nLineIndex < 8 && pParticleData->nLineIndex >= 0) {
           D2WeatherLineOffsetStrc* pLineOffset = &gaWeatherLineOffsets[pParticleData->nLineIndex];

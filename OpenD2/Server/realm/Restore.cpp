@@ -30,6 +30,7 @@
 #include "Games.h"
 #include "Realm.h"
 #include "Store.h"
+#include "Source/D2Game/Player/StashFile.h"
 
 namespace Realm {
 
@@ -244,8 +245,15 @@ bool DataPath(const std::string& sPath, uint64_t nSize) {
         if (bFolder) {
             return a.size() == 1 || (a.size() == 2 && AccountWord(a[1]));
         }
-        return a.size() == 3 && AccountWord(a[1]) && Ends(a[2], ".d2s") &&
-            CharacterWord(a[2].substr(0, a[2].size() - 4)) && nSize <= 8192;
+        if (a.size() != 3 || !AccountWord(a[1])) {
+            return false;
+        }
+        if (SharedStashName(a[2])) {
+            return nSize <= D2Game::PLAYER::StashFile::kFileBytesMax;
+        }
+        const bool bPages = Ends(a[2], ".d2x");
+        return (bPages || Ends(a[2], ".d2s")) && CharacterWord(a[2].substr(0, a[2].size() - 4)) &&
+            nSize <= (bPages ? D2Game::PLAYER::StashFile::kFileBytesMax : 8192);
     }
     if (sTop == "names") {
         return bFolder ? a.size() == 1 : a.size() == 2 && CharacterWord(a[1]) && nSize <= 15;
@@ -478,6 +486,9 @@ std::string Restore::Swap() {
             }
         }
         In("chars/" + sAccount);
+        if (!LeaveEndedSeasonStash(".restore/new/chars/" + sAccount)) {
+            return "The backup could not be unpacked. Nothing was changed.";
+        }
         for (const std::string& s : Saves(sNew, sAccount)) {
             const std::string sPath = sNew + "/names/" + s;
             unlink(sPath.c_str());

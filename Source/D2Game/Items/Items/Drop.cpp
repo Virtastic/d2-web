@@ -1,3 +1,4 @@
+#include "Source/D2Game/Game/TerrorZones.h"
 #include "Source/D2Game/Items/Items/Drop.h"
 #include "Source/D2Client/Game/Game/SGAMEDATA.h"
 #include "Source/D2Client/Unit/Item.h"
@@ -5,11 +6,13 @@
 #include "Source/D2Common/D2UnitStrc.h"
 #include "Source/D2Common/Unit.h"
 #include "Source/D2Common/D2ParsedTreasureClassStrc.h"
+#include "Source/D2Common/Items/ImmunityCharmRows.h"
 #include "Source/D2Game/Game/Clients.h"
 #include "Source/D2Game/Game/Event.h"
 #include "Source/D2Game/Game/SCmd.h"
 #include "Source/D2Game/Game/Server.h"
 #include "Source/D2Game/Items/ItemMode.h"
+#include "Source/D2Game/Items/LadderItems.h"
 #include "Source/D2Game/Player/Player.h"
 #include "Source/D2Game/Player/PlayerModes.h"
 #include "Source/D2Game/Quests/QUESTS.h"
@@ -494,13 +497,21 @@ BOOL __stdcall RollUniqueItem(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2ItemGen
       return 1;
     }
 
+    // An immunity charm is asked for by its row and is in none of the rolls below.
+    if (D2Common::ITEMS::ImmunityCharmRows::KindOf((int32_t)pItemGenContext->dwFileIndex - 1) >= 0) {
+      D2Common::ITEMS::Items::SetItemDataFileIndex(pUnit, pItemGenContext->dwFileIndex - 1);
+      D2Common::ITEMS::Items::EditItemDataItemFlag(pUnit, ITEMFLAG_IDENTIFIED, 0);
+      D2Common::ITEMS::ItemMods::ApplyRuneAndGemStats(3, nullptr, pUnit, nullptr, 0, 0);
+      return 1;
+    }
+
     D2UniqueItemsTxt* pUniqueItemsTxt = D2Common::ITEMS::Items::sgptDataTable->pTxtUniqueItems;
     if (!wItemVersion) {
       for (int nUniqueIdx = 0; nUniqueIdx < D2Common::ITEMS::Items::sgptDataTable->nTxtUniqueItemsSize; nUniqueIdx++) {
         D2UniqueItemsTxt* pRecord = &D2Common::ITEMS::Items::sgptDataTable->pTxtUniqueItems[nUniqueIdx];
         if ((uint16_t)pRecord->version < 100) {
           if (pRecord->aFlagBytes[0] & Fog::BitBuffer::gadwBitMasks[0]) {
-            if (*pnGameType != SGAMETYPE_BNET_HOST || pGame->eGameType != GAMETYPE_SINGLEPLAYER || !(pRecord->aFlagBytes[0] & Fog::BitBuffer::gadwBitMasks[3])) {
+            if (*pnGameType != SGAMETYPE_BNET_HOST || pGame->eGameType != GAMETYPE_SINGLEPLAYER || !(pRecord->aFlagBytes[0] & Fog::BitBuffer::gadwBitMasks[3]) || LadderItems::Everywhere()) {
               if (pItemsTxt->dwCode == pRecord->dwItemCode) {
                 if (!sCheckUniqueBitmask(pGame, nUniqueIdx) || pItemsTxt->bQuest) {
                   D2Common::ITEMS::Items::SetItemDataFileIndex(pUnit, nUniqueIdx);
@@ -527,7 +538,7 @@ BOOL __stdcall RollUniqueItem(::SGAMEDATA * pGame, D2UnitStrc * pUnit, D2ItemGen
       if (!(Fog::BitBuffer::gadwBitMasks[0] & pUniqueItemsTxt->aFlagBytes[0]) || pItemsTxt->dwCode != pUniqueItemsTxt->dwItemCode) {
         continue;
       }
-      if (GAME_IsSinglePlayer(pGame) && Fog::BitBuffer::gadwBitMasks[3] & pUniqueItemsTxt->aFlagBytes[0]) {
+      if (GAME_IsSinglePlayer(pGame) && Fog::BitBuffer::gadwBitMasks[3] & pUniqueItemsTxt->aFlagBytes[0] && !LadderItems::Everywhere()) {
         continue;
       }
       if (pUniqueItemsTxt->lvl > D2Common::ITEMS::Items::GetItemDataItemLevel(pUnit)) {
@@ -1567,7 +1578,7 @@ int32_t __fastcall GetLevel(D2UnitStrc * pUnit, eD2LevelId eLevel) {
 
     ::SGAMEDATA* pGame;
     pGame = UNIT::SUnit::GetGamePointer(pUnit);
-    nLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(eLevel, pGame->nDifficulty, pGame->bExpansion);
+    nLevel = GAME::TerrorZones::AreaLevel(pGame, eLevel);
     clamp_level:
     if (nLevel <= 1) {
       return 1;
@@ -2282,7 +2293,7 @@ D2UnitStrc * __fastcall CreateItemInstance(::SGAMEDATA * pGame, D2ItemGenContext
 // Operates server-side; uses room seed for RNG.
 D2UnitStrc * __fastcall SpawnRandomItemInRoom(::SGAMEDATA * pGame, D2RoomStrc * pRoom, POINT * pCoords, D2ItemGenContextStrc * pItemGenCtxOut) {
     const eD2LevelId eLevelId = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pRoom);
-    int32_t nItemLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(eLevelId, pGame->nDifficulty, pGame->bExpansion);
+    int32_t nItemLevel = GAME::TerrorZones::AreaLevel(pGame, eLevelId);
     if (nItemLevel > 1) {
       nItemLevel -= 1;
     }
@@ -2334,7 +2345,7 @@ D2UnitStrc * __fastcall SpawnGoldInRoom(::SGAMEDATA * pGame, D2RoomStrc * pRoom,
     D2ItemGenContextStrc sItemGenCtx;
     POINT* pCoordsIn = pCoords;
     eD2LevelId eLevel = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pRoom);
-    int32_t nMonsterLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(eLevel, pGame->nDifficulty, pGame->bExpansion);
+    int32_t nMonsterLevel = GAME::TerrorZones::AreaLevel(pGame, eLevel);
     if (nMonsterLevel > 1) {
       nMonsterLevel--;
     }
@@ -2387,7 +2398,7 @@ D2UnitStrc * __fastcall SpawnArmorItem(::SGAMEDATA * pGame, D2RoomStrc * pRoom, 
     POINT* pCoordsIn = pCoords;
     D2UnitStrc* pSourceUnit = pUnit;
     eD2LevelId eLevelId = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pRoom);
-    int32_t nEffectiveItemLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(eLevelId, pGame->nDifficulty, pGame->bExpansion);
+    int32_t nEffectiveItemLevel = GAME::TerrorZones::AreaLevel(pGame, eLevelId);
     if (nEffectiveItemLevel > 1) {
       nEffectiveItemLevel--;
     }
@@ -2430,7 +2441,7 @@ D2UnitStrc * __fastcall SpawnArmorItem(::SGAMEDATA * pGame, D2RoomStrc * pRoom, 
 // item) if no valid class rolls or no free tile is found.
 D2UnitStrc * __fastcall SpawnWeaponItem(::SGAMEDATA * pGame, D2RoomStrc * pRoom, POINT * pCoords, int32_t nItemTypeFilter, int32_t bSkipRarityRoll, D2UnitStrc * pUnit) {
     const eD2LevelId eLevel = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pRoom);
-    int32_t nItemLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(eLevel, pGame->nDifficulty, pGame->bExpansion);
+    int32_t nItemLevel = GAME::TerrorZones::AreaLevel(pGame, eLevel);
     if (nItemLevel > 1) {
       nItemLevel -= 1;
     }
@@ -2494,7 +2505,7 @@ D2UnitStrc * __fastcall SpawnMiscItem(::SGAMEDATA * pGame, D2RoomStrc * pRoom, P
     if (eLevel != LEVEL_None) {
       _bIsTown = D2Common::DUNGEON::Dungeon::DrlgRoomIsRoomInTown(pRoom);
       if (!_bIsTown) {
-        nEffectiveMonLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(eLevel, pGame->nDifficulty, pGame->bExpansion);
+        nEffectiveMonLevel = GAME::TerrorZones::AreaLevel(pGame, eLevel);
         if (nEffectiveMonLevel > 1) {
           nEffectiveMonLevel--;
         }
@@ -2556,7 +2567,7 @@ static D2_FORCEINLINE int GetLevelInline(D2UnitStrc * pUnit, eD2LevelId eLevel) 
     }
 
     ::SGAMEDATA* pGame = UNIT::SUnit::GetGamePointer(pUnit);
-    int nLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(eLevel, pGame->nDifficulty, pGame->bExpansion);
+    int nLevel = GAME::TerrorZones::AreaLevel(pGame, eLevel);
     return nLevel > 1 ? nLevel : 1;
 }
 
@@ -2988,7 +2999,7 @@ static D2UnitStrc * __stdcall sCreateItemFromClassIdAndQuality(int32_t nItemClas
         D2RoomStrc* pSpawnRoom = D2Common::Units::UnitGetRoom(pUnit);
         eLevelId = D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(pSpawnRoom);
         pUnitGame = UNIT::SUnit::GetGamePointer(pUnit);
-        nItemLevel = D2Common::DATATBLS::LvlTbls::LevelsGetMonLvlForDifficulty(eLevelId, pUnitGame->nDifficulty, pUnitGame->bExpansion);
+        nItemLevel = GAME::TerrorZones::AreaLevel(pUnitGame, eLevelId);
       }
       if (nItemLevel <= 1) {
         nItemLevel = 1;
@@ -3006,6 +3017,16 @@ static D2UnitStrc * __stdcall sCreateItemFromClassIdAndQuality(int32_t nItemClas
     sItemGenCtx.nFlags |= nFlags;
     pNewItem = CreateItemInstance(pGame, &sItemGenCtx, 0);
     return pNewItem;
+}
+
+D2UnitStrc * DropUnique(::SGAMEDATA * pGame, D2UnitStrc * pUnit, int32_t nRow) {
+    int32_t nItemClassId;
+    D2UniqueItemsTxt* pRow = D2Common::DATATBLS::ItemTbls::InvGetUniqueItemsTxtLine(nRow);
+    if (!pRow || !D2Common::DATATBLS::ItemTbls::ConvertItemCodeToClassIdAndGetItemsTxtLine(pRow->dwItemCode, &nItemClassId)) {
+      return nullptr;
+    }
+
+    return sCreateItemFromClassIdAndQuality(nItemClassId, pUnit, pGame, QUALITY_UNIQUE, nRow + 1, 0);
 }
 
 // TC iteration engine. 64-deep stack for nested TCs. NoDrop scales exponentially with party size

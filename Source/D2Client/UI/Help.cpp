@@ -36,17 +36,20 @@ namespace D2Client::UI::Help {
 // Ours: the screen is laid out for 800x600 and points at the control bar, so in a wider view it
 // moves to the middle with it. 0 at 800, and the wide view is only ever resolution 2.
 static int HelpShift() { return D2gfx::D2GFX::GetResolutionMode() == 2 ? WideScreen_PanelShift() : 0; }
+// In a higher view all of it moves down, so that it still points at the bar. For what is placed from
+// the screen's bottom already, the callers take it off again.
+static int HelpShiftY() { return D2gfx::D2GFX::GetResolutionMode() == 2 ? WideScreen_BottomShift() : 0; }
 
 static void DrawHelpImage(D2GfxDataStrc * pGfxData, int32_t nX, int32_t nY, int32_t dwGamma, DRAWMODE eDrawMode, D2GamePalShiftGreenBloodStrc * pPalette) {
-    D2gfx::D2GFX::DrawImage(pGfxData, nX + HelpShift(), nY, dwGamma, eDrawMode, pPalette);
+    D2gfx::D2GFX::DrawImage(pGfxData, nX + HelpShift(), nY + HelpShiftY(), dwGamma, eDrawMode, pPalette);
 }
 
 static void DrawHelpLine(int32_t nXStart, int32_t nYStart, int32_t nXEnd, int32_t nYEnd, BYTE nLineColor, BYTE nAlpha) {
-    D2gfx::D2GFX::DrawLine(nXStart + HelpShift(), nYStart, nXEnd + HelpShift(), nYEnd, nLineColor, nAlpha);
+    D2gfx::D2GFX::DrawLine(nXStart + HelpShift(), nYStart + HelpShiftY(), nXEnd + HelpShift(), nYEnd + HelpShiftY(), nLineColor, nAlpha);
 }
 
 static void DrawHelpText(uint16_t * wszText, int32_t nX, int32_t nY, int32_t dwColor, BOOL bMultiLineCenter) {
-    D2Win::Src::D2WinFont::D2WinFontDrawText(wszText, nX + HelpShift(), nY, dwColor, bMultiLineCenter);
+    D2Win::Src::D2WinFont::D2WinFontDrawText(wszText, nX + HelpShift(), nY + HelpShiftY(), dwColor, bMultiLineCenter);
 }
 
 // The orbs and the skill buttons stand at the view's edges, nAcross from their labels: the line
@@ -121,18 +124,19 @@ void __stdcall DrawBorderClassic() {
     DrawHelpImage(&sGfxData, 0, 0x100, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 1;
     DrawHelpImage(&sGfxData, 0x100, 0x100, -1, DRAW_SOLID, nullptr);
+    const int nBottom = Inv::ScreenSizeY - HelpShiftY();
     sGfxData.nFrameNumber = 2;
-    DrawHelpImage(&sGfxData, 0, Inv::ScreenSizeY - 0x30, -1, DRAW_SOLID, nullptr);
+    DrawHelpImage(&sGfxData, 0, nBottom - 0x30, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 3;
-    DrawHelpImage(&sGfxData, 0x100, Inv::ScreenSizeY - 0x30, -1, DRAW_SOLID, nullptr);
+    DrawHelpImage(&sGfxData, 0x100, nBottom - 0x30, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 4;
     DrawHelpImage(&sGfxData, 0x140, 0x100, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 5;
     DrawHelpImage(&sGfxData, 0x240, 0x100, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 6;
-    DrawHelpImage(&sGfxData, 0x140, Inv::ScreenSizeY - 0x30, -1, DRAW_SOLID, nullptr);
+    DrawHelpImage(&sGfxData, 0x140, nBottom - 0x30, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 7;
-    DrawHelpImage(&sGfxData, 0x240, Inv::ScreenSizeY - 0x30, -1, DRAW_SOLID, nullptr);
+    DrawHelpImage(&sGfxData, 0x240, nBottom - 0x30, -1, DRAW_SOLID, nullptr);
 }
 
 void __stdcall DrawBorderXpac() {
@@ -278,7 +282,7 @@ void __stdcall FreeHelpBorder() {
 
 void __stdcall InputHelpCloseButtonDown(D2UIMouseMsgStrc * pMsg) {
     int nMouseX = pMsg->uLParam.sMousePos.nMouseX - HelpShift();
-    int nMouseY = pMsg->uLParam.sMousePos.nMouseY;
+    int nMouseY = pMsg->uLParam.sMousePos.nMouseY - HelpShiftY();
     if (D2gfx::D2GFX::GetResolutionMode() == 2) {
       if (nMouseX >= 0x2ad && nMouseX <= 0x2cd && nMouseY >= 0x18 && nMouseY <= 0x38) {
         gpHelpCloseButton = 1;
@@ -876,7 +880,7 @@ void __stdcall DrawBackgroundHelpMenu() {
 
 void __stdcall InputHelpCloseButtonUp(D2UIMouseMsgStrc * pMsg) {
     int nMouseX = pMsg->uLParam.sMousePos.nMouseX - HelpShift();
-    int nMouseY = pMsg->uLParam.sMousePos.nMouseY;
+    int nMouseY = pMsg->uLParam.sMousePos.nMouseY - HelpShiftY();
     if (gpHelpCloseButton) {
       if (D2gfx::D2GFX::GetResolutionMode() == 2) {
         if (nMouseX >= 0x2ad && nMouseX <= 0x2cd && nMouseY >= 0x18 && nMouseY <= 0x38) {

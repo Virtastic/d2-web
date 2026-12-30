@@ -1,0 +1,26 @@
+# After 8c-stash-pages.txt, with the same --profile and no --d2s: each page as it was left, and every
+# item once. The run needs --stash.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 300
+20100 expect n:isc:inv == 0
+20200 expect n:tsc:inv == 0
+20300 expect n:isc:stash == 0
+20400 expect n:tsc:stash == 0
+20500 object 267
+20600 waitfor ui 25
+20700 expect stashpage == 1
+20800 expect stashpages == 2
+20900 stashpage next
+21500 expect n:tsc:stash == 1
+21600 expect n:isc:stash == 0
+21700 stashpage shared
+22300 expect stashshared == 1
+22400 expect n:isc:stash == 1
+22500 expect n:tsc:stash == 0
+22600 shot /shots/loaded.bmp
+22700 end

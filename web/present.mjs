@@ -84,8 +84,15 @@ export async function develop({ out, row, width, height, format, resolve, reject
     await out.mapAsync(GPUMapMode.READ);
     const got = new Uint8Array(out.getMappedRange());
     const image = new ImageData(width, height);
+    if (format === 'rgba16float') {
+      // More than white is cut off at white: a PNG has no more.
+      const half = new Float16Array(got.buffer, got.byteOffset, got.byteLength / 2);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width * 4; x++) image.data[y * width * 4 + x] = Math.round(Math.min(1, Math.max(0, half[y * row / 2 + x])) * 255);
+      }
+    }
     const red = format.startsWith('bgra') ? 2 : 0;
-    for (let y = 0; y < height; y++) {
+    for (let y = 0; y < height && format !== 'rgba16float'; y++) {
       for (let x = 0; x < width; x++) {
         const from = y * row + x * 4; const to = (y * width + x) * 4;
         image.data[to] = got[from + red]; image.data[to + 1] = got[from + 1]; image.data[to + 2] = got[from + 2 - red];
@@ -167,7 +174,7 @@ fn drawn(at: vec2i) -> vec4f {
 const BACKGROUNDS = ['trademarkscreenexp', 'gameselectscreenexp', 'characterselectscreenexp', 'charactercreationscreenexp',
   'creditsbckgexpand'];
 export const BARE_WIDTH = 800; export const BARE_HEIGHT = 600;  // the bare background, at the end of a slot
-const WORLD_BYTES = 1400 * 600;                  // the world (WebHost.cpp's aWorld), before it
+const WORLD_BYTES = 1232 * 720;                // the world (WebHost.cpp's aWorld), before it
 
 // The paintings the folder's manifest names, into paintings[n] by the number the game reports:
 // { view, s, sy, ox, oy }, the 800x600 frame's (0, 0) at the painting's (ox, oy) and one of its
@@ -186,7 +193,7 @@ export async function loadPaintings(device, folder, paintings) {
   }));
 }
 
-// enhance: a test's choice of enhancements (enhance.mjs), else the player's kept one. timing: the
+// enhance: a test's list of enhancements (enhance.mjs), else what a player has. timing: the
 // passes are timed on the GPU, where the adapter can.
 export async function createPresenter(canvas, { onLost, enhance = null, timing = false } = {}) {
   if (!navigator.gpu) throw new Error('This browser has no WebGPU.');

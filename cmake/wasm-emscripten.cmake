@@ -33,5 +33,3 @@ set(CMAKE_CXX_LINK_GROUP_USING_RESCAN "LINKER:--start-group" "LINKER:--end-group
 set(CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED TRUE)
 # The same file links the server library's own units into one object, outside CMake's flags.
 set(D2_CROSS_LINK_FLAGS -m64 -pthread)
-# The tests that are node scripts run where CTest does (cmake/tests.cmake), not in the builder image.
-set(OPEND2_NODE node CACHE FILEPATH "Node.js, for the TypeScript tools")

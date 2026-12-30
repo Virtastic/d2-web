@@ -6,6 +6,7 @@
 #include "Source/D2Game/Game/Arena.h"
 #include "Source/D2Game/Game/Event.h"
 #include "Source/D2Game/Game/SCmd.h"
+#include "Source/D2Game/Items/ImmunityCharms.h"
 #include "Source/D2Game/Items/Items/Drop.h"
 #include "Source/D2Game/Missiles/MissilesMode.h"
 #include "Source/D2Game/Monster/Ai/AI.h"
@@ -848,6 +849,9 @@ static int32_t sDamageCalcResistance(D2ResistTableEntry * pEntry, D2DamageContex
     }
 
     nResist = DamageApplyResistPierce(pEntry, pCtx, nResist);
+    if (pCtx->bDefenderIsMonster && pEntry->eResistStat != ~UNITSTAT_strength) {
+      nResist = ITEMS::ImmunityCharms::Resistance(pCtx->pAttacker, pCtx->pDefender, pEntry->eResistStat, pEntry->ePierceStat, nResist);
+    }
 
     if (!pCtx->bDefenderIsMonster && pEntry->eResistStat != UNITSTAT_damageresist && pEntry->eResistStat != UNITSTAT_magicresist) {
       if (pCtx->pGame->bExpansion) {

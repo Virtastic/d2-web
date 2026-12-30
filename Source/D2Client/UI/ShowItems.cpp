@@ -1,4 +1,5 @@
 #include "Source/D2Client/UI/ShowItems.h"
+#include "Source/D2Client/UI/LootFilter.h"
 #include "Source/D2Client/Engine/Cursor.h"
 #include "Source/D2Client/D2ClientStrc.h"
 #include "Source/D2Client/Game/Select.h"
@@ -204,6 +205,103 @@ static D2_FORCEINLINE uint32_t FlagBit_D2UnitStrc_eUnitFlagsEx_7(D2UnitStrc * p)
     return p->eUnitFlagsEx >> 7 & 1;
 }
 
+enum eLabelPlace { LABEL_OFF_SCREEN, LABEL_NO_ROOM, LABEL_PLACED };
+
+// Finds the item's name a place clear of the labels before it, in the next label.
+static eLabelPlace PlaceLabel(D2UnitStrc * pItem, uint32_t bPerspectiveActive) {
+    int nX;
+    int nY;
+    int nBottom;
+    if (bPerspectiveActive) {
+      const int32_t nPrecisionX = D2Common::Units::GetPrecisionX(pItem);
+      const int32_t nPrecisionY = D2Common::Units::GetPrecisionY(pItem);
+      if (!D2gfx::D2GFX::IsInPerspectiveBounds(nPrecisionX, nPrecisionY)) {
+        return LABEL_OFF_SCREEN;
+      }
+
+      int nProjectedX;
+      int nProjectedY;
+      D2gfx::D2GFX::AdjustPerspectivePosition(nPrecisionX, nPrecisionY, 0, &nProjectedX, &nProjectedY);
+      switch (Path::DrawGetTypeOfBorder()) {
+        case 1:
+          nProjectedX += -(ui::ScreenSizeX / 4);
+          break;
+        case 2:
+          nProjectedX += ui::ScreenSizeX / 4;
+          break;
+      }
+      nX = nProjectedX;
+      nY = nProjectedY;
+      nBottom = nY;
+    } else {
+      nX = D2Common::Units::GetScreenX(pItem) - Path::DrawGetWorldOffsetX();
+      nY = D2Common::Units::GetScreenY(pItem) + (-0x10 - Path::DrawGetWorldOffsetY());
+      nBottom = nY;
+    }
+
+    int nMinX = 0;
+    int nMaxX = ui::ScreenSizeX;
+    switch (Path::DrawGetTypeOfBorder()) {
+      case 1:
+        nMaxX = ui::ScreenSizeX / 2 - 0x20;
+        break;
+      case 2:
+        nMinX = ui::ScreenSizeX / 2;
+        break;
+    }
+    if (nX < nMinX || nX > nMaxX || nY < -8 || nY > Inv::ScreenSizeY - 0x10) {
+      return LABEL_OFF_SCREEN;
+    }
+    if (gItemDrawFlags >= 0x20) {
+      return LABEL_NO_ROOM;
+    }
+
+    D2GroundItemLabelStrc* pLabel = &gaGroundItemLabels[gItemDrawFlags];
+    pLabel->pItem = pItem;
+    pLabel->wszName[0] = L'\0';
+    ui::FormatItemNameWithQuality(pItem, pLabel->wszName, 0x100);
+    int nWidth;
+    int nTop;
+    D2Win::Src::D2WinFont::TextCalcTextDimensions(pLabel->wszName, &nWidth, &nTop);
+    nWidth += 8;
+    nTop = nY - nTop + 4;
+    nX -= nWidth >> 1;
+
+    int nRight = nWidth + nX;
+    BOOL bPlaced = FALSE;
+    for (int nTry = 0; nTry < 0xc && !bPlaced; nTry++) {
+      bPlaced = DrawGroundItemTooltip(&nX, &nTop, &nRight, &nBottom, nTry, nMaxX, nMinX);
+    }
+    if (nRight > nMaxX || nX < nMinX || !bPlaced) {
+      return LABEL_NO_ROOM;
+    }
+
+    pLabel->nLeft = nX;
+    pLabel->nTop = nTop;
+    pLabel->nRight = nRight;
+    pLabel->nBottom = nBottom;
+    return LABEL_PLACED;
+}
+
+// Whether every item on the screen gets its name. Uses the labels to find out.
+static bool AllLabelsFit(D2RoomStrc ** pRoomList, uint32_t nRoomCount, uint32_t bPerspectiveActive) {
+    gItemDrawFlags = 0;
+    for (uint32_t nRoomIndex = 0; nRoomIndex < nRoomCount; nRoomIndex++) {
+      for (D2UnitStrc* pItem = pRoomList[nRoomIndex]->pUnitList; pItem; pItem = pItem->pRoomNext) {
+        if (!FlagBit_D2UnitStrc_eUnitFlagsEx_7(pItem) || UnitGetType(pItem) != UNIT_ITEM) {
+          continue;
+        }
+
+        const eLabelPlace ePlace = PlaceLabel(pItem, bPerspectiveActive);
+        if (ePlace == LABEL_NO_ROOM) {
+          return false;
+        }
+        gItemDrawFlags += ePlace == LABEL_PLACED;
+      }
+    }
+    return true;
+}
+
 void __stdcall DrawAltItems() {
     const uint32_t bPerspectiveActive = D2gfx::D2GFX::IsPerspectiveActive();
     D2UnitStrc* pPlayerUnit = UNIT::Player::GetPlayerUnitUI();
@@ -223,89 +321,22 @@ void __stdcall DrawAltItems() {
     uint32_t nRoomCount;
     D2Common::DUNGEON::Dungeon::DrlgRoomGetAdjacentRoomsList(pPlayerRoom, &pRoomList, (int*)&nRoomCount);
     const uint8_t bColorKey = D2Win::Src::D2WinPalette::GetColorFromCurrentPallete(0, 0x40, 0x80);
+    // The loot filter leaves names out only where they do not all fit.
+    const bool bCrowded = LootFilter::RuleCount() && !AllLabelsFit(pRoomList, nRoomCount, bPerspectiveActive);
     gItemDrawFlags = 0;
     BOOL bFoundMatch = FALSE;
     for (uint32_t nRoomIndex = 0; nRoomIndex < nRoomCount; nRoomIndex++) {
       for (D2UnitStrc* pItem = pRoomList[nRoomIndex]->pUnitList; pItem; pItem = pItem->pRoomNext) {
-        if (!FlagBit_D2UnitStrc_eUnitFlagsEx_7(pItem) || UnitGetType(pItem) != UNIT_ITEM || gItemDrawFlags >= 0x20) {
+        if (!FlagBit_D2UnitStrc_eUnitFlagsEx_7(pItem) || UnitGetType(pItem) != UNIT_ITEM || gItemDrawFlags >= 0x20 || (bCrowded && LootFilter::Hides(pItem))) {
+          continue;
+        }
+
+        if (PlaceLabel(pItem, bPerspectiveActive) != LABEL_PLACED) {
           continue;
         }
 
         D2GroundItemLabelStrc* pLabel = &gaGroundItemLabels[gItemDrawFlags];
-        pLabel->pItem = pItem;
-        int nX;
-        int nY;
-        int nBottom;
-        if (bPerspectiveActive) {
-          const int32_t nPrecisionX = D2Common::Units::GetPrecisionX(pItem);
-          const int32_t nPrecisionY = D2Common::Units::GetPrecisionY(pItem);
-          if (!D2gfx::D2GFX::IsInPerspectiveBounds(nPrecisionX, nPrecisionY)) {
-            continue;
-          }
-
-          int nProjectedX;
-          int nProjectedY;
-          D2gfx::D2GFX::AdjustPerspectivePosition(nPrecisionX, nPrecisionY, 0, &nProjectedX, &nProjectedY);
-          switch (Path::DrawGetTypeOfBorder()) {
-            case 1:
-              nProjectedX += -(ui::ScreenSizeX / 4);
-              break;
-            case 2:
-              nProjectedX += ui::ScreenSizeX / 4;
-              break;
-          }
-          nX = nProjectedX;
-          nY = nProjectedY;
-          nBottom = nY;
-        } else {
-          nX = D2Common::Units::GetScreenX(pItem) - Path::DrawGetWorldOffsetX();
-          nY = D2Common::Units::GetScreenY(pItem) + (-0x10 - Path::DrawGetWorldOffsetY());
-          nBottom = nY;
-        }
-
-        int nMinX = 0;
-        int nMaxX = ui::ScreenSizeX;
-        switch (Path::DrawGetTypeOfBorder()) {
-          case 1:
-            nMaxX = ui::ScreenSizeX / 2 - 0x20;
-            break;
-          case 2:
-            nMinX = ui::ScreenSizeX / 2;
-            break;
-        }
-        if (nX < nMinX || nX > nMaxX || nY < -8 || nY > Inv::ScreenSizeY - 0x10) {
-          continue;
-        }
-
-        pLabel->wszName[0] = L'\0';
-        ui::FormatItemNameWithQuality(pItem, pLabel->wszName, 0x100);
-        int nWidth;
-        int nTop;
-        D2Win::Src::D2WinFont::TextCalcTextDimensions(pLabel->wszName, &nWidth, &nTop);
-        nWidth += 8;
-        nTop = nY - nTop + 4;
-        nX -= nWidth >> 1;
-
-        const int nSum = nTop ? nWidth + nX : nWidth + nX;
-        int nRight = nSum;
-        int nTry = 0;
-        BOOL bPlaced = TRUE;
-        for (; nTry < 0xc; nTry++) {
-          if (DrawGroundItemTooltip(&nX, &nTop, &nRight, &nBottom, nTry, nMaxX, nMinX)) {
-            goto placed;
-          }
-        }
-        bPlaced = FALSE;
-      placed:
-        if (nRight > nMaxX || nX < nMinX || !bPlaced) {
-          continue;
-        }
-
-        pLabel->nLeft = nX;
-        pLabel->nTop = nTop;
-        pLabel->nRight = nRight;
-        pLabel->nBottom = nBottom;
-        if (!bFoundMatch && nMouseX >= nX && nMouseX <= nRight && nMouseY >= nTop && nMouseY <= nBottom + 4) {
+        if (!bFoundMatch && nMouseX >= pLabel->nLeft && nMouseX <= pLabel->nRight && nMouseY >= pLabel->nTop && nMouseY <= pLabel->nBottom + 4) {
           pLabel->nColorKey = (uint32_t)bColorKey;
           pLabel->nDrawPosition = 5;
           pLabel->nTextColor = 0;
@@ -372,6 +403,8 @@ void __stdcall DrawAltItems() {
       D2Win::Src::D2WinFont::TextTooltipSetAttributes(nullptr, 0, 0, 0, 0);
     }
 }
+
+int LabelCount() { return gItemDrawFlags; }
 
 void StaticInitGaGroundItemLabels() {
     D2GroundItemLabelStrc* pLabel = gaGroundItemLabels;

@@ -1,8 +1,13 @@
 // See PandemoniumEvent.h.
 
-#include "OpenD2/Server/PandemoniumEvent.h"
-#include "OpenD2/Server/PandemoniumRules.h"
-#include "OpenD2/Server/ServerInternal.h"
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
+
+#include <stdlib.h>
+
+#include <map>
+#include <mutex>
+
+#include "Source/D2Game/Quests/PandemoniumRules.h"
 #include "Source/D2Client/Game/Game/SGAMEDATA.h"
 #include "Source/D2Client/Unit/Monster.h"
 #include "Source/D2Client/Unit/Object.h"
@@ -45,26 +50,15 @@ constexpr int32_t kCainCage = 0x1a;       // objects.txt: Uber Tristram's bosses
 constexpr int32_t kBossChest = 0x18d;     // objects.txt: Matron's Den's and Furnace of Pain's
 constexpr int32_t kSandsNotCounted = 0x192;
 
-volatile LONG s_bEnabled = 0;
+volatile LONG s_bEnabled = -1;  // -1: nobody has said
 
 // The portals each game has open. SGAMEDATA has no field for them.
-struct Opened {
-    ::SGAMEDATA * pGame;
-    uint32_t nPortals;
-    Opened * pNext;
-};
-Opened * s_pOpened = nullptr;
-Server::Lock s_tOpenedLock;
+std::map<::SGAMEDATA *, uint32_t> s_tOpened;
+std::mutex s_tOpenedLock;
 
 void SetOpened(::SGAMEDATA * pGame, uint32_t nPortal) {
-    Server::LockGuard tLock(s_tOpenedLock);
-    for (Opened * p = s_pOpened; p; p = p->pNext) {
-        if (p->pGame == pGame) {
-            p->nPortals |= nPortal;
-            return;
-        }
-    }
-    s_pOpened = new Opened{pGame, nPortal, s_pOpened};
+    std::lock_guard<std::mutex> tLock(s_tOpenedLock);
+    s_tOpened[pGame] |= nPortal;
 }
 
 int32_t Roll(D2UnitStrc * pUnit, int32_t nLimit) {
@@ -245,6 +239,10 @@ bool InHellHarrogath(::SGAMEDATA * pGame, D2UnitStrc * pPlayer) {
 }  // namespace
 
 bool Enabled() {
+    if (s_bEnabled < 0) {
+        const char * sz = getenv("D2_PANDEMONIUM");
+        s_bEnabled = sz && atoi(sz) == 1;
+    }
     return s_bEnabled != 0;
 }
 
@@ -401,25 +399,14 @@ BOOL CubeOrgans(::SGAMEDATA * pGame, D2UnitStrc * pPlayer) {
 }
 
 uint32_t OpenedPortals(::SGAMEDATA * pGame) {
-    Server::LockGuard tLock(s_tOpenedLock);
-    for (Opened * p = s_pOpened; p; p = p->pNext) {
-        if (p->pGame == pGame) {
-            return p->nPortals;
-        }
-    }
-    return 0;
+    std::lock_guard<std::mutex> tLock(s_tOpenedLock);
+    const auto it = s_tOpened.find(pGame);
+    return it == s_tOpened.end() ? 0 : it->second;
 }
 
 void ForgetGame(::SGAMEDATA * pGame) {
-    Server::LockGuard tLock(s_tOpenedLock);
-    for (Opened ** pp = &s_pOpened; *pp; pp = &(*pp)->pNext) {
-        if ((*pp)->pGame == pGame) {
-            Opened * pEnded = *pp;
-            *pp = pEnded->pNext;
-            delete pEnded;
-            return;
-        }
-    }
+    std::lock_guard<std::mutex> tLock(s_tOpenedLock);
+    s_tOpened.erase(pGame);
 }
 
 }  // namespace OpenD2::PandemoniumEvent

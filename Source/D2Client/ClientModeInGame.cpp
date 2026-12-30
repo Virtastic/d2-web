@@ -106,8 +106,11 @@ void __fastcall SetScreenResolution(DWORD RequestedScreenModeMaybe) {
         }
       case 2:
         {
+#if defined(__EMSCRIPTEN__)
+          WebHost_TakeShape(WideScreen_Width(), TallScreen_Wanted());
+#endif
           UI::ui::ScreenSizeX = WideScreen_Width();
-          UI::Inv::ScreenSizeY = 600;
+          UI::Inv::ScreenSizeY = WideScreen_Height();
           UI::Inv::nScreenMode = 1;
           break;
         }
@@ -125,36 +128,42 @@ void __fastcall SetScreenResolution(DWORD RequestedScreenModeMaybe) {
 
 #if defined(__EMSCRIPTEN__)
 // What the original rebuilds when the video options change the resolution
-// (SetScreenResolution), for another width of the same mode; and what was placed for the old width
-// and stays is moved with the middle of the screen. Nothing is sent: the width is the client's.
+// (SetScreenResolution), for another width or height of the same mode; and what was placed for the
+// old size and stays is moved with the middle of the screen. Nothing is sent: the size is the
+// client's.
 void ApplyWidth() {
-    const int nWidth = WebHost_WantedWidth();
-    if (nWidth == WideScreen_Width()) {
+    const int nHeight = TallScreen_Wanted();
+    const int nWidth = WideScreen_Clamp(WebHost_WantedWidth(), nHeight);
+    if (nWidth == WideScreen_Width() && nHeight == WideScreen_Height()) {
       return;
     }
     if (D2gfx::D2GFX::GetResolutionMode() != 2) {
-      WebHost_TakeWidth(nWidth);
+      WebHost_TakeShape(nWidth, nHeight);
       return;
     }
     // The list of mercenaries cannot be moved, and opening it again would tell the server: the
-    // width is taken once it is closed.
+    // size is taken once it is closed.
     if (UI::npcmenu::IsMercListOpen()) {
       return;
     }
     const int nShift = (nWidth - WideScreen_Width()) / 2;
+    const int nShiftY = (nHeight - WideScreen_Height()) / 2;
     GAME::SmoothFrames::Reset();  // it holds what was drawn where it no longer is
-    WebHost_TakeWidth(nWidth);
+    WebHost_TakeShape(nWidth, nHeight);
     UI::ui::ScreenSizeX = nWidth;
     UI::SpellSel::WindowSizeX = nWidth;
+    UI::Inv::ScreenSizeY = nHeight;
+    UI::ui::WindowSizeY = nHeight - 0x28;
     D2gfx::D2GFX::ResizeWindow(2, TRUE);  // the window, and the renderer's surface
     UI::Path::TypeOfUiOverlayOverWorld(UI::Path::DrawGetTypeOfBorder());
     UI::Automap::CenterOnPlayer(1);
     UI::Text::CloseMessageUI();  // the message log, opened again at the new size
     UI::Text::Recentre(nShift);
-    UI::npcmenu::Recentre(nShift);
+    UI::npcmenu::Recentre(nShift, nShiftY);
     const int nMouseX = D2Client::Cursor::GetMouseX();
-    if (nMouseX >= nWidth) {
-      D2Client::Cursor::SetMouseXY(nWidth - 1, D2Client::Cursor::GetMouseY());
+    const int nMouseY = D2Client::Cursor::GetMouseY();
+    if (nMouseX >= nWidth || nMouseY >= nHeight) {
+      D2Client::Cursor::SetMouseXY(nMouseX >= nWidth ? nWidth - 1 : nMouseX, nMouseY >= nHeight ? nHeight - 1 : nMouseY);
     }
 }
 #endif

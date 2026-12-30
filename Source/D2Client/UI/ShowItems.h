@@ -28,6 +28,8 @@ namespace D2Client::UI::ShowItems {
 
 BOOL __fastcall DrawGroundItemTooltip(int * pnX, int * pnY, int * pnRight, int * pnBottom, int32_t nPlacementMode, int32_t nMaxX, int32_t nMinX);
 void __stdcall DrawAltItems();
+// How many names the last DrawAltItems drew, for a script's checks.
+int LabelCount();
 void StaticInitGaGroundItemLabels();
 void StaticInitRegisterEmptyFini();
 void StaticFiniEmpty();

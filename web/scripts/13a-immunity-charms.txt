@@ -1,0 +1,46 @@
+# The six charms that break immunities (drive.mjs --charms), in the pack of the made character of
+# web/scripts/check-camp.sh: what each takes from her, and their descriptions. 13b-immunity-charms-reload.txt
+# reads them back without the setting.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 60
+20100 expect n:cm3:inv == 6
+20200 expect stat:43 == -90
+20300 expect stat:39 == -80
+20400 expect stat:41 == -70
+20500 expect stat:45 == -75
+20600 expect stat:36 == -15
+20700 expect stat:37 == -55
+21000 key I
+21700 expect ui 1
+22000 move 432 360 panel
+22500 shot /shots/cold.bmp
+22700 move 461 360 panel
+23200 shot /shots/fire.bmp
+23400 move 490 360 panel
+23900 shot /shots/lightning.bmp
+24100 move 519 360 panel
+24600 shot /shots/poison.bmp
+24800 move 548 360 panel
+25300 shot /shots/physical.bmp
+25500 move 577 360 panel
+26000 shot /shots/magic.bmp
+# One on the ground, the first of her items and that against magic, takes nothing from her.
+26300 put cm3 inv ground
+28000 expect n:cm3:inv == 5
+28050 expect stat:37 == 0
+28100 expect stat:43 == -90
+28200 key C
+29000 shot /shots/sheet.bmp
+29200 key C
+30500 key Escape
+31300 expect noui 1
+31500 key Escape
+33000 down 400 260 panel
+33150 up 400 260 panel
+39000 shot /shots/menu.bmp
+39500 end

@@ -2913,6 +2913,8 @@ void __stdcall DrawAllMessageLog() {
     }
 }
 
+const ScreenMessage_t * ScreenMessages() { return gTextState.tScreenMessagesMaybe.pHead; }
+
 void __fastcall PrintGameString(uint16_t * wMessage, uint8_t nColor) {
     ScreenMessage_t* pNewMsg = D2_NEW_AT(ScreenMessage_t, ".\\UI\\text.cpp", 0xd46);
     // The original game clears 0x24 bytes: every field before pNext and pNext's low word; pNext is set next.

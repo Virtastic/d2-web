@@ -37,6 +37,12 @@ services:
       D2_ACCESS_AT: "${D2_ACCESS_AT:-}"
       D2_SAVES: "${D2_SAVES:-}"  # empty: "server" where the files are hosted, "browser" where they are not
       D2_SAVES_AT: "${D2_SAVES_AT:-}"
+      D2_STASH: "${D2_STASH:-}"  # "1": more stash pages for single-player characters
+      D2_AUTO_GOLD: "${D2_AUTO_GOLD:-}"  # "1": single-player characters pick up gold by walking over it
+      D2_LADDER_ITEMS: "${D2_LADDER_ITEMS:-}"  # "1": the ladder's runewords work in single player
+      D2_PANDEMONIUM: "${D2_PANDEMONIUM:-}"  # "1": single-player games have the Pandemonium Event
+      D2_IMMUNITY_CHARMS: "${D2_IMMUNITY_CHARMS:-}"  # "1": single-player games have the charms that break immunities
+      D2_TERROR_ZONES: "${D2_TERROR_ZONES:-}"  # "0": single-player games have no terror zones
       D2_USER_HEADER: "${D2_USER_HEADER:-}"
       D2_BIND: "${D2_BIND:-127.0.0.1}"  # the published address: decides D2_ACCESS when unset
       D2_URL: "${D2_URL:-http://localhost:${D2_PORT:-8080}/}"

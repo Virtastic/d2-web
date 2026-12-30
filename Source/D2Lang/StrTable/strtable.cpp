@@ -27,8 +27,37 @@ namespace D2Lang::StrTable::strtable {
 
 uint16_t * __fastcall GetStringByIndex(D2StringTableTblFileStrc * pStrTable, uint16_t * * ppEntryTable, uint16_t wRawIndex);
 
+// The strings AddString put after the tables', which end far below.
+constexpr uint16_t kFirstAdded = 0xfe00;
+static uint16_t gaAdded[16][64];
+static int gnAdded = 0;
+
+uint16_t AddString(const char * szText) {
+    int nAt = 0;
+    for (; nAt < gnAdded; nAt++) {
+      int i = 0;
+      while (szText[i] && gaAdded[nAt][i] == (uint8_t)szText[i]) {
+        i++;
+      }
+      if (!szText[i] && !gaAdded[nAt][i]) {
+        return (uint16_t)(kFirstAdded + nAt);
+      }
+    }
+    if (nAt == (int)_countof(gaAdded) || strlen(szText) >= _countof(gaAdded[0])) {
+      return 0;
+    }
+    for (int i = 0; szText[i]; i++) {
+      gaAdded[nAt][i] = (uint8_t)szText[i];
+    }
+    gnAdded++;
+    return (uint16_t)(kFirstAdded + nAt);
+}
+
 uint16_t * __fastcall GetLocaleString(uint16_t nStringIndex) {
     uint16_t* pResult;
+    if (nStringIndex >= kFirstAdded && nStringIndex < kFirstAdded + gnAdded) {
+      return gaAdded[nStringIndex - kFirstAdded];
+    }
     if (nStringIndex >= 20000) {
       if (!gpStringTableExpansion) {
         nStringIndex = 0x2b46;

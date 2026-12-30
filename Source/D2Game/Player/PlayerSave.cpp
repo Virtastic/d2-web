@@ -56,6 +56,7 @@
 #include "Source/D2Game/Player/PlayerPets.h"
 #include "Source/D2Game/Player/PlayerSave2.h"
 #include "Source/D2Game/Player/PlayerTrade.h"
+#include "Source/D2Game/Player/StashPages.h"
 #include "Source/D2Game/Quests/QUESTS.h"
 #include "Source/D2Game/Skills/SkillsServer.h"
 #include "Source/D2Game/Unit/PlayerList.h"
@@ -550,6 +551,7 @@ int __fastcall SaveSerializeInventoryItems(::SGAMEDATA * pGame, D2UnitStrc * pUn
       return pData - pStart;
     }
 
+    const std::vector<uint8_t>* pFirstPage = pUnit && pInventory == pUnit->pInventory ? StashPages::FirstPageForSave(pUnit) : nullptr;
     uint16_t* pCountField = (uint16_t*)pData;
     *pCountField = nItemCount;
     pData += sizeof(uint16_t);
@@ -588,6 +590,11 @@ int __fastcall SaveSerializeInventoryItems(::SGAMEDATA * pGame, D2UnitStrc * pUn
 
       for (D2UnitStrc* pNode = D2Common::INVENTORY::Inventory::GetFirstItem(pInventory); pNode; pNode = D2Common::INVENTORY::Inventory::GetNextItem(pNode)) {
         D2UnitStrc* pItem = D2Common::INVENTORY::Inventory::GetCarriedItem(pNode);
+        // Another stash page is shown: its items are not this file's (the first page's follow below).
+        if (pFirstPage && StashPages::InStash(pItem)) {
+          --nItemCount;
+          continue;
+        }
         const eD2BodyLoc eBodyLoc = D2Common::ITEMS::Items::GetBodyLocation(pItem);
         if (D2Common::INVENTORY::Inventory::ItemGetItemDataD2InventoryGridType(pNode) != INVENTORY_GRID_TYPE_BODYLOC || eBodyLoc != BODYLOC_R_ARM && eBodyLoc != BODYLOC_L_ARM) {
           const int32_t nSize = SaveSerializeItemIfValid(pGame, pUnit, pItem, (char*)pData, nBufSize - (pData - pStart), bUseTradeCopy, bCheckCanSave, bSizingPass);
@@ -599,6 +606,16 @@ int __fastcall SaveSerializeInventoryItems(::SGAMEDATA * pGame, D2UnitStrc * pUn
             --nItemCount;
           }
         }
+      }
+
+      if (pFirstPage && pFirstPage->size() > 4) {
+        const int32_t nSize = (int32_t)pFirstPage->size() - 4;
+        if (nSize > nBufSize - (pData - pStart)) {
+          return -1;
+        }
+        memcpy(pData, pFirstPage->data() + 4, nSize);
+        pData += nSize;
+        nItemCount += (uint16_t)((*pFirstPage)[2] | (*pFirstPage)[3] << 8);
       }
 
       if (pWeapon) {
@@ -849,6 +866,13 @@ static BOOL __stdcall SaveToFileBnet(::SGAMEDATA * pGame, D2UnitStrc * pUnit, ch
       nPacketSize = nSaveSize + sizeof(uint16_t);
     }
 
+    // The stash pages of the same moment: they are stored with the character or not at all.
+    StashPages::Files stashFiles;
+    const bool bStashPages = StashPages::HasPages(pUnit);
+    if (bStashPages && !StashPages::FilesForSave(pGame, pUnit, stashFiles)) {
+      return 0;
+    }
+
     *(uint16_t*)pPacket = (uint16_t)nPacketSize;
     D2SaveFileHeaderStrc* pNewHeader = (D2SaveFileHeaderStrc*)(pPacket + sizeof(uint16_t));
     D2ClientStrc* pClient = UNIT::SUnit::UnitGetClient(pUnit, ".\\PLAYER\\PlrSave.cpp", 0xa3b);
@@ -923,6 +947,10 @@ static BOOL __stdcall SaveToFileBnet(::SGAMEDATA * pGame, D2UnitStrc * pUnit, ch
       }
     }
 
+    if (bStashPages && StashPages::Changed(pUnit, stashFiles)) {
+      bUnchanged = FALSE;
+    }
+
     if (bUnchanged) {
       if (BattleNetServerService && BattleNetServerService->fpRelockDatabaseCharacter) {
         BattleNetServerService->fpRelockDatabaseCharacter(&nRealmId, szCharName, szAccountName);
@@ -940,7 +968,12 @@ static BOOL __stdcall SaveToFileBnet(::SGAMEDATA * pGame, D2UnitStrc * pUnit, ch
         exit(-1);
       }
 
+      StashPages::gpFilesBeingSaved = bStashPages ? &stashFiles : nullptr;
       BattleNetServerService->fpSaveDatabaseCharacter(&nRealmId, szCharName, szAccountName, pPacket, nPacketSize, nToken);
+      StashPages::gpFilesBeingSaved = nullptr;
+      if (bStashPages) {
+        StashPages::Kept(pUnit, stashFiles);
+      }
       GAME::Clients::CopySafeBuffer(pClient, pNewHeader, nPacketSize - sizeof(uint16_t));
     }
 
@@ -964,6 +997,9 @@ static void __fastcall SaveToFile(::SGAMEDATA * pGame, D2UnitStrc * pUnit, int b
       nBytesWritten = nSize;
       if ((int)nSize > 0 && gpfnSaveFileHook) {
         gpfnSaveFileHook(szFilePath, saveFileBuffer, nBytesWritten);
+        return;
+      }
+      if ((int)nSize > 0 && StashPages::SaveWithCharacter(pGame, pUnit, pCharName, saveFileBuffer, nBytesWritten)) {
         return;
       }
       if ((int)nSize > 0) {
@@ -2410,6 +2446,7 @@ BOOL __fastcall LoadOrCreatePlayerUnit(::SGAMEDATA * pGame, D2ClientStrc * pClie
     }
 
     SKILLS::SkillsServer::UpdatePassivesAndPets(*ppUnitOut);
+    StashPages::OnPlayerLoaded(pGame, pClient, *ppUnitOut);
     return 0;
 }
 

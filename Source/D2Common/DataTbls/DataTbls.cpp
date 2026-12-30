@@ -633,15 +633,10 @@ void __stdcall UnloadBin(void * pTxtTable) {
     D2_FREE_POOL_AT(nullptr, pTxtTable, ".\\DATATBLS\\DataTbls.cpp", 0x926);
 }
 
-// Allocates the native table with the header UnloadBin expects, copies each record's spans out of
-// the 32-bit table and frees the 32-bit table.
-void * WidenBinTable(void * pTxtTable, int32_t nRecords, int32_t nSrcStride, size_t nDstStride, const D2BinRecordSpanStrc * pSpans, int32_t nSpans) {
-    if (!pTxtTable) {
-      return pTxtTable;
-    }
-
+// A table of zeros with the header UnloadBin expects.
+static char * sAllocBinTable(int32_t nRecords, size_t nStride) {
     size_t nHeaderSize = gbTxtAllocCountHeader ? sizeof(int32_t) : 0;
-    size_t nAllocSize = nHeaderSize + (size_t)nRecords * nDstStride;
+    size_t nAllocSize = nHeaderSize + (size_t)nRecords * nStride;
     char* pAlloc = (char*)D2_ALLOC_POOL_AT(nullptr, nAllocSize, ".\\DATATBLS\\DataTbls.cpp", __LINE__);
     if (!pAlloc) {
       Fog::Src::ErrorManager::UnrecoverableInternalErrorHalt("", Fog::Src::ErrorManager::GetInstructionPointer(), __LINE__);
@@ -653,7 +648,23 @@ void * WidenBinTable(void * pTxtTable, int32_t nRecords, int32_t nSrcStride, siz
       *(int32_t*)pAlloc = nRecords;
     }
 
-    char* pDstTable = pAlloc + nHeaderSize;
+    return pAlloc + nHeaderSize;
+}
+
+void * GrowBinTable(void * pTxtTable, int32_t nRecords, int32_t nNewRecords, size_t nStride) {
+    char* pNewTable = sAllocBinTable(nNewRecords, nStride);
+    memcpy(pNewTable, pTxtTable, (size_t)nRecords * nStride);
+    UnloadBin(pTxtTable);
+    return pNewTable;
+}
+
+// Copies each record's spans out of the 32-bit table into a native one and frees the 32-bit table.
+void * WidenBinTable(void * pTxtTable, int32_t nRecords, int32_t nSrcStride, size_t nDstStride, const D2BinRecordSpanStrc * pSpans, int32_t nSpans) {
+    if (!pTxtTable) {
+      return pTxtTable;
+    }
+
+    char* pDstTable = sAllocBinTable(nRecords, nDstStride);
     const char* pSrcTable = (const char*)pTxtTable;
     for (int32_t i = 0; i < nRecords; i++) {
       const char* pSrc = pSrcTable + (size_t)i * nSrcStride;

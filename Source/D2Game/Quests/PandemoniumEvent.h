@@ -5,9 +5,8 @@
 // Diablo and Uber Baal. What makes the bosses is here too: SpawnPresetUnitsForRoom holds back the objects
 // that mark their places and spawns nothing there.
 //
-// Part of the server library only: the game's functions call it under D2_TARGET_SERVER, so a client
-// build has the empty functions and nothing of this. A server runs it when its host asks for it
-// (od2_server_config.pandemonium_event); it is off otherwise, and the server then does what the original game does.
+// It runs when the host asks for it (od2_server_config.pandemonium_event) or, in single player, with
+// D2_PANDEMONIUM; it is off otherwise, and the game then does what the original does.
 #pragma once
 
 #include <stdint.h>
@@ -24,8 +23,7 @@ struct SGAMEDATA;
 
 namespace OpenD2::PandemoniumEvent {
 
-// The server setting, off at first. Off, every function below does what the function it is
-// called from does.
+// Off, every function below does what the original of the function it is called from does.
 bool Enabled();
 void SetEnabled(bool bEnabled);
 

@@ -33,6 +33,8 @@ bool KickAccount(const std::string& sAccount);
    does nothing to any other save and is false when it cannot be written. */
 bool OfEndedSeason(const std::string& sPath);
 bool LeaveEndedSeason(const std::string& sPath);
+/* The same for the ladder stash pages of a folder of saves, by its path in the data folder. */
+bool LeaveEndedSeasonStash(const std::string& sFolder);
 
 /* Whether a season's end has kept failing for a while: a backup may then be taken, and a full one
    restored (AdminSeason.cpp). It waits while either runs. */

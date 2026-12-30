@@ -15,9 +15,7 @@
 #include "Source/D2Common/Units/Units.twin.inline.h"
 #include "Source/D2Game/Quests/QUESTS.inline.h"
 #include "Source/D2Headers/D2UnitAccess.h"
-#if D2_TARGET_SERVER
-#include "OpenD2/Server/PandemoniumEvent.h"
-#endif
+#include "Source/D2Game/Quests/PandemoniumEvent.h"
 
 using ::D2Common::Units::GetClassIdInline;
 
@@ -1639,23 +1637,15 @@ BOOL __fastcall CubeSpecialOutputCowPortal(::SGAMEDATA * pGame, D2UnitStrc * pPl
     return 0;
 }
 
-// A1Q4 — CubeSpecialOutputQuest: unused cube-recipe stub, always returns 0.
-// Lives in the A1Q4 file alongside the cow-portal recipe; never wired up.
+// The cube output of the Pandemonium Event's three keys. Empty in the original game, and 0 here
+// while the event is off.
 BOOL __fastcall CubeSpecialOutputQuest(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
-#if D2_TARGET_SERVER
     return ::OpenD2::PandemoniumEvent::CubeKeys(pGame, pUnit);
-#else
-    return 0;
-#endif
 }
 
-// A1Q4 — CubeSpecialOutputQuest2: unused cube-recipe stub, always returns 0.
+// The same of its three organs.
 BOOL __fastcall CubeSpecialOutputQuest2(::SGAMEDATA * pGame, D2UnitStrc * pUnit) {
-#if D2_TARGET_SERVER
     return ::OpenD2::PandemoniumEvent::CubeOrgans(pGame, pUnit);
-#else
-    return 0;
-#endif
 }
 
 // A1Q4 — Objects_InitFn61: trivial object-init that schedules event 7 (anim/update)

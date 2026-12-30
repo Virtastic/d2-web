@@ -6985,7 +6985,7 @@ bool IsMercListOpen() {
 
 // A dialog stands where it was made: in the middle of the screen, or over its NPC, who stays in
 // the middle with the player.
-void Recentre(int nShift) {
+void Recentre(int nShift, int nShiftY) {
     D2DialogStrc* const aDialogs[] = { gNpcMenuState.pTransactionConfirmDialog, gNpcMenuState.pTradeErrorDialog,
                                        gNpcMenuState.pTransactionWaitDialog, gNpcMenuState.pInteractionDialog,
                                        gNpcMenuState.pGossipDialog, gNpcMenuState.pActionConfirmDialog,
@@ -6994,6 +6994,8 @@ void Recentre(int nShift) {
       if (pDialog) {
         pDialog->pCoords.x += nShift;
         pDialog->pCoords2.x += nShift;
+        pDialog->pCoords.y += nShiftY;
+        pDialog->pCoords2.y += nShiftY;
       }
     }
 }

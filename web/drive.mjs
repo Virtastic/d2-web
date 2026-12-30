@@ -5,7 +5,7 @@
 //   node web/drive.mjs --mpq <folder> --script <file> --out <folder> [--secs 60]
 //     [--browser chromium|firefox]   (drive-browser.mjs; --browser-args and --gputime are Chromium's)
 //     [--args "<game arguments>"] [--profile <folder>] [--save <name>]
-//     [--wide 1068] [--backgrounds <folder>] [--screen <seconds,...>] [--view <width>x<height>]
+//     [--wide 1068] [--tall 720] [--backgrounds <folder>] [--screen <seconds,...>] [--view <width>x<height>]
 //     [--game <host:port>]   the game server the browser's connections reach (web/bridge.mjs)
 //     [--url <address>]   drive a server that is already running (web/host.mjs) instead of our own
 //     [--lose <seconds>] [--no-adapter] [--smooth 0|1]
@@ -25,6 +25,14 @@
 //     [--tree <build folder>]   the folder the page's program is served from (build-wasm), such as
 //                               a second one configured for lockstep
 //     [--videos]   play the videos before the main menu, which a test run otherwise skips
+//     [--stash]    the game gets the stash pages (D2_STASH=1), which it otherwise does not
+//     [--ladder]   the ladder's runewords (D2_LADDER_ITEMS=1), which are otherwise off
+//     [--pandemonium]   the Pandemonium Event (D2_PANDEMONIUM=1), which is otherwise off
+//     [--charms]   the charms that break immunities (D2_IMMUNITY_CHARMS=1), which are otherwise off
+//     [--terror]   the terror zones (D2_TERROR_ZONES=1), which are otherwise off here
+//     [--terror-clock <unix seconds>]   the time their clock starts at (D2_TERROR_CLOCK)
+//     [--gold]     automatic gold pickup, which is otherwise off
+//     [--loot <filter file>]   the game gets this loot filter, and otherwise none
 //     [--sound-jitter <ms>]   the mixer and stream threads sleep up to that long more, at random
 //
 // --enhance chooses the page's enhancements (web/enhance.mjs; "original" is all off), --gputime times
@@ -69,11 +77,12 @@
 // differing pixel between the GPU's picture and the software conversion, and with --ref, no
 // difference from the reference.
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cutShort } from './script-steps.mjs';
+import { heightFor, widthFor } from './shape.mjs';
 import { BROWSERS, launch } from './drive-browser.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -88,6 +97,10 @@ const audio = process.argv.includes('--audio');
 const skipBootVideos = !process.argv.includes('--videos');
 const lockstep = process.argv.includes('--lockstep');
 const reference = option('ref') && resolve(option('ref'));
+const gold = process.argv.includes('--gold');
+const extras = ['stash', 'ladder', 'pandemonium', 'charms', 'terror'].filter((name) => process.argv.includes(`--${name}`));
+const filter = option('loot') && resolve(option('loot'));
+if (filter && (!existsSync(filter) || statSync(filter).size > 256 * 1024)) { console.error(`drive: --loot ${filter} is no file of 256 KB at most`); process.exit(2); }
 if (!script) { console.error('drive: --script <file> is required'); process.exit(2); }
 if (!existsSync(join(mpq, 'd2data.mpq'))) { console.error(`drive: no d2data.mpq in ${mpq}; name the archives' folder with --mpq`); process.exit(2); }
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -143,6 +156,7 @@ async function run(ref) {
   const dir = join(out, 'wasm');
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
   copyFileSync(script, join(dir, 'script.txt'));
+  if (filter) copyFileSync(filter, join(dir, 'loot.filter'));
   // The browser's storage belongs to the port as well as the host, so a kept profile keeps its port,
   // in a file of its own: two profiles can run at once. One from before that file had 8131.
   const kept = option('profile');
@@ -181,7 +195,9 @@ async function run(ref) {
     // A viewport that gives the canvas the game's size, so it is presented 1:1 and its pixels can be
     // checked. One row spare: at 600 the page's own arithmetic rounds the width down to 799.
     const wide = option('wide', '800');
-    const [viewWidth, viewHeight] = option('view', `${wide}x601`).split('x').map(Number);
+    const tall = heightFor(option('tall', '600'));
+    const shown = wide === 'fit' ? wide : widthFor(wide, 0, 0, tall);
+    const [viewWidth, viewHeight] = option('view', `${shown}x${tall + 1}`).split('x').map(Number);
     const dpr = Number(option('dpr', 1));
     await page.viewport(viewWidth, viewHeight, dpr);
     let resizeAt = Number(option('full-screen', 0));
@@ -207,7 +223,11 @@ async function run(ref) {
     const query = new URLSearchParams({ script: '/out/script.txt', args, save: option('save', 'player'), wide, smooth,
       ...(option('clicks') !== undefined && { clicks: option('clicks') }), ...(option('hold') && { hold: option('hold') }),
       ...(option('enhance') && { enhance: option('enhance') }), ...(process.argv.includes('--gputime') && { gputime: '1' }),
-      ...(process.argv.includes('--offscreen') && { offscreen: '1' }) });  // for measuring: present.mjs
+      ...(process.argv.includes('--offscreen') && { offscreen: '1' }),  // for measuring: present.mjs
+      ...Object.fromEntries(extras.map((name) => [name, '1'])),
+      ...(tall > 600 && { tall: String(tall) }),
+      ...(option('terror-clock') && { terrorclock: option('terror-clock') }),
+      ...(gold && { gold: '1' }), ...(filter && { loot: '/out/loot.filter' }) });
     // --hold <tick> (with --smooth forced): each held frame is read back off the canvas.
     let held = 0;
     if (lockstep) query.set('lockstep', '1');
@@ -239,7 +259,7 @@ async function run(ref) {
     if (process.argv.includes('--no-adapter')) await page.preload('navigator.gpu.requestAdapter = async () => null;');
     // A host's page takes no script from its address: the driver hands it one, and the player's
     // choice of view.
-    if (url) await page.preload(`window.d2test = ${JSON.stringify({ args, script: readFileSync(script, 'utf8'), skipBootVideos })}; localStorage.setItem('d2wide', '${Number(wide)}');`);
+    if (url) await page.preload(`window.d2test = ${JSON.stringify({ args, script: readFileSync(script, 'utf8'), skipBootVideos, ...Object.fromEntries(extras.map((name) => [name, true])), terrorClock: option('terror-clock'), gold, loot: filter ? readFileSync(filter, 'utf8') : null })}; localStorage.setItem('d2wide', '${Number(wide)}'); localStorage.setItem('d2tall', '${tall}');`);
     // --d2s <file>: a character file, in the player's folder before the game starts. The game wants
     // it under the character's name, which the file carries at byte 20.
     if (option('d2s')) {
@@ -314,7 +334,7 @@ async function run(ref) {
         }
         (result.on ??= []).push({ shot, ...await page.evaluate(`({ width: d2.width, window: innerWidth + 'x' + innerHeight,
           canvas: document.getElementById('canvas').width + 'x' + document.getElementById('canvas').height,
-          memory: d2.module.wasmMemory.buffer.byteLength, full: !!document.fullscreenElement })`) });
+          memory: d2.module.wasmMemory.buffer.byteLength, atlas: d2.presenter.stats.atlas, full: !!document.fullscreenElement })`) });
       }
       if (Date.now() - began >= gesture) {
         gesture = Infinity;
@@ -378,14 +398,17 @@ async function run(ref) {
       }
     }
     const stopped = result.failure;
-    // --keep-saves: the character files the game wrote, into <out>/<build>.
+    // --keep-saves: the characters and stashes the game wrote, and what a save left half done, into <out>/<build>.
     if (process.argv.includes('--keep-saves')) {
       const saves = await page.evaluate(`(async () => {
         let d = await navigator.storage.getDirectory();
         for (const n of [${JSON.stringify(option('save', 'player'))}, 'Diablo II', 'Save']) d = await d.getDirectoryHandle(n, { create: true });
         const found = [];
         for await (const [name, handle] of d.entries()) {
-          if (/\\.d2s$/i.test(name)) found.push([name, btoa(String.fromCharCode(...new Uint8Array(await (await handle.getFile()).arrayBuffer())))]);
+          if (handle.kind !== 'file' || !/\\.(d2s|d2x|sss|new|staged|json)$/i.test(name)) continue;
+          let text = '';
+          for (const b of new Uint8Array(await (await handle.getFile()).arrayBuffer())) text += String.fromCharCode(b);
+          found.push([name, btoa(text)]);
         }
         return found;
       })()`);

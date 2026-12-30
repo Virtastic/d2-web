@@ -13,6 +13,7 @@
 #include "Source/D2Client/UI/Inv.h"
 #include "Source/D2Client/UI/Panel.h"
 #include "Source/D2Client/UI/SkillDesc.h"
+#include "Source/D2Client/UI/StashPages.h"
 #include "Source/D2Client/UI/npcmenu.h"
 #include "Source/D2Client/UI/ui.h"
 #include "Source/D2Client/Unit/CUnit.h"
@@ -1544,6 +1545,12 @@ void __fastcall HandleItemOnGround(uint8_t * pBuffer) {
     return;
 }
 
+// With stash pages (UI/StashPages.h) items come and go while the player holds one.
+static bool sHoldsAnotherItem(D2InventoryStrc * pInventory, D2UnitStrc * pItem) {
+    D2UnitStrc* pHeld = UI::StashPages::Active() ? D2Common::INVENTORY::Inventory::INVENTORYGetHandItem(pInventory) : nullptr;
+    return pHeld && pHeld != pItem;
+}
+
 // Places pUnit (an item) into pUnit2's inventory at the given grid coords (nItemX, nYPos), then calls
 // PlaceItemAtCoords for the resolved inventory page. If the item belongs to the local player: plays a pickup
 // sound (nInvPage==1) or refreshes cursor item (otherwise). Handles Horadric Cube quest trigger for
@@ -1568,6 +1575,8 @@ static void __stdcall sPlaceItemInContainer(uint16_t nX, uint16_t nY, uint8_t nI
     if (pOwner == Player::GetPlayerUnitUI()) {
       if (nInvPage == INVPAGE_TRADEGRID1) {
         Sound::SoundPlaySound(SoundGetIdFromUnit(pItem), nullptr, 0, 0, 0);
+      } else if (sHoldsAnotherItem(pInventory, pItem)) {
+        // A stash page came in while the player holds an item: it stays in the hand.
       } else {
         D2Common::INVENTORY::Inventory::SetCursorItem(pInventory, nullptr);
         Cursor::ItemSetItemOnHand(D2Common::INVENTORY::Inventory::INVENTORYGetHandItem(pInventory));
@@ -1714,7 +1723,7 @@ void __fastcall HandleItemRemoveFromContainer(uint8_t * pBytes) {
       if (pOwnerUnit == Player::GetPlayerUnitUI()) {
         if (stItemDetails.nInvPage == INVPAGE_TRADEGRID1) {
           Sound::SoundPlaySound(SOUND_CURSOR_PASS, nullptr, 0, 0, 0);
-        } else {
+        } else if (!sHoldsAnotherItem(pInventory, nullptr)) {
           Cursor::ItemSetItemOnHand(nullptr);
         }
       }

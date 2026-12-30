@@ -1,0 +1,18 @@
+# What 13a-immunity-charms.txt left her is hers with the setting off as well, at the same cost: the
+# setting is about finding the charms and what they do to monsters. The profile of 13a's run; the charm
+# against magic stayed on the ground there.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 60
+20100 expect n:cm3:inv == 5
+20200 expect stat:43 == -90
+20300 expect stat:39 == -80
+20400 expect stat:41 == -70
+20500 expect stat:45 == -75
+20600 expect stat:36 == -15
+20700 expect stat:37 == 0
+21000 end

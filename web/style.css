@@ -26,15 +26,17 @@ body:not(.stopped) #tools:not(.open) > :not(#menu) { display: none; }
 #menu:hover, #menu:focus-visible, #tools.open #menu, body.stopped #menu { opacity: 1; }
 button, .button { background: #1a140a; color: #c7b377; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.25rem 0.7rem; font: inherit; font-size: 14px; cursor: pointer; }
 a.button { text-decoration: none; }
-#enhance-panel { position: fixed; top: 2.4rem; right: 0.2rem; background: #100c06ee; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.5rem 0.7rem; font-size: 14px; max-height: calc(100vh - 3rem); overflow: auto; }
-#enhance-panel[hidden] { display: none; }
-#enhance-panel label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0.25rem 0; }
-#enhance-panel p { margin: 0.4rem 0 0; opacity: 0.7; max-width: 16rem; }
 dialog { background: #100c06; color: #c7b377; border: 1px solid #6b5a30; min-width: 20rem; max-width: 90vw; }
 dialog ul { list-style: none; padding: 0; }
 dialog li { display: flex; justify-content: space-between; gap: 1rem; margin: 0.3rem 0; }
 dialog input[type="file"] { display: none; }
 dialog p { max-width: 26rem; }
+#loot-text[hidden] { display: none; }
+#loot-filter { background: #1a140a; color: inherit; border: 1px solid #6b5a30; border-radius: 3px; font: inherit; font-size: 14px; }
+#loot-text { display: block; box-sizing: border-box; width: min(40rem, 80vw); background: #1a140a; color: inherit; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.4rem; font: 13px/1.4 monospace; white-space: pre; }
+#loot-text:read-only { opacity: 0.75; }
+#loot-trouble { max-height: 6rem; overflow: auto; font-size: 14px; }
+#loot-trouble li { display: list-item; margin: 0; }
 #saves-elsewhere { margin: 0.8rem 0; }
 #saves-elsewhere summary { cursor: pointer; }
 #saves-elsewhere div { display: flex; gap: 0.3rem; }

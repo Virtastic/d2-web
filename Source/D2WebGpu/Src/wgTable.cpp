@@ -8,7 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -74,6 +76,9 @@ struct Blit {
     BYTE nColor = 0;
     int nClass = 0;
     uint32_t aTint[4] = {};  // Instance::aMore, for a draw that is not four corners
+    int nIntensity = -1;     // full colour: the light in place of a shade row
+    D2WebGpu::Put ePut = D2WebGpu::Put::Over;
+    bool bWater = false;     // D2WebGpu::kWater
 
     void TintAll(uint32_t dwTint) { aTint[0] = aTint[1] = aTint[2] = aTint[3] = dwTint; }
 };
@@ -94,6 +99,14 @@ bool Projected() { return PerspectiveSet() && s_bWorld; }
 // Frames between ticks (SmoothFrames.cpp): an extra one is in no check, shot or record, and a
 // tick's own is in all of them and not shown.
 bool s_bExtra, s_bHold;
+// A tick's own picture that nothing will look at is not drawn. Its calls still load their sprites
+// and tiles and answer as ever: the game goes by that, and a frame between ticks draws the same.
+bool s_bMuted, s_bSkipped;
+// What a draw stands off its whole pixel, in eighths (a frame between ticks).
+int s_nNudgeX, s_nNudgeY;
+// A wall of this frame is drawn: a shadow after it does not lie on the bare ground.
+bool s_bWalls;
+Win32Posix::Weather s_eWeather;  // what the lines being drawn are
 void UseSmoothPresenter();
 extern "C" bool WebGpu_FrameShown(void);  // wgStream.cpp
 bool Check() { return s_bCheck && !s_bExtra && (!PerspectiveSet() || s_bInterface); }
@@ -101,35 +114,153 @@ bool Check() { return s_bCheck && !s_bExtra && (!PerspectiveSet() || s_bInterfac
 bool Scaling() { return s_pSettings->bPerspectiveCapable && s_pSettings->bPerspectiveEnabled; }
 void View() { Persp::SetView(Width(), Height()); }
 
-// Tables, class and picture from t; the corners, texels and light from tQuad.
-void EmitQuad(const Blit& t, const Persp::Quad& tQuad) {
-    int x0 = tQuad.nX[0], x1 = x0, y0 = tQuad.nY[0], y1 = y0;
-    for (int i = 1; i < 4; i++) {
-        x0 = tQuad.nX[i] < x0 ? tQuad.nX[i] : x0;
-        x1 = tQuad.nX[i] > x1 ? tQuad.nX[i] : x1;
-        y0 = tQuad.nY[i] < y0 ? tQuad.nY[i] : y0;
-        y1 = tQuad.nY[i] > y1 ? tQuad.nY[i] : y1;
-    }
-    x0 = x0 < 0 ? 0 : x0;
-    y0 = y0 < 0 ? 0 : y0;
-    x1 = x1 > Width() ? Width() : x1;
-    y1 = y1 > Height() ? Height() : y1;
-    if (x0 >= x1 || y0 >= y1) {
-        return;
-    }
-    Instance i = {};
-    i.dwMin = Pair(tQuad.nX[0], tQuad.nY[0]);
-    i.dwMax = Pair(tQuad.nX[1], tQuad.nY[1]);
-    i.dwOrigin = Pair(tQuad.nX[2], tQuad.nY[2]);
-    i.nRow0 = (int32_t)Pair(tQuad.nX[3], tQuad.nY[3]);
-    i.dwFlags = t.dwFlags | D2WebGpu::kQuad | (uint32_t)t.nClass << 16 | (uint32_t)t.nColor << 24;
+// The picture and tables of an instance.
+void Common(const Blit& t, Instance& i) {
     if (t.pPicture) {
         i.dwFlags |= D2WebGpu::kPicture | t.pPicture->layer;
         i.dwAtlas = Pair(t.pPicture->u, t.pPicture->v);
-        i.dwSize = Pair(t.pPicture->w, t.pPicture->h);
+        i.dwSize = Pair(t.pPicture->w, t.pPicture->h) | (t.bWater ? D2WebGpu::kWater : 0u);
     }
-    i.dwTables = (uint32_t)t.nPalette | (uint32_t)t.nShade << 16;
+    uint16_t nShade = t.nShade;
+    if (t.nIntensity >= 0) {
+        nShade = (uint16_t)t.nIntensity;
+        i.dwAtlas |= D2WebGpu::kIntensity;
+    }
+    i.dwTables = (uint32_t)t.nPalette | (uint32_t)nShade << 16;
     i.dwTables2 = (uint32_t)t.nBlend | (uint32_t)t.nRamp << 16;
+}
+
+bool Reads(const Blit& t) { return t.nBlend != kNoRow && t.ePut == D2WebGpu::Put::Over; }
+
+// The bounds of a draw on the scene.
+struct Bounds {
+    int x0, y0, x1, y1;
+
+    void Add(int x, int y) {
+        x0 = x < x0 ? x : x0;
+        y0 = y < y0 ? y : y0;
+        x1 = x > x1 ? x : x1;
+        y1 = y > y1 ? y : y1;
+    }
+    // Cut to the scene. Whether anything is left.
+    bool Clip() {
+        x0 = x0 < 0 ? 0 : x0;
+        y0 = y0 < 0 ? 0 : y0;
+        x1 = x1 > Width() ? Width() : x1;
+        y1 = y1 > Height() ? Height() : y1;
+        return x0 < x1 && y0 < y1;
+    }
+};
+
+// ---- a kept frame's draws (SmoothPresenter.h, fpKeepDraw)
+//
+// The page moves them, so they are not cut to the screen here. They wait until where they were a tick
+// ago is known too: a draw of four corners is worked out twice, the second time for its corners.
+
+struct Moving {
+    Instance t;
+    Bounds tBounds;
+    bool bReads;
+    D2WebGpu::Put ePut;
+};
+std::vector<Moving> s_aMoving;
+size_t s_nMovedAgain;     // the next one that the second time gives the corners of
+bool s_bKeptMoves;        // anything in the frame does
+bool s_bKeptWater;        // and whether it has water
+bool Moves() { return Persp::GetPose() != Persp::Pose::None; }
+
+void Send(const Instance& t, Bounds tBounds, bool bReads, D2WebGpu::Put ePut) {
+    const int nKind = (int)(t.dwFlags >> 20 & 15);
+    s_bWalls |= nKind == kWall || nKind == kRoof;
+    s_bKeptWater |= nKind == kFloor && (t.dwSize & D2WebGpu::kWater);
+    if (Moves()) {
+        s_aMoving.push_back({t, tBounds, bReads, ePut});
+    } else if (tBounds.Clip()) {
+        D2WebGpu::Draw(t, tBounds.x0, tBounds.y0, tBounds.x1, tBounds.y1, bReads, ePut);
+    }
+}
+
+// The corners of the next draw of four, as they were a tick ago.
+void WasAt(const uint32_t (&aCorners)[4], const Bounds& tBounds) {
+    while (s_nMovedAgain < s_aMoving.size() && !(s_aMoving[s_nMovedAgain].t.dwFlags & D2WebGpu::kQuad)) {
+        s_nMovedAgain++;
+    }
+    if (s_nMovedAgain >= s_aMoving.size()) {
+        return;
+    }
+    Moving& tMoving = s_aMoving[s_nMovedAgain++];
+    const uint32_t aNow[4] = {tMoving.t.dwMin, tMoving.t.dwMax, tMoving.t.dwOrigin, (uint32_t)tMoving.t.nRow0};
+    if (memcmp(aNow, aCorners, sizeof(aNow))) {
+        memcpy(tMoving.t.aFrom, aCorners, sizeof(aCorners));
+        tMoving.t.dwFlags |= D2WebGpu::kMoves;
+        tMoving.tBounds.Add(tBounds.x0, tBounds.y0);
+        tMoving.tBounds.Add(tBounds.x1, tBounds.y1);
+    }
+}
+
+void SendMoving(int nMoveX, int nMoveY, Win32Posix::SmoothPresenter::How eHow) {
+    using How = Win32Posix::SmoothPresenter::How;
+    for (Moving& tMoving : s_aMoving) {
+        Instance& t = tMoving.t;
+        Bounds& tBounds = tMoving.tBounds;
+        if (t.dwFlags & D2WebGpu::kQuad) {
+            s_bKeptMoves |= (t.dwFlags & D2WebGpu::kMoves) != 0;
+        } else {
+            // Marked if it stands still too: it is not cut to where tiles end.
+            t.dwFlags |= D2WebGpu::kMoves;
+            t.aFrom[0] = Pair(nMoveX, nMoveY);
+            t.dwAtlas |= eHow == How::Whole ? D2WebGpu::kWhole : eHow == How::Pointer ? D2WebGpu::kPointer : 0u;
+            if (eHow == How::Pointer) {
+                tBounds = {0, 0, Width(), Height()};
+            } else {
+                s_bKeptMoves |= nMoveX || nMoveY;
+                const Bounds tNow = tBounds;
+                tBounds.Add(tNow.x0 + (nMoveX >> 3), tNow.y0 + (nMoveY >> 3));
+                tBounds.Add(tNow.x1 + ((nMoveX + 7) >> 3), tNow.y1 + ((nMoveY + 7) >> 3));
+            }
+        }
+        if (tBounds.Clip()) {
+            D2WebGpu::Draw(t, tBounds.x0, tBounds.y0, tBounds.x1, tBounds.y1, tMoving.bReads, tMoving.ePut);
+        }
+    }
+    s_aMoving.clear();
+}
+
+// Tables, class and picture from t; the corners, texels and light from tQuad.
+void EmitQuad(const Blit& t, const Persp::Quad& tPlace) {
+    if (s_bMuted) {
+        return;
+    }
+    Persp::Quad tQuad = tPlace;
+    const int nUnit = Persp::Unit();
+    if (nUnit > 1) {
+        for (int i = 0; i < 4; i++) {
+            int nX = tQuad.nX[i] + s_nNudgeX, nY = tQuad.nY[i] + s_nNudgeY;
+            tQuad.nX[i] = nX < -32768 ? -32768 : nX > 32767 ? 32767 : nX;
+            tQuad.nY[i] = nY < -32768 ? -32768 : nY > 32767 ? 32767 : nY;
+        }
+    }
+    Bounds tBounds = {tQuad.nX[0], tQuad.nY[0], tQuad.nX[0], tQuad.nY[0]};
+    uint32_t aCorners[4];
+    for (int i = 0; i < 4; i++) {
+        tBounds.Add(tQuad.nX[i], tQuad.nY[i]);
+        aCorners[i] = Pair(tQuad.nX[i], tQuad.nY[i]);
+    }
+    if (nUnit > 1) {
+        tBounds = {tBounds.x0 >> 3, tBounds.y0 >> 3, (tBounds.x1 + 7) >> 3, (tBounds.y1 + 7) >> 3};
+    }
+    if (Persp::GetPose() == Persp::Pose::Before) {
+        WasAt(aCorners, tBounds);
+        return;
+    }
+    Instance i = {};
+    i.dwMin = aCorners[0];
+    i.dwMax = aCorners[1];
+    i.dwOrigin = aCorners[2];
+    i.nRow0 = (int32_t)aCorners[3];
+    i.dwFlags = t.dwFlags | D2WebGpu::kQuad | (uint32_t)t.nClass << 16 | (uint32_t)t.nColor << 24;
+    Common(t, i);
+    i.dwAtlas |= nUnit > 1 ? D2WebGpu::kEighths : 0;
     i.nLightA = (int32_t)((uint32_t)tQuad.aLight[0] | (uint32_t)tQuad.aLight[1] << 8 | (uint32_t)tQuad.aLight[2] << 16 |
                           (uint32_t)tQuad.aLight[3] << 24);
     i.nLightB = (int32_t)Pair(tQuad.nU[0], tQuad.nV[0]);
@@ -138,35 +269,63 @@ void EmitQuad(const Blit& t, const Persp::Quad& tQuad) {
     i.aMore[1] = Pair(tQuad.nU[3], tQuad.nV[3]);
     i.aMore[2] = tQuad.aTint[0] | (uint32_t)tQuad.aTint[1] << 16;
     i.aMore[3] = tQuad.aTint[2] | (uint32_t)tQuad.aTint[3] << 16;
-    D2WebGpu::Draw(i, x0, y0, x1, y1, t.nBlend != kNoRow);
+    Send(i, tBounds, Reads(t), t.ePut);
 }
 
 void Emit(const Blit& t) {
-    int x0 = t.x0 < 0 ? 0 : t.x0;
-    int y0 = t.y0 < 0 ? 0 : t.y0;
-    int x1 = t.x1 > Width() ? Width() : t.x1;
-    int y1 = t.y1 > Height() ? Height() : t.y1;
-    if (x0 >= x1 || y0 >= y1) {
+    Bounds tBounds = {t.x0, t.y0, t.x1, t.y1};
+    if (s_bMuted || Persp::GetPose() == Persp::Pose::Before || (!Moves() && !tBounds.Clip()) ||
+        t.x0 >= t.x1 || t.y0 >= t.y1) {
         return;
     }
     Instance i = {};
-    i.dwMin = Pair(x0, y0);
-    i.dwMax = Pair(x1, y1);
+    i.dwMin = Pair(tBounds.x0, tBounds.y0);
+    i.dwMax = Pair(tBounds.x1, tBounds.y1);
     i.dwOrigin = Pair(t.ox, t.oy);
     i.dwFlags = t.dwFlags | (uint32_t)t.nClass << 16 | (uint32_t)t.nColor << 24;
-    if (t.pPicture) {
-        i.dwFlags |= D2WebGpu::kPicture | t.pPicture->layer;
-        i.dwAtlas = Pair(t.pPicture->u, t.pPicture->v);
-        i.dwSize = Pair(t.pPicture->w, t.pPicture->h);
+    Common(t, i);
+    if (t.pPicture && (s_nNudgeX | s_nNudgeY)) {
+        i.dwAtlas |= (uint32_t)s_nNudgeX << D2WebGpu::kNudgeX | (uint32_t)s_nNudgeY << D2WebGpu::kNudgeY;
+        tBounds.x1 += s_nNudgeX != 0;
+        tBounds.y1 += s_nNudgeY != 0;
     }
     i.nRow0 = t.row0;
-    i.dwTables = (uint32_t)t.nPalette | (uint32_t)t.nShade << 16;
-    i.dwTables2 = (uint32_t)t.nBlend | (uint32_t)t.nRamp << 16;
     i.nLightA = t.nLightA;
     i.nLightB = t.nLightB;
     i.dwLightSteps = Pair(t.nStepA, t.nStepB);
     memcpy(i.aMore, t.aTint, sizeof(i.aMore));
-    D2WebGpu::Draw(i, x0, y0, x1, y1, t.nBlend != kNoRow);
+    Send(i, tBounds, Reads(t), t.ePut);
+}
+
+// The blend by one of the game's tables: the table itself, or in full colour what it stands for.
+void SetBlend(Blit& t, const BYTE* pTable) {
+    if (!D2WebGpu::FullColour()) {
+        t.nBlend = D2WebGpu::GetTable(pTable, 256);
+        return;
+    }
+    static const struct {
+        int nTable;
+        D2WebGpu::Blend eBlend;
+    } aBlends[] = {{2, D2WebGpu::kQuarter}, {1, D2WebGpu::kHalf},         {0, D2WebGpu::kThreeQuarters},
+                   {0x41, D2WebGpu::kAdd},  {0x42, D2WebGpu::kMultiply}, {0x43, D2WebGpu::kBrightest}};
+    for (const auto& tBlend : aBlends) {
+        if (pTable == gapUniPaletteTables[tBlend.nTable]) {
+            t.nBlend = tBlend.eBlend;
+            t.ePut = tBlend.eBlend == D2WebGpu::kMultiply ? D2WebGpu::Put::Multiply : D2WebGpu::Put::Over;
+            return;
+        }
+    }
+}
+
+// A shadow: through the 75 % table over what is there, or plain. A unit's is colour 0, a tile's has
+// colours of its own.
+void SetShadow(Blit& t) {
+    if (gpUniSettings->bBlendedShadows && !s_bMuted) {
+        SetBlend(t, gapUniPaletteTables[0]);
+        if (D2WebGpu::FullColour() && !s_bWalls) {
+            t.ePut = D2WebGpu::Put::Shadow;
+        }
+    }
 }
 
 void Fill(int x0, int y0, int x1, int y1, BYTE nColor, int nClass) {
@@ -215,13 +374,25 @@ void DecodeCel(const void* pSource, uint8_t* pTexels, int w, int h) {
     }
 }
 
+// A picture by fnGet. Where the same draw was a tick ago, only whether it got one matters.
+template <typename F>
+bool PictureOnce(Picture* pOut, F fnGet) {
+    if (Persp::GetPose() == Persp::Pose::Before) {
+        *pOut = Picture();
+        return !Persp::Cull(false);
+    }
+    return !Persp::Cull(!fnGet());
+}
+
 bool CelPicture(const DC6Block* pBlock, Picture* pOut) {
-    if (pBlock->nWidth <= 0 || pBlock->nHeight <= 0) {
+    if (s_bMuted || pBlock->nWidth <= 0 || pBlock->nHeight <= 0) {
         return false;
     }
-    const uint8_t* pData = (const uint8_t*)pBlock->data;
-    return D2WebGpu::GetPicture(0, pData, CelBytes(pData, pBlock->nHeight), pBlock->nWidth, pBlock->nHeight, DecodeCel,
-                                pOut);
+    return PictureOnce(pOut, [&] {
+        const uint8_t* pData = (const uint8_t*)pBlock->data;
+        return D2WebGpu::GetPicture(0, pData, CelBytes(pData, pBlock->nHeight), pBlock->nWidth, pBlock->nHeight,
+                                    DecodeCel, pOut);
+    });
 }
 
 // UniPaletteTableForMode (uniSprite.cpp): the blend table of a sprite's draw mode.
@@ -234,28 +405,45 @@ const BYTE* BlendForMode(int nDrawMode) {
 }
 
 bool CelOffScreen(const DC6Block* pCel, int nPosX, int nPosY) {
+    const int nMargin = Persp::Margin();
     int nX = nPosX + pCel->nOffsetX;
-    if (!(nX < gnUniBackBufferWidth && nX + pCel->nWidth >= 0)) {
+    if (!(nX < gnUniBackBufferWidth + nMargin && nX + pCel->nWidth >= -nMargin)) {
         return true;
     }
     int nY = nPosY + (pCel->nOffsetY >> 1);
-    return nY < 0 || nY - pCel->nHeight >= gnUniBackBufferHeight;
+    return nY < -nMargin || nY - pCel->nHeight >= gnUniBackBufferHeight + nMargin;
+}
+
+// A sprite's shade: a remap, and for one of the light levels the intensity it was picked by.
+struct Shade {
+    const BYTE* pTable = nullptr;
+    int nIntensity = -1;
+};
+
+Shade ShadeFor(DWORD dwGamma, int nDrawMode) {
+    if (nDrawMode == 7) {
+        return {gapUniPaletteTables[0x46], -1};
+    }
+    int nIntensity = (int)(dwGamma & 0xFF);
+    return nIntensity == 0xFF ? Shade() : Shade{gapUniPaletteTables[(nIntensity >> 3) + 3], nIntensity};
 }
 
 // The tables of a sprite: shade and palette are remaps, blend reads the destination. With shade
 // and blend both, the blitters pass the palette over.
-void CelTables(Blit& t, const BYTE* pShade, const BYTE* pBlend, const BYTE* pPalette) {
-    if (pShade && pBlend) {
+void CelTables(Blit& t, const Shade& tShade, const BYTE* pBlend, const BYTE* pPalette) {
+    if (tShade.pTable && pBlend) {
         pPalette = nullptr;
     }
     if (pPalette) {
         t.nPalette = D2WebGpu::GetTable(pPalette, 1);
     }
-    if (pShade) {
-        t.nShade = D2WebGpu::GetTable(pShade, 1);
+    if (tShade.nIntensity >= 0 && D2WebGpu::FullColour()) {
+        t.nIntensity = tShade.nIntensity;
+    } else if (tShade.pTable) {
+        t.nShade = D2WebGpu::GetTable(tShade.pTable, 1);
     }
     if (pBlend) {
-        t.nBlend = D2WebGpu::GetTable(pBlend, 256);
+        SetBlend(t, pBlend);
     }
 }
 
@@ -264,7 +452,7 @@ Persp::Cel PerspCel(const DC6Block* pBlock) {
 }
 
 // A sprite where the perspective view puts it, its tables as Image's.
-void SpriteQuad(const DC6Block* pBlock, Persp::Quad tQuad, const BYTE* pShade, const BYTE* pBlend,
+void SpriteQuad(const DC6Block* pBlock, Persp::Quad tQuad, const Shade& tShade, const BYTE* pBlend,
                 const BYTE* pPalette, int nClass, uint32_t dwTint = 0) {
     tQuad.aTint[0] = tQuad.aTint[1] = tQuad.aTint[2] = tQuad.aTint[3] = D2WebGpu::Tint16(dwTint);
     Picture tPicture;
@@ -274,21 +462,23 @@ void SpriteQuad(const DC6Block* pBlock, Persp::Quad tQuad, const BYTE* pShade, c
     Blit t = {};
     t.pPicture = &tPicture;
     t.nClass = nClass;
-    CelTables(t, pShade, pBlend, pPalette);
+    CelTables(t, tShade, pBlend, pPalette);
     EmitQuad(t, tQuad);
 }
 
 // D2CMP's DrawCelFrame: the frame standing on (nDrawX, nDrawY).
-void Cel(const DC6Block* pBlock, int nDrawX, int nDrawY, const BYTE* pShade, const BYTE* pBlend, const BYTE* pPalette,
+void Cel(const DC6Block* pBlock, int nDrawX, int nDrawY, const Shade& tShade, const BYTE* pBlend, const BYTE* pPalette,
          int nClass, uint32_t dwTint = 0) {
     nDrawX += pBlock->nOffsetX;
     nDrawY += pBlock->nOffsetY;
     int nRows = pBlock->nHeight;
     int nSkipped = 0;
-    if (nDrawY - nRows < 0) {
+    const bool bDown = pBlock->nFlip & 1;
+    const bool bWhole = Moves() && !bDown;  // cut to the screen where the page draws it
+    if (nDrawY - nRows < 0 && !bWhole) {
         nRows = nDrawY + 1;
     }
-    if (nDrawY >= gnUniBackBufferHeight) {
+    if (nDrawY >= gnUniBackBufferHeight && !bWhole) {
         nSkipped = nDrawY - gnUniBackBufferHeight + 1;
         nRows -= nSkipped;
         nDrawY = gnUniBackBufferHeight - 1;
@@ -297,7 +487,6 @@ void Cel(const DC6Block* pBlock, int nDrawX, int nDrawY, const BYTE* pShade, con
     if (nRows <= 0 || !CelPicture(pBlock, &tPicture)) {
         return;
     }
-    bool bDown = pBlock->nFlip & 1;
     Blit t = {nDrawX, bDown ? nDrawY : nDrawY - nRows + 1, nDrawX + pBlock->nWidth, bDown ? nDrawY + nRows : nDrawY + 1};
     t.ox = nDrawX;
     t.oy = nDrawY;
@@ -306,7 +495,7 @@ void Cel(const DC6Block* pBlock, int nDrawX, int nDrawY, const BYTE* pShade, con
     t.pPicture = &tPicture;
     t.nClass = nClass;
     t.TintAll(dwTint);
-    CelTables(t, pShade, pBlend, pPalette);
+    CelTables(t, tShade, pBlend, pPalette);
     Emit(t);
 }
 
@@ -317,17 +506,19 @@ void CelRows(const DC6Block* pBlock, int nDrawX, int nDrawY, int nLeft, int nRig
     nDrawX += pBlock->nOffsetX;
     int nBottom = nDrawY - nSkipLines;
     int nTop = nBottom - nDrawLines;
-    if (nBottom < 0 || nTop >= gnUniBackBufferHeight) {
+    if (nBottom < -Persp::Margin() || nTop >= gnUniBackBufferHeight + Persp::Margin()) {
         return;
     }
-    nTop = nTop < 0 ? 0 : nTop;
-    nBottom = nBottom >= gnUniBackBufferHeight ? gnUniBackBufferHeight - 1 : nBottom;
+    const bool bDown = pBlock->nFlip & 1;
+    if (!Moves() || bDown) {
+        nTop = nTop < 0 ? 0 : nTop;
+        nBottom = nBottom >= gnUniBackBufferHeight ? gnUniBackBufferHeight - 1 : nBottom;
+    }
     int nRows = nBottom - nTop;
     Picture tPicture;
     if (nRows <= 0 || !CelPicture(pBlock, &tPicture)) {
         return;
     }
-    bool bDown = pBlock->nFlip & 1;
     Blit t = {nDrawX, bDown ? nBottom : nBottom - nRows + 1, nDrawX + pBlock->nWidth,
               bDown ? nBottom + nRows : nBottom + 1};
     if (nLeft || nRight) {
@@ -340,7 +531,7 @@ void CelRows(const DC6Block* pBlock, int nDrawX, int nDrawY, int nLeft, int nRig
     t.dwFlags = bDown ? 0 : D2WebGpu::kUpward;
     t.pPicture = &tPicture;
     t.nClass = nClass;
-    CelTables(t, nullptr, pBlend, nullptr);
+    CelTables(t, Shade(), pBlend, nullptr);
     Emit(t);
 }
 
@@ -398,23 +589,17 @@ BOOL Image(D2GfxDataStrc* pData, int nPosX, int nPosY, DWORD dwGamma, int nDrawM
     if (!Sprite(pData) || (!Projected() && CelOffScreen(pData->pDC6Block, nPosX, nPosY))) {
         return 0;
     }
-    const BYTE* pShade = nullptr;
-    if ((dwGamma & 0xFF) != 0xFF) {
-        pShade = gapUniPaletteTables[((int)(dwGamma & 0xFF) >> 3) + 3];
-    }
-    if (nDrawMode == 7) {
-        pShade = gapUniPaletteTables[0x46];
-    }
+    const Shade tShade = ShadeFor(dwGamma, nDrawMode);
     if (Projected()) {
         Persp::Quad tQuad;
         if (!Persp::Image(PerspCel(pData->pDC6Block), nPosX, nPosY, Scaling(), &tQuad)) {
             return 0;
         }
-        SpriteQuad(pData->pDC6Block, tQuad, pShade, BlendForMode(nDrawMode), pPalette, nClass << 4 | (nDrawMode & 15),
+        SpriteQuad(pData->pDC6Block, tQuad, tShade, BlendForMode(nDrawMode), pPalette, nClass << 4 | (nDrawMode & 15),
                    D2WebGpu::Tint((uint32_t)dwGamma));
         return 1;
     }
-    Cel(pData->pDC6Block, nPosX, nPosY, pShade, BlendForMode(nDrawMode), pPalette, nClass << 4 | (nDrawMode & 15),
+    Cel(pData->pDC6Block, nPosX, nPosY, tShade, BlendForMode(nDrawMode), pPalette, nClass << 4 | (nDrawMode & 15),
         D2WebGpu::Tint((uint32_t)dwGamma));
     return 1;
 }
@@ -447,9 +632,8 @@ void __fastcall DrawPerspectiveImage(D2GfxDataStrc* pData, int nPosX, int nPosY,
     if (!PerspectiveSet()) {
         Image(pData, nPosX, nPosY, dwGamma, nDrawMode, pPalette, kImage);
     } else if (Sprite(pData) && Persp::PerspectiveImage(PerspCel(pData->pDC6Block), nPosX, nPosY, nScreenMode, &tQuad)) {
-        const BYTE* pShade = (dwGamma & 0xFF) != 0xFF ? gapUniPaletteTables[((int)(dwGamma & 0xFF) >> 3) + 3] : nullptr;
-        SpriteQuad(pData->pDC6Block, tQuad, nDrawMode == 7 ? gapUniPaletteTables[0x46] : pShade, BlendForMode(nDrawMode),
-                   pPalette, kImage << 4 | (nDrawMode & 15), D2WebGpu::Tint((uint32_t)dwGamma));
+        SpriteQuad(pData->pDC6Block, tQuad, ShadeFor(dwGamma, nDrawMode), BlendForMode(nDrawMode), pPalette,
+                   kImage << 4 | (nDrawMode & 15), D2WebGpu::Tint((uint32_t)dwGamma));
     }
     if (Check()) {
         UniFunctionTable.nfpDrawPerspectiveImage(tSoft.p, nPosX, nPosY, dwGamma, nDrawMode, nScreenMode, pPalette);
@@ -475,10 +659,10 @@ void __fastcall DrawVerticalCropImage(D2GfxDataStrc* pData, int nPosX, int nPosY
     if (Projected()) {
         if (Sprite(pData) &&
             Persp::CropImage(PerspCel(pData->pDC6Block), nPosX, nPosY, nSkipLines, nDrawLines, Scaling(), &tQuad)) {
-            SpriteQuad(pData->pDC6Block, tQuad, nullptr, BlendForMode(nDrawMode), nullptr, kCrop << 4 | (nDrawMode & 15));
+            SpriteQuad(pData->pDC6Block, tQuad, Shade(), BlendForMode(nDrawMode), nullptr, kCrop << 4 | (nDrawMode & 15));
         }
     } else if (Sprite(pData) && !CelOffScreen(pData->pDC6Block, nPosX, nPosY)) {
-        CelRows(pData->pDC6Block, nPosX, nPosY, 0, Width(), BlendForMode(nDrawMode), nSkipLines, nDrawLines,
+        CelRows(pData->pDC6Block, nPosX, nPosY, 0, Moves() ? 0 : Width(), BlendForMode(nDrawMode), nSkipLines, nDrawLines,
                 kCrop << 4 | (nDrawMode & 15));
     }
     if (Check()) {
@@ -514,10 +698,18 @@ void __fastcall DrawClippedImage(D2GfxDataStrc* pData, int nPosX, int nPosY, voi
     } else if (!Projected()) {
         ClippedImage(pData->pDC6Block, nPosX, nPosY, (const int*)pCropRect, nDrawMode);
     } else if (Persp::ClippedImage(PerspCel(pData->pDC6Block), nPosX, nPosY, (const int*)pCropRect, Scaling(), &tQuad)) {
-        SpriteQuad(pData->pDC6Block, tQuad, nullptr, BlendForMode(nDrawMode), nullptr, kClipped << 4 | (nDrawMode & 15));
+        SpriteQuad(pData->pDC6Block, tQuad, Shade(), BlendForMode(nDrawMode), nullptr, kClipped << 4 | (nDrawMode & 15));
     }
     if (Check()) {
         UniFunctionTable.nfpDrawClippedImage(tSoft.p, nPosX, nPosY, pCropRect, nDrawMode);
+    }
+}
+
+// Full colour: which of the cel's rows stands on the ground, in place of the light ramp a shadow has
+// none of. What lies about it is where the unit touches the ground (scene-wgsl.mjs, shadows).
+void SetFoot(Blit& t, const DC6Block* pBlock) {
+    if (D2WebGpu::FullColour()) {
+        t.nRamp = (uint16_t)pBlock->nOffsetY;
     }
 }
 
@@ -526,11 +718,12 @@ void UnitShadow(const DC6Block* pBlock, int nPosX, int nPosY) {
     int nWidth = pBlock->nWidth;
     int nHeight = pBlock->nHeight;
     int nLeft = nPosX - nHeight + pBlock->nOffsetX;
-    if (!(nLeft < gnUniBackBufferWidth && nLeft + nWidth + nHeight >= 0)) {
+    const int nMargin = Persp::Margin();
+    if (!(nLeft < gnUniBackBufferWidth + nMargin && nLeft + nWidth + nHeight >= -nMargin)) {
         return;
     }
     int nTop = nPosY + (pBlock->nOffsetY >> 1);
-    if (nTop < 0 || nTop - (nHeight >> 1) >= gnUniBackBufferHeight) {
+    if (nTop < -nMargin || nTop - (nHeight >> 1) >= gnUniBackBufferHeight + nMargin) {
         return;
     }
     int nHalf = pBlock->nOffsetY / 2;
@@ -538,10 +731,10 @@ void UnitShadow(const DC6Block* pBlock, int nPosX, int nPosY) {
     int y = nPosY + nHalf;
     int nRows = (uint32_t)nHeight >> 1;
     int nClipped = 0;
-    if (y - nHeight / 2 < 0) {
+    if (y - nHeight / 2 < 0 && !Moves()) {
         nRows = y + 1;
     }
-    if (y >= gnUniBackBufferHeight) {
+    if (y >= gnUniBackBufferHeight && !Moves()) {
         nClipped = y - gnUniBackBufferHeight + 1;
         nRows -= nClipped;
         y = gnUniBackBufferHeight - 1;
@@ -559,10 +752,8 @@ void UnitShadow(const DC6Block* pBlock, int nPosX, int nPosY) {
     t.pPicture = &tPicture;
     t.nClass = kUnitShadow << 4;
     // Colour 0 where the cel has a pixel: the palette row is not used, the colour is.
-    t.dwFlags |= 0;
-    if (gpUniSettings->bBlendedShadows) {
-        t.nBlend = D2WebGpu::GetTable(gapUniPaletteTables[0], 256);
-    }
+    SetShadow(t);
+    SetFoot(t, pBlock);
     Emit(t);
 }
 
@@ -580,9 +771,8 @@ void __fastcall DrawShadow(D2GfxDataStrc* pData, int nPosX, int nPosY) {
         t.dwFlags = D2WebGpu::kShear;  // the colour, 0, where the cel has a pixel
         t.pPicture = &tPicture;
         t.nClass = kUnitShadow << 4;
-        if (gpUniSettings->bBlendedShadows) {
-            t.nBlend = D2WebGpu::GetTable(gapUniPaletteTables[0], 256);
-        }
+        SetShadow(t);
+        SetFoot(t, pData->pDC6Block);
         EmitQuad(t, tQuad);
     }
     if (Check()) {
@@ -642,7 +832,7 @@ void DecodeRuns(const void* pSource, uint8_t* pTexels, int w, int h) {
     }
 }
 
-bool RunsPicture(const uint8_t* pData, int nRows, Picture* pOut) {
+bool GetRuns(const uint8_t* pData, int nRows, Picture* pOut) {
     const uint8_t* p = pData;
     int x = 0, nWide = 32;
     for (int y = 0; y < nRows;) {
@@ -660,12 +850,18 @@ bool RunsPicture(const uint8_t* pData, int nRows, Picture* pOut) {
     return D2WebGpu::GetPicture(1, pData, (uint32_t)(p - pData), nWide > 512 ? 512 : nWide, nRows, DecodeRuns, pOut);
 }
 
+bool RunsPicture(const uint8_t* pData, int nRows, Picture* pOut) {
+    return !s_bMuted && PictureOnce(pOut, [&] { return GetRuns(pData, nRows, pOut); });
+}
+
 // A tile block at (x, y), its rows going down.
 Blit Block(const Picture& tPicture, int x, int y, const TileClip& tClip, int nKind) {
     Blit t = {x, y, x + tPicture.w, y + tPicture.h};
-    t.x0 = t.x0 < tClip.nLeft ? tClip.nLeft : t.x0;
-    t.x1 = t.x1 > tClip.nRight ? tClip.nRight : t.x1;
-    t.y1 = t.y1 > tClip.nBottom ? tClip.nBottom : t.y1;
+    if (!Moves()) {  // else the page cuts it, where it draws it (Kept::aClip)
+        t.x0 = t.x0 < tClip.nLeft ? tClip.nLeft : t.x0;
+        t.x1 = t.x1 > tClip.nRight ? tClip.nRight : t.x1;
+        t.y1 = t.y1 > tClip.nBottom ? tClip.nBottom : t.y1;
+    }
     t.ox = x;
     t.oy = y;
     t.pPicture = &tPicture;
@@ -700,10 +896,20 @@ const BYTE* AlphaTable(BYTE nAlpha) {
                             : nullptr;
 }
 
+constexpr int kFloorWide = 160, kFloorHigh = 80;
+bool WaterPicture(D2TileLibraryEntryStrc* pTile, Picture* pOut);
+bool FloorBlock(const D2GroundSubTileStrc& tSub);
+
+// The game draws its roofs as ground too (dFloor.cpp): full colour tells them apart, as no mist lies
+// on them.
+int GroundKind(const D2TileLibraryEntryStrc* pTile) {
+    return pTile->nOrientation && D2WebGpu::FullColour() ? kRoof : kFloor;
+}
+
 // UniDrawGroundTile and D2gfx's DrawGroundTile, without perspective.
 void GroundTile(D2TileLibraryEntryStrc* pTile, int nPosX, int nPosY, const D2GfxLightExStrc* pLight,
                 int nScreenPanels) {
-    if (!SpriteCache::AllocEntry(pTile, 1, 0)) {
+    if (!SpriteCache::AllocEntry(pTile, 1, 0) || s_bMuted) {
         return;
     }
     nPosX -= 0x50;
@@ -713,11 +919,15 @@ void GroundTile(D2TileLibraryEntryStrc* pTile, int nPosX, int nPosY, const D2Gfx
         nPosX += gnUniBackBufferWidth / 4;
     }
     TileClip tClip = GetTileClip();
+    Picture tWater;
+    const bool bWater = D2WebGpu::FullColour() && WaterPicture(pTile, &tWater);
     for (int i = 0; i < pTile->nSubTiles; i++) {
         const D2GroundSubTileStrc* pSub = &pTile->pSubTiles[i];
         int x = nPosX + pSub->nOffsetX;
         int y = nPosY + pSub->nOffsetY;
-        if (!(pSub->wFormat & 1) || y < -0x10 || y >= tClip.nBottom || x < tClip.nLeft - 0x20 || x >= tClip.nRight) {
+        const int m = Persp::Margin();
+        if (!(pSub->wFormat & 1) || y < -0x10 - m || y >= tClip.nBottom + m || x < tClip.nLeft - 0x20 - m ||
+            x >= tClip.nRight + m) {
             continue;
         }
         const D2GfxLightExStrc* pCell = &pLight[pSub->nSubIdxHi * 8 + pSub->nSubIdxLo];
@@ -734,13 +944,23 @@ void GroundTile(D2TileLibraryEntryStrc* pTile, int nPosX, int nPosY, const D2Gfx
         if (!bPicture) {
             continue;
         }
-        Blit t = Block(tPicture, x, y, tClip, kFloor);
+        Blit t = Block(tPicture, x, y, tClip, GroundKind(pTile));
+        // Water ripples across the whole tile: the block is cut out of its image by the page. A block
+        // of runs has another shape, and stays still.
+        if (bWater && !(pSub->wFormat & 4) && FloorBlock(*pSub) && !(pSub->nOffsetX & 15) && !(pSub->nOffsetY & 7)) {
+            t.pPicture = &tWater;
+            t.ox = x - pSub->nOffsetX;
+            t.oy = y - pSub->nOffsetY;
+            t.nColor = (BYTE)(pSub->nOffsetX / 16 + 9 * (pSub->nOffsetY / 8));
+            t.bWater = true;
+        }
         // The colour runs across the block whether or not the intensity does.
         t.aTint[0] = CornerTint(pCell, 16, 17, 9, 8);
         t.aTint[1] = CornerTint(pCell, 2, 10, 9, 1);
         t.aTint[2] = CornerTint(pCell, 19, 17, 11, 10);
         t.aTint[3] = CornerTint(pCell, 26, 18, 25, 17);
-        if (gpUniSettings->bLowQuality || Delta(n22, n21) + Delta(n12, n11) + Delta(n21, n11) < 10) {
+        if (!D2WebGpu::FullColour() &&
+            (gpUniSettings->bLowQuality || Delta(n22, n21) + Delta(n12, n11) + Delta(n21, n11) < 10)) {
             t.nShade = (uint16_t)(LightRows() + (n11 >> 3));
         } else {
             int c0 = (pCell[16].sLight.nIntensity + n12 + n11 + n01) >> 2;
@@ -759,8 +979,6 @@ void GroundTile(D2TileLibraryEntryStrc* pTile, int nPosX, int nPosY, const D2Gfx
         Emit(t);
     }
 }
-
-constexpr int kFloorWide = 160, kFloorHigh = 80;
 
 // Whether a floor tile's block is part of its image.
 bool FloorBlock(const D2GroundSubTileStrc& tSub) {
@@ -794,8 +1012,8 @@ void DecodeFloor(const void* pSource, uint8_t* pTexels, int w, int h) {
 // The 160 x 80 image of a floor tile's blocks, which the perspective view lays over its grid. It is
 // known by the blocks' places and bytes: asked for at every draw of every floor tile, so put
 // together only when the page has not got it.
-bool FloorPicture(D2TileLibraryEntryStrc* pTile, Picture* pOut) {
-    uint64_t nKey = 3;
+uint64_t FloorKey(D2TileLibraryEntryStrc* pTile, uint64_t nSeed) {
+    uint64_t nKey = nSeed;
     for (int i = 0; i < pTile->nSubTiles; i++) {
         const D2GroundSubTileStrc& tSub = pTile->pSubTiles[i];
         if (FloorBlock(tSub)) {
@@ -806,24 +1024,143 @@ bool FloorPicture(D2TileLibraryEntryStrc* pTile, Picture* pOut) {
                                        (tSub.wFormat & 4) ? RunsBytes(tSub.pPixelData, 0xf) : 256, nKey);
         }
     }
-    return D2WebGpu::GetPictureKeyed(nKey, pTile, kFloorWide, kFloorHigh, DecodeFloor, pOut);
+    return nKey;
+}
+
+bool FloorPicture(D2TileLibraryEntryStrc* pTile, Picture* pOut) {
+    return D2WebGpu::GetPictureKeyed(FloorKey(pTile, 3), pTile, kFloorWide, kFloorHigh, DecodeFloor, pOut);
+}
+
+// ---- water
+//
+// The tile libraries that have water, the palette indices their water is painted in, and whether
+// only the tiles that the library itself marks (material flag 2) are water. Else the blocked subtiles
+// of the others are too: a shore tile has no mark, and its water is where nobody can walk. Measured
+// from the tiles' texels; a library not here stays still.
+struct WaterLibrary {
+    const char* szPath;
+    bool bMarkedOnly;
+    uint8_t aIndex[8];  // ends at a 0
+};
+constexpr WaterLibrary kWaterLibraries[] = {
+    {"Act1\\Outdoors\\River.dt1", false, {172, 173, 174, 175, 176, 177, 15, 33}},
+    {"Act1\\Outdoors\\Bridge.dt1", false, {172, 173, 174, 175, 176, 177, 15, 33}},
+    {"Act1\\Outdoors\\pond.dt1", false, {235, 15, 172, 33, 236, 173}},
+    {"Act3\\River\\RivBank.dt1", false, {33, 225, 226}},
+    {"Act3\\River\\Pool.dt1", true, {33}},
+    {"Act3\\DockTown\\Bridge.dt1", true, {33}},
+    {"Act3\\Kurast\\Sets.dt1", true, {33}},
+};
+
+const WaterLibrary* WaterOf(const D2TileLibraryEntryStrc* pTile) {
+    if (pTile->nOrientation || !pTile->szFilePath) {
+        return nullptr;
+    }
+    const size_t nPath = strlen(pTile->szFilePath);
+    for (const WaterLibrary& t : kWaterLibraries) {
+        const size_t n = strlen(t.szPath);
+        if (nPath >= n && !strcasecmp(pTile->szFilePath + nPath - n, t.szPath)) {
+            return (t.bMarkedOnly && !(pTile->nFlags & 2)) ? nullptr : &t;
+        }
+    }
+    return nullptr;
+}
+
+// The tile's image, its water marked: 1 to 3 in the two high bits of a texel's coverage, by how far
+// the nearest dry texel is. A lone dark texel in a rock is no water.
+void DecodeWater(const void* pSource, uint8_t* pTexels, int w, int h) {
+    const D2TileLibraryEntryStrc* pTile = (const D2TileLibraryEntryStrc*)pSource;
+    DecodeFloor(pSource, pTexels, w, h);
+    const WaterLibrary* pWater = WaterOf(pTile);
+    if (!pWater) {
+        return;
+    }
+    static uint8_t aWet[kFloorWide * kFloorHigh];  // 1: water, 0: dry; off the image counts as water
+    static uint8_t aAll[kFloorWide * kFloorHigh];  // as aWet before the lone ones go
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const int i = y * w + x;
+            const uint8_t* p = pTexels + i * 2;
+            bool bWet = !p[1];
+            if (p[1]) {
+                for (uint8_t n : pWater->aIndex) {
+                    bWet |= n && n == p[0];
+                }
+                if (!(pTile->nFlags & 2)) {
+                    // The subtile the texel lies on: the diamond's corner is at (80, 0), and the
+                    // flags are stored bottom row first.
+                    const float u = (x + 0.5f - 80.0f) / 16.0f, v = (y + 0.5f) / 8.0f;
+                    const int sx = std::min(std::max((int)((v + u) / 2.0f), 0), 4);
+                    const int sy = std::min(std::max((int)((v - u) / 2.0f), 0), 4);
+                    bWet &= (pTile->abSubTileFlags[(4 - sy) * 5 + sx] & 1) != 0;
+                }
+            }
+            aAll[i] = bWet;
+        }
+    }
+    const auto at = [w, h](const uint8_t* a, int x, int y) { return x < 0 || y < 0 || x >= w || y >= h || a[y * w + x]; };
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            int nWet = 0;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    nWet += at(aAll, x + dx, y + dy);
+                }
+            }
+            aWet[y * w + x] = aAll[y * w + x] && nWet >= 7;
+        }
+    }
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            uint8_t* p = pTexels + (y * w + x) * 2;
+            if (!p[1] || !aWet[y * w + x]) {
+                continue;
+            }
+            int nLevel = 3;
+            for (int dy = -3; dy <= 3; dy++) {
+                for (int dx = -5; dx <= 5; dx++) {
+                    if (!at(aWet, x + dx, y + dy)) {
+                        const int n = abs(dx) <= 2 && abs(dy) <= 1 ? 1 : 2;
+                        nLevel = n < nLevel ? n : nLevel;
+                    }
+                }
+            }
+            p[1] = (uint8_t)((p[1] > 63 ? 63 : p[1]) | nLevel << 6);
+        }
+    }
+}
+
+// False for a tile without water.
+bool WaterPicture(D2TileLibraryEntryStrc* pTile, Picture* pOut) {
+    const WaterLibrary* pWater = WaterOf(pTile);
+    if (!pWater) {
+        return false;
+    }
+    uint64_t nKey = FloorKey(pTile, 4 + (uint64_t)(pWater - kWaterLibraries));
+    const uint8_t aMore[2] = {(uint8_t)(pTile->nFlags & 2), 0};
+    nKey = D2WebGpu::HashBytes(aMore, sizeof(aMore), nKey);
+    nKey = D2WebGpu::HashBytes(pTile->abSubTileFlags, sizeof(pTile->abSubTileFlags), nKey);
+    return PictureOnce(pOut, [&] { return D2WebGpu::GetPictureKeyed(nKey, pTile, kFloorWide, kFloorHigh, DecodeWater, pOut); });
 }
 
 // nAlpha under 0xff: a roof fading.
 void PerspectiveFloor(D2TileLibraryEntryStrc* pTile, const D2GfxLightExStrc* pLight, BYTE nAlpha) {
     const BYTE* pBlend = nAlpha == 0xff ? nullptr : AlphaTable(nAlpha);
     Picture tPicture;
-    if ((nAlpha != 0xff && !pBlend) || !SpriteCache::AllocEntry(pTile, 1, 0) || !FloorPicture(pTile, &tPicture)) {
+    if ((nAlpha != 0xff && !pBlend) || !SpriteCache::AllocEntry(pTile, 1, 0) || s_bMuted ||
+        !PictureOnce(&tPicture, [&] { return FloorPicture(pTile, &tPicture); })) {
         return;
     }
     Blit t = {};
-    t.pPicture = &tPicture;
-    t.nClass = kFloor << 4;
+    Picture tWater;
+    t.bWater = D2WebGpu::FullColour() && !pBlend && WaterPicture(pTile, &tWater);
+    t.pPicture = t.bWater ? &tWater : &tPicture;
+    t.nClass = GroundKind(pTile) << 4;
     t.dwFlags = D2WebGpu::kLit;
     t.nRamp = LightRows();
     if (pBlend) {
         t.dwFlags |= D2WebGpu::kSwap;
-        t.nBlend = D2WebGpu::GetTable(pBlend, 256);
+        SetBlend(t, pBlend);
     }
     Persp::Floor(pLight, gpUniSettings->bLowQuality, [&](const Persp::Quad& tQuad) { EmitQuad(t, tQuad); });
 }
@@ -851,10 +1188,11 @@ BOOL ForBlocks(D2TileLibraryEntryStrc* pTile, int nPosX, int nPosY, int nClipLef
         const D2GroundSubTileStrc* pSub = &pTile->pSubTiles[i];
         int x = nPosX + pSub->nOffsetX;
         int y = nPosY + pSub->nOffsetY;
-        if (x >= nClipLeft && x < nClipRight && y > -0x21 && y < gnUniBackBufferHeight + 0x20) {
+        const int m = Persp::Margin();
+        if (x >= nClipLeft - m && x < nClipRight + m && y > -0x21 - m && y < gnUniBackBufferHeight + 0x20 + m) {
             bDrawn = 1;
             Picture tPicture;
-            if (y >= -0x20 && y < tClip.nBottom && x >= tClip.nLeft - 0x20 && x < tClip.nRight &&
+            if (y >= -0x20 - m && y < tClip.nBottom + m && x >= tClip.nLeft - 0x20 - m && x < tClip.nRight + m &&
                 RunsPicture(pSub->pPixelData, 0x20, &tPicture)) {
                 fnDraw(pSub, Block(tPicture, x, y, tClip, kWall));
             }
@@ -914,7 +1252,7 @@ BOOL PerspectiveWall(D2TileLibraryEntryStrc* pTile, int nPosX, int nPosY, const 
                            t.nRamp = LightRows();
                            if (pBlend) {
                                t.dwFlags |= D2WebGpu::kSwap;
-                               t.nBlend = D2WebGpu::GetTable(pBlend, 256);
+                               SetBlend(t, pBlend);
                            }
                            EmitQuad(t, tQuad);
                        });
@@ -934,7 +1272,7 @@ BOOL Wall(D2TileLibraryEntryStrc* pTile, int nPosX, int nPosY, const D2GfxLightS
         int c0 = pColumns[pSub->nOffsetX >> 5] & 0xFF;
         int c1 = pColumns[(pSub->nOffsetX >> 5) + 1] & 0xFF;
         Tinted(t, pColumns[pSub->nOffsetX >> 5], pColumns[(pSub->nOffsetX >> 5) + 1]);
-        if (!gpUniSettings->bLowQuality && Delta(c1, c0) >= 10) {
+        if (D2WebGpu::FullColour() || (!gpUniSettings->bLowQuality && Delta(c1, c0) >= 10)) {
             Lit(t, c0, c1);
             t.dwFlags |= ClipLight(GetTileClip());
         } else if ((c0 << 5) >> 8 != 0x1f) {
@@ -985,7 +1323,7 @@ BOOL __fastcall DrawTransWallTile(D2TileLibraryEntryStrc* pTile, int nPosX, int 
                 Tinted(t, pColumns[pSub->nOffsetX >> 5], pColumns[(pSub->nOffsetX >> 5) + 1]);
                 // Cut at an edge it keeps the light of its run's start, as a lit wall does.
                 t.dwFlags |= D2WebGpu::kSwap | ClipLight(GetTileClip());
-                t.nBlend = D2WebGpu::GetTable(pBlend, 256);
+                SetBlend(t, pBlend);
                 t.nClass = kRoof << 4;
                 Emit(t);
             }
@@ -1017,18 +1355,14 @@ BOOL __fastcall DrawShadowTile(D2TileLibraryEntryStrc* pTile, int nPosX, int nPo
                                        Blit t = {};
                                        t.pPicture = &tPicture;
                                        t.nClass = kTileShadow << 4;
-                                       if (gpUniSettings->bBlendedShadows) {
-                                           t.nBlend = D2WebGpu::GetTable(gapUniPaletteTables[0], 256);
-                                       }
+                                       SetShadow(t);
                                        EmitQuad(t, tQuad);
                                    });
     } else if (SpriteCache::AllocEntry(pTile, 1, 0)) {
         int nLeft, nRight;
         ShadowPanels(nScreenPanels, &nLeft, &nRight);
         bDrawn = ForBlocks(pTile, nPosX, nPosY, nLeft, nRight, [&](const D2GroundSubTileStrc*, Blit t) {
-            if (gpUniSettings->bBlendedShadows) {
-                t.nBlend = D2WebGpu::GetTable(gapUniPaletteTables[0], 256);
-            }
+            SetShadow(t);
             t.nClass = kTileShadow << 4;
             Reach(41, gpUniSettings->bBlendedShadows ? "DrawShadowTile blended" : "DrawShadowTile plain", nDrawMode);
             Emit(t);
@@ -1054,7 +1388,7 @@ void SolidRectEx(int nXStart, int nYStart, int nXEnd, int nYEnd, BYTE nColor, in
     t.nClass = kFill << 4 | (nDrawMode & 15);
     const BYTE* pTable = BlendForMode(nDrawMode);
     if (pTable) {
-        t.nBlend = D2WebGpu::GetTable(pTable, 256);
+        SetBlend(t, pTable);
     }
     if (pTable && nDrawMode >= 3) {
         t.dwFlags |= D2WebGpu::kSwap;  // [0][destination]
@@ -1179,9 +1513,27 @@ void Line(int x, int y, int nXEnd, int nYEnd, BYTE nColor) {
     tRun.End();
 }
 
+// A drop of rain or a flake of snow in full colour: one draw, whose edges and end the page makes soft.
+void Streak(int x, int y, int nXEnd, int nYEnd, BYTE nColor, BYTE nAlpha) {
+    Blit t = {(x < nXEnd ? x : nXEnd) - 1, (y < nYEnd ? y : nYEnd) - 1, (x > nXEnd ? x : nXEnd) + 2,
+              (y > nYEnd ? y : nYEnd) + 2};
+    t.nColor = nColor;
+    t.nClass = kLine << 4;
+    t.dwFlags = D2WebGpu::kStreak;
+    t.nLightA = (int)Pair(x, y);
+    t.nLightB = (int)Pair(nXEnd, nYEnd);
+    t.nStepA = nAlpha;
+    t.nStepB = s_eWeather == Win32Posix::Weather::Snow;
+    Emit(t);
+}
+
 void __fastcall DrawLine(int nXStart, int nYStart, int nXEnd, int nYEnd, BYTE nColor, BYTE nAlpha) {
     Reach(48, "DrawLine");
-    Line(nXStart, nYStart, nXEnd, nYEnd, nColor);
+    if (s_eWeather != Win32Posix::Weather::None && D2WebGpu::FullColour()) {
+        Streak(nXStart, nYStart, nXEnd, nYEnd, nColor, nAlpha);
+    } else {
+        Line(nXStart, nYStart, nXEnd, nYEnd, nColor);
+    }
     if (Check()) {
         UniFunctionTable.nfpDrawLine(nXStart, nYStart, nXEnd, nYEnd, nColor, nAlpha);
     }
@@ -1276,11 +1628,18 @@ void __fastcall ClearScreen(BOOL bPartial) {
     }
 }
 
+// The software renderer that a check compares with, and a lockstep run's record, are plain.
+bool PlainPicture() { return s_bCheck || Win32Posix::Lockstep::On(); }
+
 BOOL __fastcall BeginScene(BOOL bClear, BYTE nRed, BYTE nGreen, BYTE nBlue) {
+    s_bWalls = false;
     s_fFrameBegan = emscripten_get_now();
     UseSmoothPresenter();  // here, after D2Uni's own start has set its
     BOOL bResult = UniFunctionTable.nfpBeginScene(bClear, nRed, nGreen, nBlue);
     D2WebGpu::CheckEpoch();
+    if (!s_bMuted) {
+        D2WebGpu::TakeWishes(PlainPicture());
+    }
     D2WebGpu::SetScene(Width(), Height());
     View();
     s_bInterface = false;
@@ -1343,7 +1702,7 @@ BOOL __fastcall EndScene2() {
                                       s_aPalette, sizeof(s_aPalette));
     }
     if (s_bHold) {
-        D2WebGpu::HoldFrame();
+        D2WebGpu::HoldFrame(true);
         return 1;
     }
     int nViewX = 0, nViewY = 0, nViewWidth = Width(), nViewHeight = Height();
@@ -1356,12 +1715,77 @@ BOOL __fastcall EndScene2() {
 const Win32Posix::SmoothPresenter s_tSmooth = {
     [] { return WebGpu_FrameShown(); },
     [] {
+        if (s_bSkipped) {
+            D2WebGpu::HoldFrame(false);
+            return;
+        }
         s_bHold = true;
         EndScene2();
         s_bHold = false;
     },
     [](bool bOn) { s_bExtra = bOn; },
     [] { EndScene2(); },
+    [](bool bBegins) {
+        if (bBegins) {
+            s_bSkipped = !s_bCheck && !Win32Posix::Lockstep::On() && !Win32Posix_ShotWaiting();
+        }
+        s_bMuted = bBegins && s_bSkipped;
+    },
+    [] {
+        s_fFrameBegan = emscripten_get_now();
+        D2WebGpu::CheckEpoch();
+        D2WebGpu::TakeWishes(PlainPicture());
+        D2WebGpu::KeepBegin();
+        s_bKeptMoves = false;
+        s_bKeptWater = false;
+        return D2WebGpu::Fine();
+    },
+    [](bool bOn) { Persp::SetFine(bOn); },
+    [](int nX, int nY) {
+        s_nNudgeX = nX;
+        s_nNudgeY = nY;
+    },
+    [](int nX, int nY, int nBias, bool bScaled, double* pX, double* pY) {
+        (bScaled ? Persp::ScalePositionFine : Persp::ProjectFine)(nX, nY, nBias, pX, pY);
+    },
+    [](int nMargin) { Persp::SetPose(Persp::Pose::Now, nMargin); },
+    [] {
+        bool bCorners = false;
+        for (const Moving& tMoving : s_aMoving) {
+            bCorners |= (tMoving.t.dwFlags & D2WebGpu::kQuad) != 0;
+        }
+        if (bCorners) {
+            Persp::SetPose(Persp::Pose::Before, Persp::Margin());
+            D2WebGpu::PlacesOnly(true);
+            s_nMovedAgain = 0;
+        }
+        return bCorners;
+    },
+    [](int nMoveX, int nMoveY, Win32Posix::SmoothPresenter::How eHow) {
+        Persp::SetPose(Persp::Pose::None, 0);
+        D2WebGpu::PlacesOnly(false);
+        SendMoving(nMoveX, nMoveY, eHow);
+    },
+    [](double fAgoMs, bool bFine, int nMouseX, int nMouseY) {
+        D2WebGpu::Kept t = {0, 0, Width(), Height()};
+        Win32Posix_GetViewport(D2gfx::D2GFX::GetHwnd(), &t.nViewX, &t.nViewY, &t.nViewWidth, &t.nViewHeight);
+        t.nScaleMode = Win32Posix_GetScaleMode();
+        const double fNow = emscripten_get_now();
+        t.nRecordUs = (uint32_t)((fNow - s_fFrameBegan) * 1000.0);
+        t.bMoves = s_bKeptMoves;
+        t.bFine = bFine;
+        t.bWater = s_bKeptWater;
+        t.nMouseX = nMouseX;
+        t.nMouseY = nMouseY;
+        const TileClip tClip = GetTileClip();
+        t.aClip[0] = tClip.nLeft;
+        t.aClip[1] = tClip.nRight;
+        t.aClip[2] = tClip.nBottom;
+        t.fTick = fNow - fAgoMs;
+        D2WebGpu::KeepEnd(t);
+    },
+    [](int nX, int nY) { D2WebGpu::SendMouse(nX, nY); },
+    [](Win32Posix::Weather eWeather) { s_eWeather = eWeather; },
 };
 
 void UseSmoothPresenter() { Win32Posix::gpSmoothPresenter = &s_tSmooth; }
@@ -1533,7 +1957,7 @@ void SlotSweep() {
 extern "C" void WebGpu_WorldBegins(void) { s_bWorld = true; }
 
 extern "C" void WebGpu_WorldDrawn(void) {
-    if (s_bWorld) {
+    if (s_bWorld && !s_bMuted) {
         D2WebGpu::SendWorld();
     }
     s_bWorld = false;

@@ -36,9 +36,44 @@ objects the bosses belong to without making any boss. With the setting on:
   and Uber Baal;
 - those three think, and call their minions while there are few enough about.
 
-The setting is the process's: every game of the server has it. The code is
-`OpenD2/Server/PandemoniumEvent.cpp` and the calls to it are under `#if D2_TARGET_SERVER`, so
-a client build has none of it (`OpenD2/tools/lint/client-stubs.mjs` checks that).
+The setting is the process's: every game of the server has it, and
+`od2_server_set_pandemonium_event` changes it while the server runs. The code is
+`Source/D2Game/Quests/PandemoniumEvent.cpp`. Single player has the event too, with
+`D2_PANDEMONIUM=1` in the game's environment.
+
+## The ladder's items
+
+The game's tables mark 29 unique items, 21 cube recipes and 23 runewords for the ladder, and a realm's
+game outside the ladder drops no such unique, refuses the recipe and makes no such runeword.
+`od2_server_config.ladder_items` 1 has them in every game, and `od2_server_set_ladder_items` changes it
+while the server runs. Single player has the uniques and the recipes in any case, as in the original;
+its runewords are what `D2_LADDER_ITEMS=1` adds. The Pandemonium Event's recipes and rewards are not marked,
+so the two settings do not touch each other. The code is `Source/D2Game/Items/LadderItems.h` and
+the four places that ask it.
+
+## The immunity charms
+
+An addition the original does not have: six unique grand charms, one for each kind of damage. A monster
+immune to that damage counts as 95 % resistant to whoever carries one, who has a far worse resistance to it
+himself. In Hell, champions, uniques, super uniques and bosses of the areas of level 85 drop them, about
+one in 400. `od2_server_config.immunity_charms` 1 turns them on, `od2_server_set_immunity_charms` changes it
+while the server runs, and single player has `D2_IMMUNITY_CHARMS=1`. Off, none drops and one there is breaks
+nothing. The charms are rows after the last of `uniqueitems.txt`, added as the tables load
+(`Source/D2Common/Items/ImmunityCharmRows.h`), in the server and the client alike: a client without them
+shows such a charm as a nameless unique item. The rules are in `Source/D2Game/Items/ImmunityCharms.h`.
+
+## The terror zones
+
+An addition the original does not have: every half hour, at :00 and :30, another of 34 groups of areas is
+terrorized. Its monsters are two levels above the game's host (champions four, uniques and bosses five; at most 45, 71
+and 96 before that by difficulty, never below their own), give a quarter more experience and drop items of their
+new level; chests there count as the raised level too. The host is the player who made the game, and must have
+beaten Baal in its difficulty; expansion games only. All games of a server have the same zone, which the machine's clock
+alone decides, and players get one chat line on joining and at each change.
+`od2_server_config.terror_zones` 1 turns them on, `od2_server_set_terror_zones` changes it while the server runs.
+The realm has them on unless its rule `terror-zones` is 0, and single player unless `D2_TERROR_ZONES` is `0`.
+`D2_TERROR_CLOCK=<unix seconds>` starts their clock there, for tests. The areas, order and levels are in
+`Source/D2Game/Game/TerrorZoneRules.h`, the rest in `Source/D2Game/Game/TerrorZones.h`.
 
 ## The listener
 

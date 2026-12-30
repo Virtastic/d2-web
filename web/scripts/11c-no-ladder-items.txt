@@ -1,0 +1,27 @@
+# 11a-ladder-items.txt without the setting, as in the original's single player: the runes in the sword
+# make no runeword, and the ladder's cube recipe works all the same.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+19000 waitfor ingame
+20000 timeout 60
+20100 key I
+20800 expect ui 1
+21000 put r07 inv inv 0 1
+21600 put r10 inv inv 0 1
+22200 put r09 inv inv 0 1
+22800 put r11 inv inv 0 1
+23600 expect n:r*:inv == 2
+24000 expect word:crs:inv == 0
+24500 use box inv right
+25000 waitfor ui 26
+25500 put r23 inv cube 0 0
+26000 put r23 inv cube 1 0
+26500 put gsv inv cube 0 1
+27000 expect n:any:cube == 3
+27100 transmute
+29000 expect n:any:cube == 1
+29100 expect n:r24:cube == 1
+29200 end

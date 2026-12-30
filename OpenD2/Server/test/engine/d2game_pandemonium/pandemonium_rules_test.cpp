@@ -1,9 +1,9 @@
-// The Pandemonium Event's decisions (OpenD2/Server/PandemoniumRules.h): the census limits, the
+// The Pandemonium Event's decisions (D2Game/Quests/PandemoniumRules.h): the census limits, the
 // bosses' minion rules with the rolls they take and their order, Baal's weights and the keys'
 // choice of level.
 #include "OpenD2/Server/test/engine/engine_test.h"
 
-#include "OpenD2/Server/PandemoniumRules.h"
+#include "Source/D2Game/Quests/PandemoniumRules.h"
 
 #include <initializer_list>
 #include <vector>

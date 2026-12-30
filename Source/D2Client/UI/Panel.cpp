@@ -1229,15 +1229,16 @@ void __stdcall DrawBorderLeft() {
     sGfxData.nDirection = 0;
     sGfxData.nFrameNumber = 0;
     const int nShift = WideScreen_PanelShift();
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift, 0xfd, -1, DRAW_SOLID, nullptr);
+    const int nShiftY = WideScreen_PanelShiftY();
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift, 0xfd + nShiftY, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 1;
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x100, 0x3f, -1, DRAW_SOLID, nullptr);
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x100, 0x3f + nShiftY, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 2;
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift, 0x1e4, -1, DRAW_SOLID, nullptr);
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift, 0x1e4 + nShiftY, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 3;
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift, 0x229, -1, DRAW_SOLID, nullptr);
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift, 0x229 + nShiftY, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 4;
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x100, 0x229, -1, DRAW_SOLID, nullptr);
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x100, 0x229 + nShiftY, -1, DRAW_SOLID, nullptr);
 }
 
 void __stdcall DrawBorderRight() {
@@ -1252,15 +1253,16 @@ void __stdcall DrawBorderRight() {
     sGfxData.nDirection = 0;
     sGfxData.nFrameNumber = 5;
     const int nShift = WideScreen_PanelShift();
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 400, 0x3f, -1, DRAW_SOLID, nullptr);
+    const int nShiftY = WideScreen_PanelShiftY();
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 400, 0x3f + nShiftY, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 6;
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x220, 0xfd, -1, DRAW_SOLID, nullptr);
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x220, 0xfd + nShiftY, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 7;
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x2c9, 0x1e4, -1, DRAW_SOLID, nullptr);
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x2c9, 0x1e4 + nShiftY, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 8;
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x220, 0x229, -1, DRAW_SOLID, nullptr);
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 0x220, 0x229 + nShiftY, -1, DRAW_SOLID, nullptr);
     sGfxData.nFrameNumber = 9;
-    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 400, 0x229, -1, DRAW_SOLID, nullptr);
+    D2gfx::D2GFX::DrawImage(&sGfxData, nShift + 400, 0x229 + nShiftY, -1, DRAW_SOLID, nullptr);
 }
 
 static int32_t __stdcall sGetBeltBoxAtPoint(int32_t nMouseY, int32_t nMouseX) {

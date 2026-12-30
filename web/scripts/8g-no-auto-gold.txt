@@ -1,0 +1,20 @@
+# As 8f-auto-gold.txt without --gold: the original game, where gold lies until it is clicked.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 move 402 250
+19000 down 402 250
+19150 up 402 250
+23000 type Webgold
+25000 down 698 554
+25150 up 698 554
+26000 waitfor ingame
+27000 expect autogold == 0
+28000 timeout 400
+28100 travel 2
+28200 expect area == 2
+28300 mark
+28400 kill 12
+28500 state fought
+28600 expect gold == mark
+28700 end

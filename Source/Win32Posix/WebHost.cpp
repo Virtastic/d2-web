@@ -33,7 +33,8 @@ extern "C" void WebGpu_BackgroundDrawn(uint32_t nBackground);  // D2WebGpu/Src/w
 namespace {
 
 constexpr uint32_t kFresh = 4;
-constexpr int kMaxPixels = kWideScreenMax * 600;
+constexpr int kMaxPixels = kWideScreenMaxTall * kTallScreenMax;  // more than kWideScreenMax * 600
+static_assert(kMaxPixels >= kWideScreenMax * 600);
 constexpr int kBarePixels = 800 * 600;
 constexpr uint32_t kFetchChunk = 1024 * 1024;
 
@@ -59,7 +60,9 @@ struct Shared {
     std::atomic<uint32_t> nWantWidth;  // set by the page as its window changes shape; 0: none yet
     std::atomic<uint32_t> nWidth;      // the in-game width in use (WideScreen.h)
     std::atomic<uint32_t> nHidden;     // set by the page while its tab is hidden (web/main.mjs)
-    uint32_t aReserved[8];
+    std::atomic<uint32_t> nLoot;       // set by the page (web/loot.mjs): WebHost_Loot
+    std::atomic<uint32_t> nHeight;     // the in-game height in use (WideScreen.h)
+    uint32_t aReserved[6];
     Slot aSlots[3];
 };
 
@@ -167,16 +170,20 @@ void WebHost_VideoSend(uint32_t aOut[4]) {
 
 int WebHost_WantedWidth(void) {
     int nWidth = (int)s_tShared.nWantWidth.load();
-    return nWidth ? WideScreen_Clamp(nWidth) : WideScreen_Width();
+    // The widest any height takes: ApplyWidth holds it to the height's own.
+    return nWidth ? WideScreen_Clamp(nWidth, 600) : WideScreen_Width();
 }
 
-void WebHost_TakeWidth(int nWidth) {
-    WideScreen_InUse() = WideScreen_Clamp(nWidth);
+void WebHost_TakeShape(int nWidth, int nHeight) {
+    TallScreen_InUse() = TallScreen_Clamp(nHeight);
+    WideScreen_InUse() = WideScreen_Clamp(nWidth, WideScreen_Height());
+    s_tShared.nHeight.store((uint32_t)WideScreen_Height());
     s_tShared.nWidth.store((uint32_t)WideScreen_Width());
 }
 
 void WebHost_Start(void) {
     s_tShared.nSlotBytes = (uint32_t)sizeof(Slot);
+    s_tShared.nHeight.store((uint32_t)WideScreen_Height());
     s_tShared.nWidth.store((uint32_t)WideScreen_Width());
     MountArchives();
     MountSaves();
@@ -274,6 +281,10 @@ bool WebHost_FrameTaken(void) {
 
 bool WebHost_PageHidden(void) {
     return s_tShared.nHidden.load(std::memory_order_relaxed) != 0;
+}
+
+uint32_t WebHost_Loot(void) {
+    return s_tShared.nLoot.load();
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE void* WebHost_Shared(void) {

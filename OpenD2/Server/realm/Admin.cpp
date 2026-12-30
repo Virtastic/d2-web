@@ -340,18 +340,40 @@ void Take(Caller& tCaller) {
 
 /* The next files of a backup, a few at each tick so that no game waits for the disk. */
 void MoreBackup(Caller& tCaller) {
-    for (int i = 0; i < kFilesATick && !tCaller.aFiles.empty() && tCaller.sOut.size() < kAhead; i++) {
+    auto Add = [&tCaller](const std::string& sPath) {
         std::string sData;
         int64_t nTime = 0;
-        if (ReadDataFile(tCaller.aFiles.back(), sData, nTime)) { /* or deleted meanwhile */
+        if (ReadDataFile(sPath, sData, nTime)) { /* or deleted meanwhile */
             /* What a restore would refuse would make the whole backup useless. */
-            if (DataPath(tCaller.aFiles.back(), sData.size())) {
-                TarEntry(tCaller.sOut, tCaller.aFiles.back(), sData, nTime);
+            if (DataPath(sPath, sData.size())) {
+                TarEntry(tCaller.sOut, sPath, sData, nTime);
             } else {
-                Log("admin: %s is not the realm's, and not in the backup", tCaller.aFiles.back().c_str());
+                Log("admin: %s is not the realm's, and not in the backup", sPath.c_str());
             }
         }
+    };
+    for (int i = 0; i < kFilesATick && !tCaller.aFiles.empty() && tCaller.sOut.size() < kAhead; i++) {
+        const std::string sPath = tCaller.aFiles.back();
         tCaller.aFiles.pop_back();
+        Add(sPath);
+        /* An account's files go in one tick, as they are now: a save between two ticks would put
+           its character and its stash pages of different moments in the backup. */
+        if (sPath.size() > 6 && !sPath.compare(0, 6, "chars/") && sPath.back() == '/') {
+            while (!tCaller.aFiles.empty() && !tCaller.aFiles.back().compare(0, sPath.size(), sPath)) {
+                tCaller.aFiles.pop_back();
+            }
+            std::vector<std::string> aNow;
+            if (!AccountFiles(sPath, aNow)) {
+                /* Cut short: without its end a backup is refused. */
+                tCaller.bBackup = false;
+                tCaller.aFiles.clear();
+                Log("admin: the backup is cut short at %s", sPath.c_str());
+                return;
+            }
+            for (const std::string& sFile : aNow) {
+                Add(sFile);
+            }
+        }
     }
     if (tCaller.aFiles.empty()) {
         tCaller.sOut.append(1024, '\0'); /* the end of the archive: without it, it is cut short */

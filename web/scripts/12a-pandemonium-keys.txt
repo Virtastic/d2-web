@@ -1,0 +1,34 @@
+# The Pandemonium Event in single player (drive.mjs --pandemonium): in Hell's Harrogath the three keys in
+# the cube open a red portal to one of the event's three places, and she goes through it.
+# The made character of web/scripts/check-camp.sh, in Hell with the cube, the keys and the organs.
+8000 click 780 20
+13000 down 400 306
+13150 up 400 306
+18000 down 698 554
+18150 up 698 554
+# The difficulty: Hell.
+20000 shot /shots/difficulty.bmp
+20500 down 400 366
+20650 up 400 366
+21500 waitfor ingame
+22000 timeout 60
+22100 expect area == 109
+22200 key I
+23000 use box inv right
+23500 waitfor ui 26
+24000 put pk1 inv cube 0 0
+24500 put pk2 inv cube 1 0
+25000 put pk3 inv cube 2 0
+25500 expect n:any:cube == 3
+25600 transmute
+28000 expect n:any:cube == 0
+28100 key Escape
+28800 expect noui 1
+29500 shot /shots/portal.bmp
+30000 object portal
+33000 state through
+33100 expect area >= 133
+33200 expect area <= 135
+33300 shot /shots/place.bmp
+33800 look 60
+34000 end

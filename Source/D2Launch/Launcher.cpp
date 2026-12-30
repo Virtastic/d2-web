@@ -678,6 +678,9 @@ uint32_t __fastcall WriteSaveFileToD2s(char * szCharacterName) {
     char szFullFilePath[500];
     uint32_t dwBytesWritten;
     Fog::Source::SFile::GetAndCreateSavePath(szSavePathBuffer, 0x400);
+    // Only a new character is written here: it must never find the stash pages of an old one of its name.
+    sprintf(szFullFilePath, "%s%s.d2x", szSavePathBuffer, szCharacterName);
+    DeleteFileA(szFullFilePath);
     sprintf(szFullFilePath, "%s%s.d2s", szSavePathBuffer, szCharacterName);
     HANDLE hFile = Fog::Source::SFile::CreateFileAThunk(szFullFilePath, 0x40000000, 0, (LPSECURITY_ATTRIBUTES)0x0, 2, 0x8000000, nullptr);
     if (!hFile) {
