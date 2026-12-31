@@ -36,6 +36,10 @@
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 #include <emscripten/atomic.h>
+#include <emscripten/proxying.h>
+#include <emscripten/threading.h>
+#include <pthread.h>
+#include "Source/Win32Posix/WebArrivals.h"
 #include <stdlib.h>
 #endif
 

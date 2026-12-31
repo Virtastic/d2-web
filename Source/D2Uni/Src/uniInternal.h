@@ -121,6 +121,7 @@ void SdlSetPalette(PALETTEENTRY * pPalette);
 void SdlSetPaletteTable(BYTE ** ppTables);
 void SdlSetGamma(int nGamma);
 int SdlCheckGamma();
+void SdlSendTone();  // the gamma and contrast, to the page
 int * SdlGetRenderStatistics();
 // A key or mouse button press is waiting (it is taken off the queue): the Bink loop's quit test.
 BOOL SdlInputPending();

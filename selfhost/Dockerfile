@@ -4,7 +4,8 @@ FROM node:24-alpine
 WORKDIR /app
 COPY LICENSE LICENSE.MIT NOTICE ./
 COPY web ./web
-COPY build-wasm/opend2.js build-wasm/opend2.wasm ./build-wasm/
+# The .br files are a package's (selfhost/pack); a build from the source tree has none.
+COPY build-wasm/opend2.js* build-wasm/opend2.wasm* ./build-wasm/
 ENV NODE_ENV=production D2_LISTEN=0.0.0.0 D2_PORT=8080 D2_DATA=/data D2_ACCESS_DIR=/access
 # The invitations' volume takes this folder's mode when Docker first makes it, as the accounts' does.
 RUN mkdir /access /keeper && chmod 1777 /access /keeper

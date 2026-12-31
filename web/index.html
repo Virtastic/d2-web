@@ -20,6 +20,7 @@
   <button id="taller" type="button" title="A higher view shows more of the world. On Battle.net only where the server allows it.">View: 600 lines</button>
   <button id="saves" type="button">Characters</button>
   <button id="loot" type="button">Loot</button>
+  <button id="picture" type="button">Picture</button>
   <a class="button" href="https://github.com/Virtastic/d2-web" target="_blank" rel="noopener">Source</a>
   <button id="menu" type="button" aria-label="Page menu" aria-expanded="false">≡</button>
 </div>
@@ -58,6 +59,37 @@
   <button id="loot-copy" type="button" hidden>Copy into Your own</button>
   <label id="loot-import-label" class="button" hidden>Import a file<input id="loot-import" type="file" accept=".filter,.cfg,.txt"></label>
   <button id="loot-close" type="button">Close</button>
+</dialog>
+<dialog id="picture-dialog" aria-labelledby="picture-title">
+  <h2 id="picture-title">Picture</h2>
+  <p><label>Look <select id="picture-look">
+    <option value="enhanced">Enhanced</option>
+    <option value="sharp">Sharp</option>
+    <option value="original">Original</option>
+  </select></label></p>
+  <p><label><input id="picture-crisp" type="checkbox"> Crisp text: letters and panels keep the game’s own pixels</label></p>
+  <p id="picture-peak-row" hidden><label>HDR brightness <select id="picture-peak">
+    <option value="1.3">Low</option>
+    <option value="1.6">Normal</option>
+    <option value="2">High</option>
+    <option value="2.5">Highest</option>
+  </select></label></p>
+  <p><label>Colour blindness <select id="picture-vision">
+    <option value="0">Off</option>
+    <option value="1">Red (protan)</option>
+    <option value="2">Green (deutan)</option>
+    <option value="3">Blue (tritan)</option>
+  </select></label></p>
+  <p><label>Movement <select id="picture-movement">
+    <option value="smooth">Smooth</option>
+    <option value="quick">Quick response</option>
+  </select></label><br>Quick response shows what moves about a hundredth of a second sooner, less evenly.</p>
+  <p id="keep-row" hidden><button id="keep" type="button">Keep the whole game here</button> <span id="keep-note" role="status">Fetches all of the game’s files once, about 2 GB, so that later visits wait for none of them.</span></p>
+  <p><button id="picture-report" type="button">Make a report</button> A few lines on how the game runs here, without your name or address. Nothing is sent: you copy it yourself.</p>
+  <textarea id="picture-report-text" rows="14" readonly aria-label="The report" hidden></textarea>
+  <p id="picture-note" role="status"></p>
+  <button id="picture-copy" type="button" hidden>Copy the report</button>
+  <button id="picture-close" type="button">Close</button>
 </dialog>
 <dialog id="saves-choice" aria-labelledby="saves-choice-name">
   <form method="dialog">

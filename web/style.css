@@ -31,8 +31,9 @@ dialog ul { list-style: none; padding: 0; }
 dialog li { display: flex; justify-content: space-between; gap: 1rem; margin: 0.3rem 0; }
 dialog input[type="file"] { display: none; }
 dialog p { max-width: 26rem; }
-#loot-text[hidden] { display: none; }
-#loot-filter { background: #1a140a; color: inherit; border: 1px solid #6b5a30; border-radius: 3px; font: inherit; font-size: 14px; }
+#loot-text[hidden], #picture-report-text[hidden], #picture-copy[hidden] { display: none; }
+#picture-report-text { display: block; box-sizing: border-box; width: 26rem; max-width: 80vw; margin-bottom: 0.6rem; background: #1a140a; color: inherit; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.4rem; font: 13px/1.4 monospace; }
+#picture-dialog select, #loot-filter {background: #1a140a; color: inherit; border: 1px solid #6b5a30; border-radius: 3px; font: inherit; font-size: 14px; }
 #loot-text { display: block; box-sizing: border-box; width: min(40rem, 80vw); background: #1a140a; color: inherit; border: 1px solid #6b5a30; border-radius: 3px; padding: 0.4rem; font: 13px/1.4 monospace; white-space: pre; }
 #loot-text:read-only { opacity: 0.75; }
 #loot-trouble { max-height: 6rem; overflow: auto; font-size: 14px; }

@@ -326,17 +326,18 @@ waits for the first instead of joining its servers.
 |-|-|-|-|
 | limit | 1, 2 | defaults | a second connection from one address is closed before its logon is asked about |
 | two | 2, 4 | `connections_per_ip` -1 | every account has a character in each game at once; every client then hops to the other game while its account's other character still plays there |
-| seven | 7, 14 | port 4123, `raw_stream`, no limit, every game of seed 0x5EED1234 | an 8th game is refused, nothing listens on 4000, the same hop, the `0xAF00` greeting and the packets unframed; `od2_game_info.seed` is the seed and every client is sent it in act 1's 0x03 (the other scenarios' games report a rolled seed) |
+| seven | 7, 14 | port 4123, `raw_stream`, no limit, every game of seed 0x5EED1234 | nothing listens on 4000, the same hop, the `0xAF00` greeting and the packets unframed; `od2_game_info.seed` is the seed and every client is sent it in act 1's 0x03 (the other scenarios' games report a rolled seed) |
+| most | 16, 80 | `raw_stream`, no limit | as many games as there can be (one more is refused), and more connections than one `select` serves |
 | tuned | 1, 2 | `listen_address` `"::"`, `extra_archives` {d2char.mpq} (opened at 6000), `save_interval_frames` 25, `empty_game_idle_ms` 4000, no limit | the second client joins over IPv6 (::1); each client is saved (or found unchanged) about once a second while it plays (the other scenarios, on the engine's 8192 frames, never save mid-game); a game nobody joins closes 4 s after its creation, and the played one 1 s after its last leave, by `od2_server_set_empty_game_idle(1000)` |
 | refuse | 2, 2 | `raw_stream`, no limit | a logon for a game that does not exist reaches `on_join_refused` as 0x105 with no account, and the client is sent 0xB4 6 and disconnected; an expansion character admitted into a classic game is refused after its load with 0xB4 0x18, which the client receives and `on_join_refused` reports with its account; no other scenario has a refusal |
 | chat | 1, 1 | `raw_stream`, no limit | `on_player_chat` hears a line to the game, a whisper to "crew" and an "@crew" line with the speaker's account, act 0 and area 1; the realm takes the last two, which never reach the client (no "not in game" either), and answers from inside the callback with `od2_player_message`, which the client receives as a gold game message; a whisper from "crew" arrives as type 2; the grant's guild "CREW" and flags 0x1234 reach the client in its 0x5B |
 | halt | 0, 0 | `on_halt` | the engine's halt, called by the static test, reaches `on_halt` with its line, a report and where it came from (`opend2_server_test+0x...`); the static library only |
 | noarchive | 0, 0 | an extra archive that does not exist | `od2_server_run` returns `OD2_ERR_DATA` |
 
-Every client of `two` and `seven` must enter both its games and leave them with a save, none
-dropped, none released. In `full` and `chosen` (players per game) the client one over the limit
+Every client of `two` and `seven` must enter both its games, and of `most` its one, and leave with a
+save, none dropped, none released. In `full` and `chosen` (players per game) the client one over the limit
 is refused before `validate_join` and disconnected by the server. Every scenario reads `od2_server_get_stats`: creating its games takes one
-pool manager each (all 8 with `seven`'s 7 games), and passes with a frame were counted. The test passes the same way against the static and the shared library.
+pool manager each (all 17 with `most`'s 16 games), and passes with a frame were counted. The test passes the same way against the static and the shared library.
 
 ## A Zig host
 

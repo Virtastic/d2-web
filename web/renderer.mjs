@@ -9,20 +9,21 @@
 //
 // With the "colour" setting the scene is a texture of colours instead, and nothing is copied
 // (scene-wgsl.mjs has both). The game changes over at the start of a frame (the mode command).
-import { SCALE_WGSL, PAINT_WGSL, BARE_WIDTH, BARE_HEIGHT, loadPaintings, develop, viewValues, rate, spread, frameTexture, mean, IN_FLIGHT, FRESH, HEAD_WORDS, SLOT_HEAD_WORDS, PALETTE_WORDS } from './present.mjs';
+import { SCALE_WGSL, PAINT_WGSL, BARE_WIDTH, BARE_HEIGHT, loadPaintings, develop, viewValues, rate, spread, frameTexture, mean, IN_FLIGHT, FRESH, HEAD_WORDS, SLOT_HEAD_WORDS, PALETTE_WORDS, TONE_WORD } from './present.mjs';
 import { NO_ADAPTER, findAdapter } from './adapter.mjs';
 import { placed } from './shape.mjs';
 import { createVideoSync } from './video-sync.mjs';
-import { createEnhancer, createSettings, createTimer } from './enhance.mjs';
+import { changesPicture, createEnhancer, createSettings, createTimer } from './enhance.mjs';
 import { createEnlarger, PAGE_BINDING } from './enlarge.mjs';
-import { createRefresh } from './pace.mjs';
+import { GAP_EDGES, createGaps, createRefresh } from './pace.mjs';
 import { createPipeCache } from './pipes.mjs';
-import { LOWEST, createGovernor, detailFor, lessened } from './quality.mjs';
+import { LOWEST, createGovernor, detailFor, lessened, levelMemory } from './quality.mjs';
 import { INSTANCE_BYTES, PUT, VIEW_BYTES, createScenePipes } from './scene-pipes.mjs';
 import { createKept, left } from './kept.mjs';
 import { DRIFT_PERIOD, STAND, standPipe } from './air.mjs';
+import { LAMPS_BYTES, LAMP_SCALE, createLightList, readLights } from './lights.mjs';
 
-const OP = { wrap: 0, scene: 1, picture: 2, table: 3, draws: 4, sync: 5, palette: 6, frame: 7, check: 8, submit: 9, read: 10, bare: 11, world: 12, held: 13, mode: 14, keep: 15, kept: 16 };
+const OP = { wrap: 0, scene: 1, picture: 2, table: 3, draws: 4, sync: 5, palette: 6, frame: 7, check: 8, submit: 9, read: 10, bare: 11, world: 12, held: 13, mode: 14, keep: 15, kept: 16, lights: 17 };
 const HEADER_BYTES = 64;
 const HEAD = { head: 0, tail: 1, framesDone: 2, readsDone: 3, epoch: 4, ringBytes: 5, framesShown: 6, wishes: 7, mouse: 8 };
 const WISH = { colour: 1, fine: 2 };
@@ -41,7 +42,9 @@ async function openDevice() {
   const adapter = await findAdapter();
   if (!adapter) throw new Error(NO_ADAPTER);
   const features = adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
-  return adapter.requestDevice({ requiredFeatures: features });
+  const device = await adapter.requestDevice({ requiredFeatures: features });
+  device.card = adapter.info;  // not every browser has it on the device
+  return device;
 }
 
 // enhance: a test's list of enhancements (enhance.mjs), else what a player has. check: the
@@ -73,7 +76,9 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
     light: null, scene: null, refreshMs: null, keptFrames: 0, plainWorlds: 0, lateMs: null,
     // Refreshes with something on the move; of those, the ones without a new picture because the
     // movement was at its end and the next tick not here, and because the GPU was behind.
-    moving: 0, outrun: 0, passedOver: 0 };
+    moving: 0, outrun: 0, passedOver: 0,
+    // For the page's report (picture-menu.mjs).
+    gaps: new Array(GAP_EDGES.length + 1).fill(0), levelChanges: 0 };
   if (checking) {
     console.info('renderer: the coloured light is off in this check: the software renderer it compares with has none');
   }
@@ -88,6 +93,12 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
   let inColour = false;  // the game's draws are for the full-colour scene
   let place = null;      // the camera's place of the last frame, for the atmosphere
   let adrift = null;     // how far the floor has moved, for the same
+  // The lights (lights.mjs): of the frame arriving, and of a picture that is not kept.
+  const lightList = createLightList();
+  const lampValues = new Float32Array(LAMPS_BYTES / 4);
+  let arrivingLights = [];
+  let plainLights = [];
+  let worldPast = false;  // panels and text are lit by nothing
 
   // What the scene is to be made for; another choice takes effect with a new one.
   function wanted(width, height) {
@@ -124,7 +135,11 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
   // What of it decides how the scene is drawn.
   function drawnWith(v, colour) {
     return { lit: colouredLight(v), glow: colour && wantsAdded(v), bright: colour && v.hdr && brightDisplay(),
-      soft: colour && v.shadows, shaped: colour && v.relief, figures: colour && v.figures };
+      soft: colour && v.shadows, shaped: colour && v.relief, figures: colour && v.figures, crisp: v.crisp,
+      edges: colour && v.edges, fires: colour && v.fires,
+      // For a bright display, whose picture is in sixteen bits anyway, the last pass gets the scene's own
+      // colours: how far above white they go is its setting.
+      raw: colour && v.hdr && brightDisplay() && changesPicture(v) };
   }
   // The additive draws by themselves: for the glow and for the air above fires.
   const wantsAdded = (v = settings.value) => v.bloom > 0 || v.air > 0;
@@ -139,7 +154,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
       const v = lessened(chosen, level);
       const { pipes, enlarger } = gpu;
       const as = drawnWith(v, v.colour);
-      await Promise.all([v.colour && !checking && pipes.prepare(as), enhancer.prepare(v, as.bright ? 'rgba16float' : plainFormat, as.bright),
+      await Promise.all([v.colour && !checking && pipes.prepare(as), enhancer.prepare(v, as.bright ? 'rgba16float' : plainFormat),
         v.colour && v.air > 0 && gpu.cache.ready(...standPipe(device, pipes.drawLayout)), v.sprites && v.detail > 1 && enlarger.prepare()]);
       if (preparedFor !== chosen) return;
     }
@@ -172,10 +187,10 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
       pipes: createScenePipes(device, cache),
       scale: onCanvas(SCALE_WGSL, layout(picture, { sampler: {} }, { buffer: {} })),
       paint: onCanvas(PAINT_WGSL, layout(picture, { sampler: {} }, { buffer: {} }, picture, indices, indices)),
-      paintView: values(48),
+      paintView: values(64),
       drawView: values(VIEW_BYTES),
       kept: createKept(device, INSTANCE_BYTES),
-      viewValues: values(32),
+      viewValues: values(48),
       instances: device.createBuffer({ size: INSTANCE_BUFFER_BYTES, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }),
       atlas,
       enlarger: createEnlarger(device, atlas, LAYERS, INSTANCE_BYTES / 4, cache),
@@ -184,7 +199,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
       // In place of the backdrop, which full colour does not read.
       noIndices: texture([1, 1], 'rg8uint', loaded).createView(),
       noColours: texture([1, 1], 'rgba8unorm', loaded).createView(),
-      groundView: values(VIEW_BYTES), maskView: values(VIEW_BYTES), shadeView: values(16),
+      groundView: values(VIEW_BYTES), maskView: values(VIEW_BYTES), shadeView: values(16), lampValues: values(LAMPS_BYTES),
       sampler: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }),
       queries: device.features.has('timestamp-query') && !timed ? device.createQuerySet({ type: 'timestamp', count: 2 }) : null,
       timings: [],
@@ -284,9 +299,10 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
         from = end;
         continue;
       }
-      const how = early?.ground ? put | 4 : put;
+      const lamps = !!scene.fires && !worldPast;
+      const how = put | (early?.ground ? 4 : 0) | (lamps ? 8 : 0);
       if (how !== scene.put) {
-        pass.setPipeline(scene.colour ? gpu.pipes.coloured(put, scene.lit, scene.glow, !!early?.ground, scene.figures) : gpu.pipes.indexed(scene.lit));
+        pass.setPipeline(scene.colour ? gpu.pipes.coloured(put, scene.lit, scene.glow, !!early?.ground, scene.figures, lamps) : gpu.pipes.indexed(scene.lit));
         scene.put = how;
       }
       pass.draw(4, end - from, 0, first + from);
@@ -346,15 +362,19 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
           from = end;
         }
       }
-      if (found.length) {
-        const p = small(scene.maskView, gpu.maskView, scene.maskGroup, 1, gpu.pipes.mask(), 'shadows');
-        for (const [first, count] of found) p.draw(4, count, 0, first);
-        const { contact } = settings.value;
-        if (contact) {
-          p.setPipeline(gpu.pipes.touching());
+      // Empty when no shadow is in sight: then the ground at a wall's foot is not darkened (shade), and the
+      // foot, which reads this mask, is not to be either.
+      const p = small(scene.maskView, gpu.maskView, scene.maskGroup, 1, gpu.pipes.mask(), 'shadows');
+      for (const [first, count] of found) p.draw(4, count, 0, first);
+      const { contact } = settings.value;
+      if (contact && found.length) {
+        for (const pipe of [gpu.pipes.touching(), gpu.pipes.upright()]) {
+          p.setPipeline(pipe);
           for (const [, first, count] of draws) p.draw(4, count, 0, first);
         }
-        p.end();
+      }
+      p.end();
+      if (found.length) {
         device.queue.writeBuffer(gpu.shadeView, 0, new Float32Array([scene.n, scene.m, contact ? 0.6 : 0, 0]));
         early.shadows = true;
         early.last = found.at(-1)[0];
@@ -395,8 +415,26 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
     stats.syncs++;
   }
 
+  // Where the lights fall, for the draws that follow. still: of a kept frame's way.
+  function drawLamps(lights, still = 0) {
+    if (!scene?.fires) return;
+    endPass();
+    const count = lightList.fill(lampValues, lights, still, scene.width, scene.height, performance.now());
+    stats.lights = count;
+    device.queue.writeBuffer(gpu.lampValues, 0, lampValues);
+    const pipeline = gpu.pipes.lamps();
+    scene.lampGroup ??= bind(pipeline.getBindGroupLayout(0), [{ buffer: gpu.lampValues }]);
+    const p = open().beginRenderPass({ colorAttachments: [{ view: scene.lampView, loadOp: 'clear', storeOp: 'store' }],
+      ...timedAs('lamps') });
+    p.setPipeline(pipeline);
+    p.setBindGroup(0, scene.lampGroup);
+    p.draw(3);
+    p.end();
+  }
+
   // The world is drawn and no panel or text yet: kept while an enhancement asks for it.
   function worldDrawn() {
+    worldPast = true;
     if (!enhancer.wantsWorld()) return;
     endPass();
     worldTextures();
@@ -430,7 +468,9 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
     fitPages();
     const viewWords = new Float32Array([scene.width, scene.height, scene.n, scene.m, still, fine ? 1 : 0, ...mouse, ...cut, waterAt()]);
     device.queue.writeBuffer(gpu.drawView, 0, viewWords);
+    drawLamps(frame.about?.lights ?? [], still);
     let early = drawEarly(frame, steps, viewWords);
+    worldPast = false;
     for (const [name, ...of] of steps) {
       if (name === 'draws') drawRuns(frame.buffer, of[0], of[2], early);
       else STEPS[name](...of);
@@ -500,7 +540,9 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
       drifted.y = (drifted.y + moved[1] + DRIFT_PERIOD) % DRIFT_PERIOD;
       drift = { ...drifted, beforeX: -moved[0], beforeY: -moved[1] };
     }
-    gpu.kept.end({ moves: !!(how & 1), fine: !!(how & 2), water: !!(how & 4), mouse: [mouseX, mouseY], tick, place: placeAt(w + 14), drift }, performance.now());
+    const lights = lightList.next(arrivingLights, moved);
+    arrivingLights = [];
+    gpu.kept.end({ moves: !!(how & 1), fine: !!(how & 2), water: !!(how & 4), mouse: [mouseX, mouseY], tick, place: placeAt(w + 14), drift, lights }, performance.now());
     ({ place } = frame.about);
     ({ drift: adrift } = frame.about);
     stats.lateMs = frame.about.late;
@@ -531,7 +573,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
       return t;
     };
     // A kept frame points at pages that are gone then.
-    if (gpu.enlarger.choose(times, !!times && colour)) gpu.kept.drop();
+    if (gpu.enlarger.choose(times, !!times && colour, want)) gpu.kept.drop();
     // front: the finished picture. frontFormat is also that of every copy of it.
     const frontFormat = want.bright ? 'rgba16float' : 'rgba8unorm';
     const texture = make(colour ? 'rgba16float' : 'rg8uint', DRAWN | FROM | READ);
@@ -573,6 +615,8 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
       scene.slantView = small('rgba16float', w, h * 2);
     }
     if (want.soft) scene.maskView = small('rgba8unorm', width, height);
+    // Twice as high: how much light, and below it from where (lights.mjs).
+    if (want.fires) scene.lampView = small('rgba16float', Math.ceil(width / LAMP_SCALE), 2 * Math.ceil(height / LAMP_SCALE));
     makeGroups();
     scene.scaleGroup = bind(gpu.scale.layout, [scene.frontView, gpu.sampler, { buffer: gpu.viewValues }]);
   }
@@ -585,17 +629,19 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
   // the two pictures drawn before it.
   function makeGroups() {
     scene.pages = gpu.enlarger.version;
-    scene.group = sceneGroup(gpu.drawView, scene.slantView);
+    scene.group = sceneGroup(gpu.drawView, scene.slantView, scene.maskView);
     if (scene.shaped) scene.groundGroup = sceneGroup(gpu.groundView);
     if (scene.soft) scene.maskGroup = sceneGroup(gpu.maskView);
     scene.standGroup = null;  // made when next drawn
   }
-  function sceneGroup(values, ground = gpu.noColours) {
+  // walled: the shadows' mask, for the draws that are not into it.
+  function sceneGroup(values, ground = gpu.noColours, walled = gpu.noColours) {
     const pages = gpu.enlarger.views().map((resource, i) => ({ binding: PAGE_BINDING + i, resource }));
     const [atlas, tables, palette] = [gpu.atlas.createView({ dimension: '2d-array' }), gpu.tables.createView(), gpu.palette.createView()];
     const under = scene.colour ? gpu.noIndices : scene.backdrop.createView();
     return device.createBindGroup({ layout: gpu.pipes.drawLayout, entries: [
-      ...[{ buffer: values }, atlas, tables, under, palette, ground, gpu.sampler].map((resource, binding) => ({ binding, resource })),
+      ...[{ buffer: values }, atlas, tables, under, palette, ground, gpu.sampler, scene.lampView ?? gpu.noColours, walled]
+        .map((resource, binding) => ({ binding, resource })),
       ...pages] });
   }
   function fitPages() {
@@ -622,7 +668,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
     if (scene.colour) {
       if (added && !scene.added) return;
       const plain = added || !scene.bright;
-      whole(enc, gpu.pipes.resolve(added ? 'rgba8unorm' : scene.frontFormat, !plain), [added ? scene.targets[1] : scene.view], into, writes);
+      whole(enc, gpu.pipes.resolve(added ? 'rgba8unorm' : scene.frontFormat, !plain && !scene.raw, !added && scene.raw),[added ? scene.targets[1] : scene.view], into, writes);
     } else {
       whole(enc, gpu.pipes.finished(scene.lit, added), [scene.view, gpu.palette.createView(), scene.tintView], into, writes);
     }
@@ -840,7 +886,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
         const count = words[w]; const runs = words[w + 1];
         const size = count * INSTANCE_BYTES;
         if (gpu.kept.arriving) {
-          if (settings.value.air > 0) moved ??= floorMoved((p + 8 + runs * 4) / 4, count);
+          if (settings.value.air > 0 || scene?.fires) moved ??= floorMoved((p + 8 + runs * 4) / 4, count);
           const [from, at] = instancesAt(p + 8 + runs * 4, count);
           gpu.kept.draws(from, at, count, Array.from(words.subarray(w + 2, w + 2 + runs)));
           break;
@@ -863,9 +909,18 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
         else if (scene && !hidden()) copyUnder(...words.subarray(w, w + 4));
         break;
       case OP.world:
+        gpu.enlarger.worldDrawn();
         if (gpu.kept.arriving) gpu.kept.step('world');
         else if (scene && !hidden()) worldDrawn();
         break;
+      case OP.lights: {
+        const lights = readLights(words, w);
+        // A kept frame's are drawn with it. Else they come after the world they are for, and light
+        // the next one: a tick late, where nothing between ticks moves.
+        if (gpu.kept.arriving) arrivingLights = lights;
+        else plainLights = lightList.next(lights);
+        break;
+      }
       case OP.bare:
         if (gpu.kept.arriving) gpu.kept.step('bare', words[w]);
         else if (scene && !hidden()) bareDrawn(words[w]);
@@ -879,6 +934,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
         moved = null;
         break;
       case OP.kept:
+        gpu.enlarger.frameEnded();
         // None arriving: the device was lost on the way.
         if (gpu.kept.arriving && scene) endKept(w);
         frameDone();
@@ -900,9 +956,14 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
         plainDrawing = false;
         break;
       case OP.frame:
+        gpu.enlarger.frameEnded();
         gpu.kept.drop();
         plainDrawing = false;
         view = Array.from(words.subarray(w, w + 5), (v) => v | 0);
+        // Panels and text are over; the next world is lit by what this one told.
+        worldPast = false;
+        if (scene && !hidden()) drawLamps(plainLights);
+        plainLights = [];
         // What the game's thread took to record the frame, in us.
         stats.recordMs = mean(recordSamples, words[w + 5] / 1000);
         place = placeAt(w + 6);
@@ -1118,12 +1179,18 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
   }
 
   // Less of the player's enhancements while the GPU is too slow for them (quality.mjs).
-  const governor = createGovernor(); let judged = '';
+  const governor = createGovernor(levelMemory(globalThis.localStorage,
+    () => `${device.card?.vendor} ${device.card?.architecture} ${device.card?.device} ${device.card?.description}`));
+  let judged = '';
+  const gap = createGaps(stats.gaps);
   function keepUp(now, moves, passedOver) {
+    gap(now, moves, stats.drawn);
     const { chosen } = settings;
-    if (!chosen.auto || !stats.refreshMs) { settings.lessen(0); return; }
-    const of = `${JSON.stringify(chosen)} ${canvas.width}x${canvas.height}`;
-    if (of !== judged) { judged = of; governor.reset(); }
+    if (!chosen.auto) { settings.lessen(0); return; }
+    // Colour vision and HDR brightness cost nothing: the card's level is the same with them.
+    const of = `${canvas.width}x${canvas.height} ${JSON.stringify({ ...chosen, vision: 0, peak: 0 })}`;
+    if (of !== judged) { judged = of; governor.reset(of); settings.lessen(governor.level); }
+    if (!stats.refreshMs) return;
     // At a size where the first step changes nothing it is passed over.
     const [width, height] = steady.key.split('x');
     const shown = steady.shown ? Math.min(steady.shown[0] / width, steady.shown[1] / height) : 0;
@@ -1132,6 +1199,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
     if (level !== settings.level) {
       console.info(`renderer: enhancements at level ${level} of ${LOWEST} less (${stats.passedOver} of ${stats.moving} refreshes passed over so far)`);
       settings.lessen(level);
+      stats.levelChanges++;
     }
   }
 
@@ -1169,8 +1237,10 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
     p.setPipeline(pipeline.get()); p.setBindGroup(0, group); p.draw(3); p.end();
   }
 
+  // The game's gamma and contrast (present.mjs, TONE_WORD), for the last pass.
+  const toneWord = () => (mailbox ? Atomics.load(new Uint32Array(memory.buffer, mailbox, HEAD_WORDS), TONE_WORD) : 0);
   function scaled([x, y, w, h, mode], width, height) {
-    return viewValues(...placed(x, y, w, h, canvas.width, canvas.height), width, height, mode);
+    return viewValues(...placed(x, y, w, h, canvas.width, canvas.height), width, height, mode, toneWord());
   }
 
   async function present(now) {
@@ -1206,7 +1276,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
     }
     drawKept(now);
     // A standing picture is drawn again for another choice of enhancements or size of canvas.
-    const choice = `${settings.version} ${canvas.width}x${canvas.height}`;
+    const choice = `${settings.version} ${canvas.width}x${canvas.height} ${toneWord()}`;
     const standing = stats.frames === shown && choice === drawn && !look && !asked;
     if (!view || !scene?.done || !stats.frames || (standing && !enhancer.animates(now))) return;
     shown = stats.frames; drawn = choice;
@@ -1228,7 +1298,7 @@ export async function createRenderer(canvas, { onLost, enhance = null, check: ch
         }
         enhancer.draw(enc, { source: scene.frontView, size: [width, height], game: [scene.width, scene.height],
           world: scene.marks ? scene.world.world : null, added: scene.marks ? scene.world.added : null, scene: true,
-          view: values, target, format, bright, painting: painting && { ...painting, bare },
+          view: values, target, format, bright, raw: scene.raw, tone: values.subarray(8, 12), painting: painting && { ...painting, bare },
           // What stands is of a world only: a menu has no floor.
           air: { canvas: [canvas.width, canvas.height], place, drift: adrift,
             stand: adrift && scene.stood ? scene.stand.view : null, again: standing } });

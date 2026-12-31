@@ -106,10 +106,11 @@ typedef uint64_t od2_request_id;
 #define OD2_AREA_NAME_MAX      128 /* bytes of od2_player_info.area_name, including the NUL */
 #define OD2_CHARACTER_SAVE_MAX 8192 /* bytes of .d2s the engine accepts for one character */
 
-/* Games one process can run at once. Fog keeps eight memory-pool managers, one of them the
- * global one, and every game takes one; an eighth game would halt the process, so the
- * library refuses it instead. */
-#define OD2_ENGINE_MAX_GAMES   7
+/* Games one process can run at once. Every game takes one of Fog's memory-pool managers, which
+ * Fog keeps one more of (the global one), and all games run their frames on one thread, 25 a
+ * second: 16 full games of players among many monsters take about a quarter of a fast core,
+ * and leave a slower one room for its spikes. */
+#define OD2_ENGINE_MAX_GAMES   16
 
 /* Log levels, most severe first. */
 #define OD2_LOG_ERROR 0
@@ -598,7 +599,7 @@ typedef struct od2_server_stats {
     uint32_t last_pass_us;         /* what the last pass took, sleep and on_tick left out */
     uint32_t max_pass_us;          /* the longest pass since the server started */
     uint32_t pool_managers_in_use; /* Fog's memory-pool managers taken: the global one, and one per game */
-    uint32_t pool_managers_total;  /* how many Fog has (8); a game needs a free one */
+    uint32_t pool_managers_total;  /* how many Fog has (OD2_ENGINE_MAX_GAMES + 1); a game needs a free one */
 } od2_server_stats;
 
 /* The first release's size of od2_server_stats: the smallest struct_size accepted. */

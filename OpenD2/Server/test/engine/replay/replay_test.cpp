@@ -169,7 +169,7 @@ struct Session {
     }
 
     // The player leaves and the game is closed: each holds one of the engine's game slots
-    // (OD2_ENGINE_MAX_GAMES) and one of Fog's eight pool systems while it lives.
+    // (OD2_ENGINE_MAX_GAMES) and one of Fog's pool systems while it lives.
     bool Leave() {
         if (!pClient) {
             const bool bClosed = !pGame || EngineTest::CloseGame(pGame);
@@ -625,7 +625,7 @@ TEST_CASE_FIXTURE(ReplayIsolation, "replay: the schema's 32-bit layout is the re
 }
 
 // One recorded game and one replay game, each closed when done (the engine holds
-// OD2_ENGINE_MAX_GAMES (7) games and Fog eight pool systems; the other cases keep theirs). The replay changes one field after frame kAt ran; every other frame must
+// OD2_ENGINE_MAX_GAMES games and Fog one pool system more; the other cases keep theirs). The replay changes one field after frame kAt ran; every other frame must
 // compare clean.
 // The host environment the replay cases run with: this tree's, given back when the case ends.
 struct TreeHostScope {

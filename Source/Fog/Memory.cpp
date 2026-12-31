@@ -571,7 +571,7 @@ int InitPoolSystem(D2PoolManagerStrc * * pPoolManager, char * szName, int32_t nM
       --pGlobalPoolSystem.nFreeManagerIndex;
       pNewManager = &pGlobalPoolSystem.pManagers[pGlobalPoolSystem.nManagerIndex[pGlobalPoolSystem.nFreeManagerIndex]];
     } else {
-      if (pGlobalPoolSystem.nManagers >= 8) {
+      if (pGlobalPoolSystem.nManagers >= OD2_ENGINE_MAX_GAMES + 1) {
         LeaveCriticalSection(&pGlobalPoolSystem.pSync);
         return 0;
       }

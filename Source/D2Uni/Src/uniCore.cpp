@@ -120,6 +120,7 @@ BOOL __fastcall UniSetOption(int nOption, intptr_t nValue) {
         case 11:
             // The contrast for the gamma curve.
             gnUniContrast = (int)nValue; // a value, never a pointer: its low 32 bits
+            SdlSendTone();
             return 1;
     }
     return 0;
@@ -254,10 +255,9 @@ void __fastcall UniSetPaletteTable(BYTE ** ppTables) {
 void __fastcall UniUpdateScaleFactor(int nScale) {
 }
 
+// The stored setting comes before the back end is chosen (D2GFX::InitWindowSize): it is kept all the same.
 void __fastcall UniSetGamma(int nGamma) {
-    if (gnUniMode == UNIMODE_SDL) {
-        SdlSetGamma(nGamma);
-    }
+    SdlSetGamma(nGamma);
 }
 
 int __fastcall UniCheckGamma() {

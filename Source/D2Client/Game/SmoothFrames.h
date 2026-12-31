@@ -33,6 +33,11 @@ void Reset();
 void Stale();
 // Every message the game's loop takes: a key or a button can free what the kept frame draws.
 void Message(uint32_t uMsg);
+#if defined(__EMSCRIPTEN__)
+// Once a tick of a game on a server, of which dwBeat (GetTickCount) is the time it was due: what to
+// add to it, so that the ticks come just after the server's messages (TickPhase.h).
+int FollowServer(uint32_t dwBeat);
+#endif
 // Takes the place of the loop's Sleep(nMs): the same time passes, with frames drawn in it.
 // False when there is nothing to draw; the caller then sleeps as before.
 bool Idle(uint32_t nMs);

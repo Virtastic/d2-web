@@ -567,8 +567,8 @@ static double NowMs(void) {
     return (double)t.tv_sec * 1000.0 + (double)t.tv_nsec / 1e6;
 }
 
-#define SCN_MAX_CLIENTS 26  /* one letter a name */
 #define SCN_MAX_GAMES OD2_ENGINE_MAX_GAMES
+#define SCN_MAX_CLIENTS (5 * SCN_MAX_GAMES)  /* "most": past the 63 one select serves */
 
 enum ClientState {
     CS_WAIT, CS_LOGON, CS_WAIT_LOAD, CS_WAIT_CHAR, CS_WAIT_ENTER, CS_IN, CS_WAIT_LEAVE, CS_DONE, CS_REFUSED
@@ -1277,7 +1277,7 @@ static int32_t OD2_CALL ScnTick(void * pUser) {
         }
         /* Every game takes one of Fog's pool managers. */
         CHECK_EQ(od2_server_get_stats(gpScnServer, &tAfter), OD2_OK);
-        CHECK_EQ(tAfter.pool_managers_total, 8);
+        CHECK_EQ(tAfter.pool_managers_total, OD2_ENGINE_MAX_GAMES + 1);
         CHECK(tBefore.passes >= 1);
         CHECK(tAfter.passes == tBefore.passes);
         CHECK_EQ(tAfter.pool_managers_in_use,
@@ -1801,7 +1801,11 @@ static int RunScenario(const Scenario * pScn) {
         TestClient * c = &gaClients[i];
         memset(c, 0, sizeof(*c));
         /* Each client its own character: the tester's save, renamed. Two characters per account. */
-        snprintf(c->szName, sizeof(c->szName), "Rdtest%c", 'a' + i);
+        if (i < 26) {
+            snprintf(c->szName, sizeof(c->szName), "Rdtest%c", 'a' + i);
+        } else {
+            snprintf(c->szName, sizeof(c->szName), "Rdtest%c%c", 'a' + i / 26, 'a' + i % 26);
+        }
         snprintf(c->szAccount, sizeof(c->szAccount), "account%d", i / 2);
         memcpy(c->aSave, gRealm.aSave, gRealm.nSaveSize);
         c->nSaveSize = gRealm.nSaveSize;
@@ -2130,6 +2134,8 @@ static void RunScenarios(void) {
     static const Scenario kLimit = {"limit", 1, 2, 1, 0, 0, 0, 1};
     static const Scenario kTwo = {"two", 2, 4, 2, 0, -1, 0, 0};
     static const Scenario kSeven = {"seven", 7, 14, 2, 4123, -1, 1, 0, .nSeed = 0x5eed1234u};
+    /* most: as many games as there can be, and more clients than one select serves */
+    static const Scenario kMost = {"most", SCN_MAX_GAMES, SCN_MAX_CLIENTS, 1, 0, -1, 1, 0};
     /* tuned: the config's settings past the first release, each one checked by what it changes */
     static const Scenario kTuned = {"tuned", 1, 2, 1, 0, -1, 0, 0, 25, 150, 4000, 1000, 0, "::", 0, 0, "d2char.mpq"};
     /* The two long ones, a client each and nearly all of it waiting, run on ports of their own
@@ -2143,6 +2149,7 @@ static void RunScenarios(void) {
     RunScenarioChild(&kLimit);
     RunScenarioChild(&kTwo);
     RunScenarioChild(&kSeven);
+    RunScenarioChild(&kMost);
     RunScenarioChild(&kTuned);
     {
         static const Scenario kRefuse = {"refuse", 2, 2, 1, 0, -1, 1, 0, 0, 0, 0, 0, 1};

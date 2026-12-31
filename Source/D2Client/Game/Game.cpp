@@ -2234,6 +2234,12 @@ uint32_t __stdcall GameLoopFrame(uint32_t dwUnused) {
           SmoothFrames::Stale();
           ClientSideGameLoop();
           gClientGameData.uGlobalElapsed += uGlobalTickCountB - frameElapsed;
+#if defined(__EMSCRIPTEN__)
+          // The beat moves to just after the server's messages; not while ticks are behind.
+          if (frameElapsed < uGlobalTickCountB * 2) {
+            gClientGameData.uGlobalElapsed += SmoothFrames::FollowServer((uint32_t)gClientGameData.uGlobalElapsed);
+          }
+#endif
           didClientLoop = 1;
           int nFpsDrawn = gClientGameData.fps_drawn;
           int nFrameSkipLevel = CalcFrameSkipLevel(frameElapsed / uGlobalTickCountB, nFpsDrawn);

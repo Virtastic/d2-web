@@ -13,6 +13,7 @@ web/*.test.mjs
 !web/door
 web/door/*.test.mjs
 !web/audio-worklet.js
+!web/warm-files.json
 !web/freeres/*.dc6
 !web/freeres/*.md
 !web/loot/*.filter
@@ -20,3 +21,5 @@ web/door/*.test.mjs
 !web/*.css
 !build-wasm/opend2.js
 !build-wasm/opend2.wasm
+!build-wasm/opend2.js.br
+!build-wasm/opend2.wasm.br

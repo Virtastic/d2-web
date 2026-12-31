@@ -28,6 +28,7 @@ const LIVE = 300;  // frames without a draw after which a picture is not moved w
 const KIND_PICTURE = 512;  // wgStream.h, kPicture
 const WATERY = 0x10000000;  // in the size's word: wgStream.h, kWater
 const TILE = 1; const SLOPED = 2; const WATER = 4;  // what the enlarging pass is told (scene-wgsl.mjs, keep and sloped)
+const WHOLE = 0x40000000;  // in the place's word: wgStream.h, kWhole (text)
 
 // How full one channel of a page is: the height used across it, in stretches from left to right.
 export const skyline = (width = PAGE) => [{ x: 0, y: 0, w: width }];
@@ -117,6 +118,10 @@ export function createEnlarger(device, atlas, layers, words, cache = createPipeC
   const chunks = [];
   let factor = 0;  // 0, 2 or 4
   let slopes = false;  // tiles have their slopes in the second channel
+  let crisp = false;  // text and what follows the world keep the game's own pixels
+  let past = false;  // the frame's world is drawn: what follows is panels and text
+  let edges = false;  // sprites of the world have mixed edges
+  let had = false;  // the last frame had a world: a menu has none, and its text stays sharp
   let tick = 1; let budget = BUDGET; let version = 0;
   let thinning = false;
   let queue = [];  // enlargements asked for and not yet encoded
@@ -141,13 +146,14 @@ export function createEnlarger(device, atlas, layers, words, cache = createPipeC
       { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'uint', viewDimension: '2d-array' } },
       { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {} }] });
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
-    // plane: 0 both channels, 1 the first alone, 2 the second.
+    // plane: 0 both channels, 1 the first alone, 2 the second, 3 both with mixed edges.
     const pipeline = (times, plane) => [`enlarge ${times} ${plane}`, () => ({
       layout: pipelineLayout, primitive: { topology: 'triangle-strip' },
       vertex: { module, entryPoint: 'vs', constants: { times }, buffers: [{ arrayStride: 16, stepMode: 'instance',
         attributes: [{ shaderLocation: 0, offset: 0, format: 'uint32x4' }] }] },
-      fragment: { module, entryPoint: times === 4 ? 'four' : 'twice', constants: { single: plane ? 1 : 0 },
-        targets: [{ format: 'rg8uint', writeMask: [3, 1, 2][plane] }] } })];
+      fragment: { module, entryPoint: times === 4 ? 'four' : 'twice',
+        constants: { single: plane === 1 || plane === 2 ? 1 : 0, mixed: plane === 3 ? 1 : 0 },
+        targets: [{ format: 'rg8uint', writeMask: [3, 1, 2, 3][plane] }] } })];
     tools = { pipeline, group: device.createBindGroup({ layout, entries: [
       { binding: 0, resource: atlas.createView({ dimension: '2d-array' }) }, { binding: 1, resource: ink.createView() }] }) };
     return tools;
@@ -289,7 +295,9 @@ export function createEnlarger(device, atlas, layers, words, cache = createPipeC
   // tile: 0 for any other picture, else the bits TILE, SLOPED and WATER.
   function enlarge(rec, tile) {
     let times = factor;
-    rec.one = rec.byte && !(tile & SLOPED);
+    // Mixed edges need the second channel for themselves (tiles keep their shape, and their runs).
+    const mix = rec.edged && rec.byte && !tile;
+    rec.one = rec.byte && !(tile & SLOPED) && !mix;
     let at = room(times, rec.w * times, rec.h * times, rec.one);
     if (!at && times === 4) {
       times = 2;
@@ -301,7 +309,7 @@ export function createEnlarger(device, atlas, layers, words, cache = createPipeC
     rec.page = at.page;
     rec.atX = at.x;
     rec.atY = at.y;
-    rec.plane = at.plane;
+    rec.plane = mix ? 3 : at.plane;
     rec.tile = tile;
     at.page.held.push(rec);
     at.page.used = tick;
@@ -318,18 +326,23 @@ export function createEnlarger(device, atlas, layers, words, cache = createPipeC
     views: () => CHUNKS.map((_, i) => chunks[i]?.view ?? none),
     // sloped: with the tiles' slopes, for a scene in full colour. Gives whether that is another choice:
     // draws made out before must not be drawn again.
-    choose(times, sloped = false) {
-      if (times === factor && sloped === slopes) return false;
+    choose(times, sloped = false, how = {}) {
+      if (times === factor && sloped === slopes && !!how.crisp === crisp && !!how.edges === edges) return false;
       drop();
       factor = times;
       slopes = sloped;
+      crisp = !!how.crisp;
+      edges = !!how.edges;
       measure();
       return true;
     },
+    // Where a frame's draws stand in it (wgStream.h: the world's mark, and the frame's end).
+    worldDrawn() { past = true; },
+    frameEnded() { had = past; past = false; },
     // The pipelines, made ahead.
     prepare() {
       const { pipeline } = pipelines();
-      return Promise.all([2, 4].flatMap((times) => [0, 1, 2].map((plane) => cache.ready(...pipeline(times, plane)))));
+      return Promise.all([2, 4].flatMap((times) => [0, 1, 2, 3].map((plane) => cache.ready(...pipeline(times, plane)))));
     },
     // A picture was written into the atlas, its texels at "from" in data. A layer that is used again
     // starts from its corner.
@@ -344,7 +357,7 @@ export function createEnlarger(device, atlas, layers, words, cache = createPipeC
       }
       const k = key(layer, x, y);
       const one = !!data && oneByte(data, from, width * height);
-      records.set(k, { layer, x, y, w: width, h: height, byte: one, one, times: 0, page: null, atX: 0, atY: 0, plane: 0, tile: 0 });
+      records.set(k, { layer, x, y, w: width, h: height, byte: one, one, edged: false, times: 0, page: null, atX: 0, atY: 0, plane: 0, tile: 0 });
       inLayer[layer].push(k);
     },
     // The frame's palette changed: 256 colours, 32 bits each. What was drawn with the one before
@@ -375,6 +388,16 @@ export function createEnlarger(device, atlas, layers, words, cache = createPipeC
         const place = patched[i + 3];
         const rec = records.get(key(flags & 15, place & 0x7ff, (place >>> 16) & 0x7ff));
         if (!rec) continue;
+        // Panels come after the world; text in it (item labels) is marked.
+        if (crisp && (past || place & WHOLE)) continue;
+        if (edges && !rec.edged && had && !past && !(place & WHOLE)) {
+          rec.edged = true;
+          // Enlarged without, before the world was known: again, and its old place is left.
+          if (rec.times && rec.byte && !rec.tile) {
+            rec.page.held.splice(rec.page.held.indexOf(rec), 1);
+            rec.times = 0;
+          }
+        }
         if (!rec.times) {
           if (budget <= 0) continue;
           const kind = (flags >>> 20) & 15;

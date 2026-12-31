@@ -63,8 +63,11 @@ extern int gnUniBackBufferWidth, gnUniBackBufferHeight, gnUniBackBufferDepth;
 
 #include "Source/Win32Posix/SmoothPresenter.h"
 #if defined(__EMSCRIPTEN__)
+#include "Source/D2Client/Game/TickPhase.h"
+#include "Source/Win32Posix/WebArrivals.h"
 #include "Source/Win32Posix/WebHost.h"
 #include "Source/D2WebGpu/D2WebGpu.h"
+#include <emscripten.h>
 #endif
 
 namespace D2Client::GAME::SmoothFrames {
@@ -138,6 +141,7 @@ struct State {
     int nLevel = 0;
     double fTick = 0.0;     // when the kept frame's tick was
     double fPresent = 0.0;  // when a frame was last shown
+    double fWake = 0.0;     // a server game's next tick, while the beat follows the server
     std::vector<int> aShown, aMoves;  // what that frame's draws were moved by (Moves)
     // perspective
     bool bPerspective = false;
@@ -1166,16 +1170,57 @@ void EndTickFrame() {
     }
 }
 
+// The end of a wait of nMs: sooner when a server game's next tick is due sooner, which a whole
+// wait would run late, and what the server sent wait that much longer.
+static double EndOfWait(uint32_t nMs) {
+    const double fNow = Now();
+    return s_t.fWake > fNow && s_t.fWake < fNow + nMs ? s_t.fWake : fNow + nMs;
+}
+
 // The renderer has the frame, whatever has come of it here since: it only wants the mouse. A key, a
 // button or the mouse's next move ends the wait.
 static void IdleSent(uint32_t nMs) {
-    const double fEnd = Now() + nMs;
+    const double fEnd = EndOfWait(nMs);
     MSG tMessage;
     do {
         Presenter().fpMouse(D2Client::Cursor::GetMouseX(), D2Client::Cursor::GetMouseY());
         usleep(1000);
     } while (Now() < fEnd && !PeekMessageA(&tMessage, nullptr, 0, 0, 0));
 }
+
+#if defined(__EMSCRIPTEN__)
+int FollowServer(uint32_t dwBeat) {
+    static TickPhase s_tPhase;
+    static uint32_t s_uSeen;
+    if (!IsOn()) {
+        return 0;
+    }
+    const double fNow = emscripten_get_now();
+    // No tick for seconds: another game, perhaps, whose server has a beat of its own or is none.
+    static double s_fLast;
+    if (fNow - s_fLast > 3000.0) {
+        s_tPhase.Clear();
+        s_uSeen = Win32PosixBsd::WebArrivalCount();
+    }
+    s_fLast = fNow;
+    const int nLate = (int)(GetTickCount() - dwBeat);
+    const uint32_t nCount = Win32PosixBsd::WebArrivalCount();
+    if (nCount - s_uSeen > 64) {
+        s_uSeen = nCount - 64;
+    }
+    for (; s_uSeen != nCount; s_uSeen++) {
+        const double fAge = fNow - Win32PosixBsd::WebArrivalAt(s_uSeen);
+        if (fAge < 200.0) {  // older is from before a level's loading
+            s_tPhase.Add(nLate - fAge);
+        }
+    }
+    const int nStep = s_tPhase.Step(std::max(nLate, 0));
+    s_t.fTick += nStep;  // the beat the movement between ticks goes by (EndTickFrame)
+    // A millisecond past due: GetTickCount counts whole ones.
+    s_t.fWake = s_tPhase.IsLocked() ? Now() + kTickMs + nStep - nLate + 1.0 : 0.0;
+    return nStep;
+}
+#endif
 
 bool Idle(uint32_t nMs) {
     if (s_t.bSent) {
@@ -1190,7 +1235,7 @@ bool Idle(uint32_t nMs) {
         Invalidate();
         return false;
     }
-    double fEnd = Now() + nMs;
+    double fEnd = EndOfWait(nMs);
     for (;;) {
         double fNow = Now();
         if (GetMode() != Mode::Forced && fNow - s_t.fPresent >= kMinFrameMs && Presenter().fpReady()) {

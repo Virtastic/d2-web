@@ -110,6 +110,32 @@ test('two pictures of one channel share a place, one that needs both has its own
   assert.notEqual(got[2].at, got[0].at);
 });
 
+test('crisp leaves text, and what follows the world, in the game\'s own pixels', () => {
+  const it = enlarger(0);
+  assert.equal(it.choose(4, false, { crisp: true }), true);
+  it.arrived(1, 34, 50, 20, 30);
+  assert.equal(it.patch(draw(), 0, 1)[4] >>> 12 & 3, 2);
+  assert.equal(it.patch(draw(0x40000000), 0, 1)[4] >>> 12 & 3, 0);
+  it.worldDrawn();
+  assert.equal(it.patch(draw(), 0, 1)[4] >>> 12 & 3, 0);
+  it.frameEnded();
+  assert.equal(it.patch(draw(), 0, 1)[4] >>> 12 & 3, 2);
+});
+
+test('mixed edges are for the world\'s sprites, which then take both channels', () => {
+  const it = createEnlarger(device, texture(), 4, WORDS);
+  it.palette(new Uint8Array(1024).fill(200));
+  it.choose(4, true, { edges: true });
+  it.arrived(1, 34, 50, 20, 30, new Uint8Array(20 * 30 * 2).fill(1), 0);
+  const plane = (flags) => it.patch(draw(flags), 0, 1)[4] >>> 14 & 3;
+  assert.equal(plane(), 1);  // no world yet, as in a menu
+  it.worldDrawn();
+  it.frameEnded();
+  assert.equal(plane(), 3);  // enlarged again, mixed
+  it.worldDrawn();
+  assert.equal(plane(), 3);  // and it stays so
+});
+
 test('another size says so, the same does not', () => {
   const it = enlarger(2);
   assert.equal(it.choose(2), false);

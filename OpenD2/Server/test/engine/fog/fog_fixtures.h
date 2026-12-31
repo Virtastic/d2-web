@@ -1,4 +1,4 @@
-// A pool system of a case's own (Memory.cpp InitPoolSystem: one of the 8 slots, given back with
+// A pool system of a case's own (Memory.cpp InitPoolSystem: one of its slots, given back with
 // FreeMemoryPool), so the engine's pools are not touched. Shared by the fog_memory cases.
 #pragma once
 
@@ -28,10 +28,11 @@ inline void FogEnsureGlobalPoolSystem() {
     }
 }
 
-// A pool system whose largest pooled block is nMaxBlockSize, or null when all 8 are taken.
+// A pool system whose largest pooled block is nMaxBlockSize, or null when all are taken.
 inline D2PoolManagerStrc * FogNewPoolSystem(const char * szName, int32_t nMaxBlockSize) {
     FogEnsureGlobalPoolSystem();
-    if (Fog::Memory::pGlobalPoolSystem.nManagers >= 8 && !Fog::Memory::pGlobalPoolSystem.nFreeManagerIndex) {
+    if (Fog::Memory::pGlobalPoolSystem.nManagers >= OD2_ENGINE_MAX_GAMES + 1 &&
+        !Fog::Memory::pGlobalPoolSystem.nFreeManagerIndex) {
         return nullptr;
     }
     D2PoolManagerStrc * pManager = nullptr;

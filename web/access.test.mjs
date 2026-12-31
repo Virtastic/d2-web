@@ -111,7 +111,7 @@ test('without a cookie there is the plain page, its style, and nothing else', as
     assert.match(page.text, /An invitation is needed/);
     assert.doesNotMatch(page.text, /d2-config|anna/);
   }
-  const app = [`/v/${version}/web/main.mjs`, `/v/${version}/build/opend2.wasm`, `/v/${version}/build/opend2.js`,
+  const app = [`/v/${version}/web/main.mjs`, `/${real.build}opend2.wasm`, `/${real.build}opend2.js`,
     `/v/${version}/web/style.css`, `/${real.data}/d2data.mpq`, '/mpq/x/d2data.mpq', '/favicon.ico', '/nothing', '/net/4000'];
   for (const path of app) {
     const open = await s.get(path, { headers: { Cookie: cookie } });

@@ -24,15 +24,23 @@ import { lessened } from './quality.mjs';
 // fit: full colour's scene has the pixels it is shown with, "detail" being the most of them to a game's;
 // over: twice as many where that would be under one and a half, for smoother edges.
 // auto: less of them while the graphics card cannot keep up (quality.mjs).
+// edges: an enlarged sprite's edges are mixed from both sides, not taken from one (sprites).
+// crisp: text and panels keep the game's own pixels (sprites).
+// fires: light falls from each fire and spell by itself, where the game has light (colour; lights.mjs).
+// halo: the glow reaches further out, in several steps (bloom).
+// peak: how bright the brightest is on a display with hdr, white being 1.
+// vision: colours moved to where they can be told apart: 1 protan, 2 deutan, 3 tritan.
 export const OFF = { auto: true, upscale: false, sharpen: 0, detail: 1, fit: false, over: false, bloom: 0, crt: false, brightness: 1, contrast: 1, saturation: 1,
-  light: true, colour: false, sprites: false, hdr: false, shadows: false, contact: false, relief: false, figures: false, air: 0, water: false };
+  light: true, colour: false, sprites: false, hdr: false, shadows: false, contact: false, relief: false, figures: false, air: 0, water: false,
+  edges: false, crisp: false, fires: false, halo: false, peak: 1.6, vision: 0 };
 export const PRESETS = {
   original: OFF,
   sharp: { ...OFF, upscale: true, sharpen: 0.4 },
-  enhanced: { ...OFF, colour: true, sprites: true, hdr: true, shadows: true, contact: true, relief: true, figures: true, water: true, detail: 4, fit: true, over: true,
+  enhanced: { ...OFF, colour: true, sprites: true, hdr: true, shadows: true, contact: true, relief: true, figures: true, fires: true, water: true, detail: 4, fit: true, over: true,
     upscale: true, sharpen: 0.2, bloom: 0.5, contrast: 1.05, saturation: 1.05 },
 };
-export const LIMITS = { sharpen: [0, 1], detail: [1, 4], bloom: [0, 1], brightness: [0.7, 1.4], contrast: [0.8, 1.3], saturation: [0, 1.5], air: [0, 1] };
+export const LIMITS = { sharpen: [0, 1], detail: [1, 4], bloom: [0, 1], brightness: [0.7, 1.4], contrast: [0.8, 1.3], saturation: [0, 1.5], air: [0, 1],
+  peak: [1, 3], vision: [0, 3] };
 
 function clean(from) {
   const out = { ...OFF };
@@ -42,6 +50,7 @@ function clean(from) {
     else if (Number.isFinite(value)) out[name] = Math.min(LIMITS[name][1], Math.max(LIMITS[name][0], value));
   }
   out.detail = Math.round(out.detail);
+  out.vision = Math.round(out.vision);
   return out;
 }
 
@@ -60,7 +69,7 @@ export function named(list) {
 }
 
 // What is wanted (chosen) and what of it is in use (value): less while quality.mjs says so. A player
-// has "enhanced"; asked is a test's list.
+// has "enhanced" until they choose otherwise (choose); asked is a test's list.
 export function createSettings(asked = null) {
   const chosen = asked === null ? PRESETS.enhanced : named(asked);
   const settings = {
@@ -68,10 +77,15 @@ export function createSettings(asked = null) {
     value: chosen,
     level: 0,
     version: 1,
+    choose(to) {
+      settings.chosen = clean(to);
+      settings.value = lessened(settings.chosen, settings.level);
+      settings.version++;
+    },
     lessen(level) {
       if (level === settings.level) return;
       settings.level = level;
-      settings.value = lessened(chosen, level);
+      settings.value = lessened(settings.chosen, level);
       settings.version++;
     },
   };
@@ -79,7 +93,29 @@ export function createSettings(asked = null) {
 }
 
 export const changesPicture = (v) => v.upscale || v.sharpen > 0 || v.detail > 1 || v.bloom > 0 || v.crt ||
-  v.brightness !== 1 || v.contrast !== 1 || v.saturation !== 1 || v.air > 0;
+  v.brightness !== 1 || v.contrast !== 1 || v.saturation !== 1 || v.air > 0 || v.vision > 0 ||
+  (v.hdr && v.peak !== OFF.peak);  // the peak is the last pass's to apply
+
+// The game's own Gamma (55 to 255, 155 by default) and Contrast (0 to 100) options, as the game leaves them
+// (WebHost_SetTone: gamma | contrast << 8, 0 where they change nothing), in the four numbers toned() takes.
+// The curve is the one the original loaded into the display (Fog, FillArrayWithRandomInts, which builds the
+// gamma ramps of its hardware renderers): "contrast" parts in a hundred of the line x * gamma / 100 and the
+// rest of x to the power 100 / gamma. Its own default already raised the picture by 1.55, so here the curve
+// is taken of x / 1.55: the defaults leave the picture as drawn, and either slider moves from there.
+export function toneValues(word) {
+  if (!word) return [0, 0, 0, 0];
+  const gamma = word & 255;
+  const contrast = Math.min((word >> 8) & 255, 99) / 99;  // the menu sends the slider's place, 0 to 99
+  return [gamma / 155, contrast, 100 / gamma, 100 / 155];
+}
+
+export const TONE_WGSL = /* wgsl */ `
+fn toned(c: vec3f, t: vec4f) -> vec3f {
+  if (t.x <= 0.0) { return c; }
+  let low = clamp(c, vec3f(0.0), vec3f(1.0));
+  let curve = select(pow(low * t.w, vec3f(t.z)), vec3f(0.0), low <= vec3f(0.0));
+  return mix(curve, min(low * t.x, vec3f(1.0)), t.y) + (c - low) * t.x;
+}`;
 
 const QUAD = /* wgsl */ `
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
@@ -133,15 +169,65 @@ const BLUR_WGSL = QUAD + /* wgsl */ `
   return sum;
 }`;
 
+// "halo": in place of the blur above, the source halved again and again and brought back up, each size
+// mixed into the next, in sixteen bits a channel. The mix keeps the sum of the light as it was: the
+// glow reaches further and is fainter close by, and adds none to the picture.
+export const HALO_LEVELS = 4;  // below the half size one of the source
+const HALO_DOWN_WGSL = QUAD + /* wgsl */ `
+@group(0) @binding(0) var source: texture_2d<f32>;
+@group(0) @binding(1) var pick: sampler;
+@fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  let texel = 1.0 / vec2f(textureDimensions(source));
+  let uv = p.xy * 2.0 * texel;
+  var sum = textureSampleLevel(source, pick, uv, 0.0) * 4.0;
+  for (var k = 0; k < 4; k++) {
+    sum += textureSampleLevel(source, pick, uv + (vec2f(f32(k & 1), f32(k >> 1)) * 2.0 - 1.0) * texel, 0.0);
+  }
+  return sum / 8.0;
+}`;
+const HALO_UP_WGSL = QUAD + /* wgsl */ `
+@group(0) @binding(0) var high: texture_2d<f32>;
+@group(0) @binding(1) var low: texture_2d<f32>;
+@group(0) @binding(2) var pick: sampler;
+@fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  let uv = p.xy / vec2f(textureDimensions(high));
+  let d = 1.0 / vec2f(textureDimensions(low));
+  var sum = vec4f(0.0);
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      sum += textureSampleLevel(low, pick, uv + vec2f(f32(x), f32(y)) * d, 0.0) * f32((2 - abs(x)) * (2 - abs(y))) / 16.0;
+    }
+  }
+  return mix(textureLoad(high, vec2i(p.xy), 0), sum, 0.6);
+}`;
+
+// "vision": colours a colour blind player sees alike are moved apart, in light and not in the display's
+// numbers. What the eye loses (the colour less what a simulator, Machado 2009 at full strength, leaves of
+// it) is put into the channels it still has; the shares were searched for the item names' colours. Rows.
+export const VISION = [
+  [[1, 0, 0], [0.7332, 0.1611, 0.1057], [-0.8438, 1.1007, 0.7431]],       // protan
+  [[1, 0, 0], [0.6327, 0.1394, 0.228], [-0.6209, 0.8177, 0.8032]],        // deutan
+  [[1.0019, 0.2765, -0.2784], [0.0784, 1.0692, -0.1476], [0, 0, 1]],      // tritan
+];
+// As a shader's mat3x3f lies in a buffer: by columns, each in four numbers.
+export const visionValues = (vision) => {
+  const m = VISION[vision - 1] ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  return [0, 1, 2].flatMap((column) => [m[0][column], m[1][column], m[2][column], 0]);
+};
+
 // Into the canvas. Coordinates: "texel" counts the source's pixels (the game's, or the scene's at a
 // multiple of them).
-const FINAL_WGSL = QUAD + /* wgsl */ `
+const FINAL_WGSL = QUAD + TONE_WGSL + /* wgsl */ `
 struct Look {
   rect: vec4f, size: vec2f, blocks: f32, nearest: f32,
   game: vec2f, upscale: f32, sharpen: f32,
   bloom: f32, crt: f32, brightness: f32, contrast: f32,
-  saturation: f32, has_world: f32, has_paint: f32, pad: f32,
+  saturation: f32, has_world: f32, has_paint: f32, peak: f32,  // peak: the brightest there is, white being 1
   paint: vec4f,  // where the picture's (0, 0) is on the painting, and one of its pixels there
+  tone: vec4f,   // the game's gamma and contrast (toneValues)
+  raw: f32,      // the source is the scene's own colours, not yet a picture's
+  vision: f32,
+  see: mat3x3f,  // visionValues
 };
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var world: texture_2d<f32>;
@@ -151,7 +237,14 @@ struct Look {
 @group(0) @binding(5) var painting: texture_2d<f32>;
 @group(0) @binding(6) var bare: texture_2d<f32>;
 
-override peak: f32 = 1.0;  // the brightest there is, white being 1
+// The scene's colours may add up to more than white: cut off there, or on a display that shows more,
+// eased up to its peak.
+fn limit(c: vec3f) -> vec3f {
+  if (look.raw < 0.5) { return c; }
+  if (look.peak <= 1.0) { return clamp(c, vec3f(0.0), vec3f(1.0)); }
+  let room = look.peak - 1.0;
+  return select(max(c, vec3f(0.0)), look.peak - room * exp((1.0 - c) / room), c > vec3f(1.0));
+}
 
 // A menu's painting, round and behind what the game drew over its own background (as present.mjs).
 fn painted(p: vec2f) -> vec3f {
@@ -174,17 +267,17 @@ fn over(texel: vec2f, scale: f32) -> f32 {
 }
 
 fn load(at: vec2i) -> vec3f {
-  return textureLoad(source, clamp(at, vec2i(0), vec2i(look.size) - 1), 0).rgb;
+  return limit(textureLoad(source, clamp(at, vec2i(0), vec2i(look.size) - 1), 0).rgb);
 }
 fn sample(texel: vec2f) -> vec3f {
-  return textureSampleLevel(source, pick, texel / look.size, 0.0).rgb;
+  return limit(textureSampleLevel(source, pick, texel / look.size, 0.0).rgb);
 }
 fn apart(a: vec3f, b: vec3f) -> f32 {
   let d = abs(a - b);
   return dot(d, vec3f(0.3, 0.5, 0.2));
 }
 fn covered(at: vec2i) -> bool {  // by a panel or text
-  return look.has_world > 0.5 && any(abs(load(at) - textureLoad(world, clamp(at, vec2i(0), vec2i(look.size) - 1), 0).rgb) > vec3f(0.002));
+  return look.has_world > 0.5 && any(abs(load(at) - limit(textureLoad(world, clamp(at, vec2i(0), vec2i(look.size) - 1), 0).rgb)) > vec3f(0.002));
 }
 
 // The source at a point, "scale" canvas pixels to a source pixel.
@@ -252,7 +345,7 @@ fn picture(texel: vec2f, scale: f32, plain: bool) -> vec3f {
   }
   if (look.bloom > 0.0 && !ui) {
     let light = textureSampleLevel(glow, pick, at, 0.0).rgb * look.bloom * 1.6;
-    c = c + light * max(vec3f(peak) - c, vec3f(0.0)) / peak;
+    c = c + light * max(vec3f(look.peak) - c, vec3f(0.0)) / look.peak;
   }
   if (painting_up) {
     let under = (painted(p.xy + vec2f(-0.25, -0.25)) + painted(p.xy + vec2f(0.25, -0.25)) +
@@ -260,7 +353,7 @@ fn picture(texel: vec2f, scale: f32, plain: bool) -> vec3f {
     c = mix(under, c, over(texel, scale));
   }
   // None of these lifts black.
-  c = clamp(c * look.brightness, vec3f(0.0), vec3f(peak));
+  c = clamp(c * look.brightness, vec3f(0.0), vec3f(look.peak));
   if (look.contrast != 1.0) {
     let over = max(c - 1.0, vec3f(0.0));
     c = min(c, vec3f(1.0));
@@ -269,7 +362,7 @@ fn picture(texel: vec2f, scale: f32, plain: bool) -> vec3f {
     c = select(high, low, c < vec3f(0.5)) + over;
   }
   // Under nothing in a channel is a colour outside sRGB, which a display brighter than white has.
-  c = clamp(mix(vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), c, look.saturation), vec3f(select(0.0, -0.2, peak > 1.0)), vec3f(peak));
+  c = clamp(mix(vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), c, look.saturation), vec3f(select(0.0, -0.2, look.peak > 1.0)), vec3f(look.peak));
   if (look.crt > 0.5) {
     // A soft one: a dimmer gap between the game's lines, a faint colour mask, darker corners. No
     // curve, so the pointer stays where the picture shows it.
@@ -282,6 +375,10 @@ fn picture(texel: vec2f, scale: f32, plain: bool) -> vec3f {
     let off = at - 0.5;
     c = c * lines * mask * (1.0 - 0.35 * dot(off, off) * dot(off, off) * 4.0) * 1.06;
   }
+  if (look.vision > 0.5) {
+    c = pow(clamp(look.see * pow(max(c, vec3f(0.0)), vec3f(2.2)), vec3f(0.0), vec3f(pow(look.peak, 2.2))), vec3f(1.0 / 2.2));
+  }
+  c = toned(c, look.tone);
   return vec4f(c, 1.0);
 }`;
 
@@ -338,7 +435,10 @@ export function createEnhancer(device, format, settings, timer, cache = createPi
   };
   const BRIGHT = ['enhance bright', whole(BRIGHT_WGSL, 'rgba8unorm')];
   const BLUR = ['enhance blur', whole(BLUR_WGSL, 'rgba8unorm')];
-  const final = (onto, bright) => [`enhance final ${onto} ${bright}`, whole(FINAL_WGSL, onto, { peak: bright ? 1.6 : 1 })];
+  const final = (onto) => [`enhance final ${onto}`, whole(FINAL_WGSL, onto)];
+  const HALO_DOWN = ['enhance halo down', whole(HALO_DOWN_WGSL, 'rgba16float')];
+  const HALO_UP = ['enhance halo up', whole(HALO_UP_WGSL, 'rgba16float')];
+  let halo = null;  // its textures, for one glow chain
   let pipes = null;  // made when something is first chosen
   const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const uniform = (size) => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -348,7 +448,7 @@ export function createEnhancer(device, format, settings, timer, cache = createPi
   let atmosphere = null;  // air.mjs, once chosen
 
   function make() {
-    pipes = { bright: cache.get(...BRIGHT), blur: cache.get(...BLUR), look: uniform(96), how: uniform(16) };
+    pipes = { bright: cache.get(...BRIGHT), blur: cache.get(...BLUR), look: uniform(176), how: uniform(16) };
     none = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage }).createView();
   }
 
@@ -369,6 +469,30 @@ export function createEnhancer(device, format, settings, timer, cache = createPi
     return chain;
   }
 
+  // The glow's source (c.half) spread over HALO_LEVELS halvings and back to a quarter of the game's size.
+  function haloed(encoder, c) {
+    if (halo?.chain !== c) {
+      halo?.textures.forEach((t) => t.destroy());
+      const textures = [];
+      const make = (level) => {
+        const by = 2 << level;
+        textures.push(device.createTexture({ size: [Math.ceil(c.width / by), Math.ceil(c.height / by)], format: 'rgba16float', usage }));
+        return textures.at(-1).createView();
+      };
+      const downs = Array.from({ length: HALO_LEVELS }, (_, i) => make(i + 1));
+      const ups = Array.from({ length: HALO_LEVELS - 1 }, (_, i) => make(i + 1));
+      halo = { chain: c, textures, downs, ups };
+    }
+    const down = cache.get(...HALO_DOWN);
+    halo.downs.forEach((view, i) => pass(encoder, 'halo-down', view, down, [i ? halo.downs[i - 1] : c.half, sampler]));
+    let low = halo.downs[HALO_LEVELS - 1];
+    for (let i = HALO_LEVELS - 2; i >= 0; i--) {
+      pass(encoder, 'halo-up', halo.ups[i], cache.get(...HALO_UP), [halo.downs[i], low, sampler]);
+      low = halo.ups[i];
+    }
+    return low;
+  }
+
   // more: what else is drawn over it in the same pass.
   function pass(encoder, name, view, pipe, entries, more) {
     const p = encoder.beginRenderPass({ timestampWrites: timer.writes(name),
@@ -384,7 +508,8 @@ export function createEnhancer(device, format, settings, timer, cache = createPi
   return {
     settings,
     // What the choices v draw with, made ahead for a canvas of this format.
-    prepare: (v, onto, bright) => (changesPicture(v) ? Promise.all([cache.ready(...BRIGHT), cache.ready(...BLUR), cache.ready(...final(onto, bright)),
+    prepare: (v, onto) =>(changesPicture(v) ? Promise.all([cache.ready(...BRIGHT), cache.ready(...BLUR), cache.ready(...final(onto)),
+      ...(v.halo ? [cache.ready(...HALO_DOWN), cache.ready(...HALO_UP)] : []),
       ...(v.air > 0 ? Object.values(airPipes(device, onto)).map((pipe) => cache.ready(...pipe)) : [])]) : null),
     // Whether the presenter is to draw through here.
     active: () => changesPicture(settings.value),
@@ -413,7 +538,7 @@ export function createEnhancer(device, format, settings, timer, cache = createPi
     },
     // The finished picture, as draw() takes it, without the atmosphere.
     picture(encoder, { source, size, game, world = null, added = null, scene = false, view, target, painting = null,
-      format: onto = format, bright = false }) {
+      format: onto = format, bright = false, tone = [0, 0, 0, 0], raw = false }) {
       const v = settings.value;
       let glow = none;
       // Without the GPU scene and without the world's mark there is no telling text from light.
@@ -422,18 +547,23 @@ export function createEnhancer(device, format, settings, timer, cache = createPi
         const c = glowChain(game[0], game[1]);
         device.queue.writeBuffer(pipes.how, 0, new Float32Array([world ? 1 : 0, scene && added ? 1 : 0, size[0] / game[0], 0]));
         pass(encoder, 'glow-bright', c.half, pipes.bright, [source, world ?? none, added ?? none, sampler, { buffer: pipes.how }]);
-        pass(encoder, 'glow-down', c.quarter, pipes.blur, c.down);
-        pass(encoder, 'glow-across', c.other, pipes.blur, c.across);
-        pass(encoder, 'glow-up', c.quarter, pipes.blur, c.up);
-        glow = c.quarter;
+        if (v.halo) {
+          glow = haloed(encoder, c);
+        } else {
+          pass(encoder, 'glow-down', c.quarter, pipes.blur, c.down);
+          pass(encoder, 'glow-across', c.other, pipes.blur, c.across);
+          pass(encoder, 'glow-up', c.quarter, pipes.blur, c.up);
+          glow = c.quarter;
+        }
       }
       device.queue.writeBuffer(pipes.look, 0, new Float32Array([
         view[0], view[1], view[2], view[3], size[0], size[1], view[6], view[7],
         game[0], game[1], v.upscale ? 1 : 0, v.sharpen,
         bloom, v.crt ? 1 : 0, v.brightness, v.contrast,
-        v.saturation, world ? 1 : 0, painting ? 1 : 0, 0,
-        painting?.ox ?? 0, painting?.oy ?? 0, painting?.s ?? 1, painting?.sy ?? 1]));
-      pass(encoder, 'final', target, cache.get(...final(onto, bright)), [source, world ?? none, glow, sampler, { buffer: pipes.look },
+        v.saturation, world ? 1 : 0, painting ? 1 : 0, bright ? v.peak : 1,
+        painting?.ox ?? 0, painting?.oy ?? 0, painting?.s ?? 1, painting?.sy ?? 1, ...tone, raw ? 1 : 0, v.vision ? 1 : 0, 0, 0,
+        ...visionValues(v.vision)]));
+      pass(encoder, 'final', target, cache.get(...final(onto)),[source, world ?? none, glow, sampler, { buffer: pipes.look },
         painting?.view ?? none, painting?.bare ?? none]);
     },
   };

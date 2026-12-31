@@ -2,9 +2,10 @@
 // A slow link on this machine, for measurements: a TCP proxy that holds every byte for half a
 // round trip each way and lets the server's bytes through at the link's rate, shared by all
 // connections. It limits the workers' requests too, which the browser's own network emulation
-// does not promise. Not modelled: TCP's slow start, loss and TLS.
+// does not promise. --jitter holds each chunk up to that much longer, the order kept. Not
+// modelled: TCP's slow start, loss and TLS.
 //
-//   node web/slowlink.mjs --to <port> [--port 8140] [--rtt 50] [--mbit 50]
+//   node web/slowlink.mjs --to <port> [--port 8140] [--rtt 50] [--mbit 50] [--jitter 0]
 import { connect, createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
@@ -13,7 +14,7 @@ const HIGH = 256 * 1024;  // bytes on their way down a connection before its ser
 
 // rtt in ms, mbit of 0 for no limit. onRequest(method, path, range) sees each request line;
 // onBytes(n) the server's bytes as they arrive at the browser.
-export async function startLink({ to, port = 0, rtt = 0, mbit = 0, onRequest, onBytes }) {
+export async function startLink({ to, port = 0, rtt = 0, mbit = 0, jitter = 0, onRequest, onBytes }) {
   const perMs = mbit * 1000 / 8;  // bytes a millisecond
   let free = 0;  // when the link has sent all it was given
   const sockets = new Set();
@@ -49,7 +50,7 @@ export async function startLink({ to, port = 0, rtt = 0, mbit = 0, onRequest, on
         }
       }
       if (!rtt) { up.write(chunk); return; }
-      toServer(performance.now() + rtt / 2, () => up.write(chunk));
+      toServer(performance.now() + rtt / 2 + Math.random() * jitter, () => up.write(chunk));
     });
     let held = 0;
     up.on('data', (chunk) => {
@@ -59,7 +60,7 @@ export async function startLink({ to, port = 0, rtt = 0, mbit = 0, onRequest, on
         const now = performance.now();
         free = Math.max(free, now) + (perMs ? piece.length / perMs : 0);
         held += piece.length;
-        toBrowser(free + rtt / 2, () => {
+        toBrowser(free + rtt / 2 + Math.random() * jitter, () => {
           held -= piece.length;
           onBytes?.(piece.length);
           down.write(piece);
@@ -84,6 +85,6 @@ export async function startLink({ to, port = 0, rtt = 0, mbit = 0, onRequest, on
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const option = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
   const link = await startLink({ to: Number(option('to')), port: Number(option('port', 8140)),
-    rtt: Number(option('rtt', 50)), mbit: Number(option('mbit', 50)) });
+    rtt: Number(option('rtt', 50)), mbit: Number(option('mbit', 50)), jitter: Number(option('jitter', 0)) });
   console.log(`http://localhost:${link.port}/`);
 }

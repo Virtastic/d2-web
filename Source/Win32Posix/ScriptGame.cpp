@@ -2422,6 +2422,10 @@ Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, boo
     return eStatus;
 }
 
+int PlayerArea() {
+    return Area();
+}
+
 }  // namespace Win32PosixScript
 
 namespace {

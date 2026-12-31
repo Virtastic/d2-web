@@ -37,7 +37,7 @@ std::string HostPath(const char * szPath);
 // pool are free again. The game must have no clients left. False when the server refused.
 bool CloseGame(::SGAMEDATA * pGame);
 
-// One process holds at most OD2_ENGINE_MAX_GAMES (7) games and a test game is never closed, so
+// One process holds at most OD2_ENGINE_MAX_GAMES games and a test game is never closed, so
 // cases that only need some game share this one: normal, expansion, init seed 1, created on first
 // use, with its quest set picked as a brand-new first joiner picks it (OnPlayerJoinGame). A case that
 // changes it (units it spawned, quest state, seeds) undoes that before it ends.

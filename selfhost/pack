@@ -54,8 +54,8 @@ for f in web/admin/*.mjs web/door/*.mjs web/door/vendor/libarchive/*; do
   case "$f" in *.test.mjs) continue ;; esac
   add "$root" "$f"
 done
-for f in web/audio-worklet.js web/freeres/*.dc6 web/freeres/*.md web/loot/*.filter web/*.html web/*.css \
-  selfhost/{d2-host,compose.yaml,compose.https.yaml,Caddyfile,README.md,Dockerfile,Dockerfile.dockerignore,Dockerfile.realm,Dockerfile.realm.dockerignore} \
+for f in web/audio-worklet.js web/warm-files.json web/freeres/*.dc6 web/freeres/*.md web/loot/*.filter web/*.html web/*.css \
+  selfhost/{d2-host,compose.yaml,compose.https.yaml,compose.http3.yaml,Caddyfile,README.md,Dockerfile,Dockerfile.dockerignore,Dockerfile.realm,Dockerfile.realm.dockerignore} \
   selfhost/Dockerfile.keeper* selfhost/keeper/* LICENSE LICENSE.MIT NOTICE; do
   case "$f" in *.test.mjs) continue ;; esac
   add "$root" "$f"
@@ -63,6 +63,11 @@ done
 add "$built" build-wasm/opend2.js
 add "$built" build-wasm/opend2.wasm
 add "$built" build-realm/d2realm
+# Compressed once, here, as far as Brotli goes: the server would take seconds over it at every start.
+command -v brotli >/dev/null || die "no brotli on this machine"
+for f in build-wasm/opend2.js build-wasm/opend2.wasm; do
+  brotli -q 11 -c "$tree/$f" >"$tree/$f.br"
+done
 
 # No game data and no painting leaves this machine in a package, whatever its name says.
 bad=
@@ -108,6 +113,11 @@ chmod 644 "$stage/$top.tar.gz" "$stage/$top.tar.gz.sha256" "$stage/install.sh"
 # install.sh last: it names the archive, which must be there first.
 mv "$stage/$top.tar.gz" "$stage/$top.tar.gz.sha256" "$out/"
 mv "$stage/install.sh" "$out/"
+# The program's function names, which the package leaves out: what reads a crash report from it.
+if [ -s "$built/build-wasm/opend2.js.symbols" ]; then
+  cp "$built/build-wasm/opend2.js.symbols" "$out/$top.symbols"
+  chmod 644 "$out/$top.symbols"
+fi
 # Notes of an earlier package say nothing about this one.
 rm -f "$out/notes.txt"
 if [ -n "$notes" ]; then

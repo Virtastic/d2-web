@@ -11,6 +11,7 @@
 // quarter, a half and three quarters, the fourth adds.
 //
 // Everything in front of the scene is one pass however many draws there are.
+import { LIGHTS_WGSL } from './lights.mjs';
 
 const TRIANGLE = /* wgsl */ `
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
@@ -58,10 +59,11 @@ fn lies(v: u32, size: u32) -> vec2i { return place(v) * select(2, 1, enlarged(si
 fn fetch(size: u32, layer: i32, at: vec2i) -> vec2u {
   if (enlarged(size) == 1) { return textureLoad(atlas, at, layer, 0).rg; }
   let both = in_page(layer, at);
-  // A picture in one channel alone: its index, and 0 where nothing is.
+  // A picture in one channel alone: its index, and 0 where nothing is. 3: a picture whose edges are
+  // mixed (ENLARGE_WGSL), of which this is the texel's main colour.
   let plane = (size >> 14u) & 3u;
   if (plane == 0u) { return both; }
-  let index = both[plane - 1u];
+  let index = both[select(plane - 1u, 0u, plane == 3u)];
   return vec2u(index, min(index, 1u));
 }
 fn in_page(layer: i32, at: vec2i) -> vec2u {
@@ -288,9 +290,11 @@ export const ADDED_WGSL = finished('if ((drawn.g & 15u) != 3u) { return vec3f(0.
 // Full colour. The colour is written as what the draw adds and how much of what is there it covers,
 // which one blend state does for all but the multiplying blend.
 const STEEP = 'const STEEPEST = 0.7;  // the slope a tile\'s second channel can say at most\n';
-export const COLOUR_WGSL = STEEP + DRAW + /* wgsl */ `
+export const COLOUR_WGSL = STEEP + DRAW + LIGHTS_WGSL + /* wgsl */ `
 @group(0) @binding(5) var ground: texture_2d<f32>;
 @group(0) @binding(6) var smooth_: sampler;
+// The shadows' mask, for a wall's foot; nothing in it where there is none.
+@group(0) @binding(8) var walled_: texture_2d<f32>;
 struct Drawn { rgb: vec3f, cover: f32, adds: bool };
 
 // The light's intensity at a place in the draw, 0 to 255.
@@ -400,7 +404,7 @@ fn glint(at: vec2f) -> f32 {
   let dark = select(1.0, f32(blend) * 0.25, blend <= 3u);
   let unit = ((v.b.y >> 20u) & 15u) == 11u;
   let high = texel.y - f32(bitcast<i32>(v.c.x) >> 16u);
-  return vec4f(dark, select(0.45, clamp(texel.y / 110.0, 0.0, 1.0), unit), select(0.0, 1.0, unit && high < 14.0), 1.0);
+  return vec4f(dark, select(0.45, clamp(texel.y / 110.0, 0.0, 1.0), unit), select(0.0, 1.0, unit && high < 14.0), 0.0);
 }
 // A wall touches it along its lower edge: the wall itself, a little further down. What of that is not
 // the ground's the wall is drawn over afterwards.
@@ -415,7 +419,30 @@ const BELOW = 4.0;
 }
 @fragment fn touching(v: Out) -> @location(0) vec4f {
   if (look(v, texel_at(v)).g == 0u) { discard; }
-  return vec4f(0.0, 0.0, 0.33, 1.0);  // a foot is small, and counts for more
+  return vec4f(0.0, 0.0, 0.33, 0.0);  // a foot is small, and counts for more
+}
+// And where the walls are themselves (alpha, which nothing else in the mask writes).
+@vertex fn uprights(@builtin(vertex_index) i: u32, @location(0) a: vec4u, @location(1) b: vec4u, @location(2) c: vec4u,
+                    @location(3) d: vec4u, @location(4) e: vec4u) -> Out {
+  var out = corner(i, a, b, c, d, e);
+  if (((b.y >> 20u) & 15u) != 4u || (c.x & 0xffffu) != 0xffffu) { out.position = vec4f(2.0, 2.0, 0.0, 1.0); }
+  return out;
+}
+@fragment fn upright(v: Out) -> @location(0) vec4f {
+  if (look(v, texel_at(v)).g == 0u) { discard; }
+  return vec4f(0.0, 0.0, 0.0, 1.0);
+}
+fn walled(at: vec2i) -> bool { return textureLoad(walled_, at, 0).a > 0.5; }
+// How light a wall's pixel is beside the ground that meets it. That ground is darkened before the wall
+// is drawn (SHADE), so the wall's lowest rows, and its rim, would stand out from it as a bright line.
+// Its foot is where no wall at all is below: a join of two walls, or of a wall's blocks, has one there.
+fn foot(at: vec2i) -> f32 {
+  if (!walled(at) && !walled(at - vec2i(0, 1))) { return 1.0; }
+  // Not a rope or a pole, which is thin: it would be darkened all along.
+  if (!walled(at - vec2i(0, 3)) || (!walled(at - vec2i(3, 2)) && !walled(at - vec2i(-3, 2)))) { return 1.0; }
+  if (!walled(at + vec2i(0, 1))) { return 0.65; }
+  if (!walled(at + vec2i(0, 2))) { return 0.85; }
+  return 1.0;
 }
 
 // Light that has a direction: the side of a thing that faces where the ground is brighter gets more of
@@ -536,6 +563,7 @@ fn among(v: Out, layer: i32, corner: vec2i, texel: vec2f, texels: f32, extent: v
   return sum / all_;
 }
 const LIKE = 32.0;
+const LESSER = 0.3333;  // the second colour's share of a mixed texel (ENLARGE_WGSL)
 
 fn draw(v: Out) -> Drawn {
   let flags = v.b.y;
@@ -580,11 +608,23 @@ fn draw(v: Out) -> Drawn {
     // The texel the place is in, which is always one of the four; where water moves there is one.
     let nearest = clamp(vec2i(floor(at)) - vec2i(first), vec2i(0), vec2i(1));
     var filled = true;
+    let mixed = texels > 1.0 && ((v.b.x >> 14u) & 3u) == 3u;
     for (var i = 0; i < 4; i++) {
       let step = vec2i(i & 1, i >> 1u);
       let share = select(1.0 - part.x, part.x, step.x == 1) * select(1.0 - part.y, part.y, step.y == 1);
       if (share < 0.004) { continue; }
-      let found = fetch(v.b.x, layer, corner + clamp(vec2i(first) + step, vec2i(0), last));
+      let here = corner + clamp(vec2i(first) + step, vec2i(0), last);
+      if (mixed) {
+        // Two colours, each through the draw's remaps; index 0 is nothing there.
+        let two = in_page(layer, here);
+        if (two.x != two.y) {
+          let by = share * vec2f(1.0 - LESSER, LESSER) * vec2f(min(two, vec2u(1u)));
+          cover += by.x + by.y;
+          if (!shadow) { rgb += ink(two.x, v) * by.x + ink(two.y, v) * by.y; }
+          continue;
+        }
+      }
+      let found = fetch(v.b.x, layer, here);
       if (found.g == 0u) {
         if (all(step == nearest)) { filled = false; }
         continue;
@@ -627,10 +667,10 @@ fn draw(v: Out) -> Drawn {
   } else if ((v.a.w & 0x8000u) != 0u) {
     lamp = clamp((f32(v.b.w >> 16u) + 4.5) / 256.0, 0.0, 1.0);
   }
-  rgb *= lamp;
   var hue = vec3f(1.0);
   if (tinted) { hue = 1.0 - taken(v, texel - cut); }
-  rgb *= hue;
+  if (fires) { rgb *= firelit(v, lamp * hue); }
+  else { rgb *= lamp; rgb *= hue; }
 
   let blend = v.c.x & 0xffffu;
   if (shaped && !shadow && (flags & 512u) != 0u && (blend == 0xffffu || blend <= 3u)
@@ -644,6 +684,7 @@ fn draw(v: Out) -> Drawn {
     let bright = min(0.35 + 5.0 * dot(own, vec3f(0.3, 0.5, 0.2)), 1.6);
     rgb += hue * vec3f(0.75, 0.88, 1.0) * (lamp * lamp * glint(texel) * 0.3 * deep * deep * bright);
   }
+  if (kind == 4u && blend == 0xffffu) { rgb *= foot(vec2i(v.position.xy / view.detail)); }
   if (blend == 0xffffu || blend == 5u) { return Drawn(rgb * cover, cover, false); }
   if (blend <= 3u) {
     var share = f32(blend) * 0.25;
@@ -730,19 +771,6 @@ fn touched(at: vec2f, flat_: vec2f) -> f32 {
   return vec4f(vec3f((1.0 - dark / 16.0) * (1.0 - less)), 1.0);
 }`;
 
-// The full-colour scene as a finished picture. In eight bits a channel a slow fall of light shows as
-// bands: half a step of noise, the same at a pixel in every frame, hides them. Black stays black.
-export const RESOLVE_WGSL = TRIANGLE + /* wgsl */ `
-@group(0) @binding(0) var scene: texture_2d<f32>;
-override wide: bool = false;
-@fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-  let c = textureLoad(scene, vec2i(p.xy), 0).rgb;
-  // A bright display shows what adds up to more than white, up to 1.6 of it.
-  if (wide) { return vec4f(select(c, 1.6 - 0.6 * exp((1.0 - c) / 0.6), c > vec3f(1.0)), 1.0); }
-  let noise = fract(52.9829189 * fract(dot(floor(p.xy), vec2f(0.06711056, 0.00583715)))) - 0.5;
-  return vec4f(clamp(c + select(vec3f(0.0), vec3f(noise / 255.0), c > vec3f(0.5 / 255.0)), vec3f(0.0), vec3f(1.0)), 1.0);
-}`;
-
 // A picture of the atlas at twice or four times its size, into its place in a page (enlarge.mjs).
 // Each texel becomes a block, and where an edge cuts a corner of it the block takes the neighbour
 // across the edge there: at twice by the edge test of Hyllian's xBR, at four by xBRZ's rules, which
@@ -756,6 +784,12 @@ override times: u32 = 2u;
 // For one channel of a page (enlarge.mjs): the index where covered and 0 where not, in both, of which
 // the pipeline writes one.
 override single: bool = false;
+// A sprite whose edges are mixed, as xBRZ does: both channels are indices, 0 for nothing, the first
+// for two thirds of the texel and the second for one. They are mixed when drawn, after the remaps of
+// colour. Two that are the same are a texel as any other.
+override mixed: bool = false;
+fn index_of(raw: vec2u) -> u32 { return select(0u, raw.r, raw.g != 0u); }
+fn solid(raw: vec2u) -> vec2u { if (mixed) { return vec2u(index_of(raw)); } return raw; }
 fn packed(t: vec2u) -> vec2u { return select(t, vec2u(select(0u, t.r, t.g != 0u)), single); }
 // Where it is in the atlas and how large (x | y << 16), and where in the page; the layer and, above
 // it, whether it is a tile's (0x100), one with slopes (0x200), one with water (0x400).
@@ -829,11 +863,13 @@ fn twice_of(v: Out) -> vec2u {
     let right = apart(t[0], t[1]);
     let below = apart(t[0], t[2]);
     if (min(right, below) > 0.03) {
-      if (right <= below) { return keep(v, t[0], t[1]); }
-      return keep(v, t[0], t[2]);
+      var other = t[2];
+      if (right <= below) { other = t[1]; }
+      if (mixed) { return vec2u(index_of(other.raw), index_of(t[0].raw)); }
+      return keep(v, t[0], other);
     }
   }
-  return t[0].raw;
+  return solid(t[0].raw);
 }
 
 // ---- four times: xBRZ (Zenju), choosing where it would blend
@@ -874,6 +910,11 @@ const UPRIGHT = 0xc880u;
 const BOTH = 0xe880u;
 const DIAGONAL = 0xc800u;
 const POINT = 0x8000u;
+// Mixed, a shape (point, diagonal, flat, upright, both) has places that the other colour has whole,
+// mostly, or in part: xBRZ's shares, to the nearest of 1, two thirds and one third.
+const WHOLE = array<u32, 5>(0u, 0x8000u, 0xc000u, 0x8800u, 0xc800u);
+const MOSTLY = array<u32, 5>(0x8000u, 0x0800u, 0x2800u, 0x4080u, 0x2080u);
+const PARTLY = array<u32, 5>(0u, 0x4000u, 0x1400u, 0x0408u, 0x1408u);
 
 @fragment fn four(v: Out) -> @location(0) vec2u { return packed(sloped(v, four_of(v))); }
 fn four_of(v: Out) -> vec2u {
@@ -887,29 +928,32 @@ fn four_of(v: Out) -> vec2u {
     let back = turned(q, 4 - turn);
     let place = (back + 3) / 2;
     bits[turn] = 1u << u32(place.y * 4 + place.x);
-    touched = touched || (bits[turn] & BOTH) != 0u;
+    touched = touched || (bits[turn] & select(BOTH, 0xfc88u, mixed)) != 0u;
   }
+  let reach = select(BOTH, 0xfc88u, mixed);
   // Most texels have no edge there: a corner has one only where the middle differs from both the
   // neighbours beside it. Three reads say so, before the twenty five.
   let middle = load(v, at);
-  if (!touched) { return middle.raw; }
+  if (!touched) { return solid(middle.raw); }
   touched = false;
   for (var turn = 0; turn < 4; turn++) {
-    if ((bits[turn] & BOTH) == 0u) { continue; }
+    if ((bits[turn] & reach) == 0u) { continue; }
     if (all(load(v, at + turned(vec2i(1, 0), turn)).raw == middle.raw) ||
         all(load(v, at + turned(vec2i(0, 1), turn)).raw == middle.raw)) { bits[turn] = 0u; }
     else { touched = true; }
   }
-  if (!touched) { return middle.raw; }
+  if (!touched) { return solid(middle.raw); }
   for (var y = -2; y <= 2; y++) {
     for (var x = -2; x <= 2; x++) {
       around[(y + 2) * 5 + x + 2] = load(v, at + vec2i(x, y));
     }
   }
   let e = around[12];
+  var part = solid(e.raw);  // a corner's whole or mostly goes before another's in part
+  var whole_ = WHOLE; var mostly = MOSTLY; var partly = PARTLY;
   for (var turn = 0; turn < 4; turn++) {
     let bit = bits[turn];
-    if ((bit & BOTH) == 0u) { continue; }
+    if ((bit & reach) == 0u) { continue; }
     let blend = edge(turn);
     if (blend == 0) { continue; }
     let b = n(turn, 0, -1);
@@ -927,18 +971,29 @@ fn four_of(v: Out) -> vec2u {
       else if (alike(g, h) && alike(h, i) && alike(i, f) && alike(f, c) && !alike(e, i)) { line = false; }
     }
     var mask = POINT;
+    var shape = 0;
     if (line) {
       let fg = apart(f, g);
       let hc = apart(h, c);
       let flat_ = 2.2 * fg <= hc && !same(e, g) && !same(d, g);
       let upright = 2.2 * hc <= fg && !same(e, c) && !same(b, c);
       mask = DIAGONAL;
-      if (flat_) { mask = select(FLAT, BOTH, upright); }
-      else if (upright) { mask = UPRIGHT; }
+      shape = 1;
+      if (flat_) { mask = select(FLAT, BOTH, upright); shape = select(2, 4, upright); }
+      else if (upright) { mask = UPRIGHT; shape = 3; }
+    }
+    var other = h;
+    if (apart(e, f) <= apart(e, h)) { other = f; }
+    if (mixed) {
+      let there = index_of(other.raw);
+      let own = index_of(e.raw);
+      if ((bit & whole_[shape]) != 0u) { return vec2u(there); }
+      if ((bit & mostly[shape]) != 0u) { return vec2u(there, own); }
+      if ((bit & partly[shape]) != 0u) { part = vec2u(own, there); }
+      continue;
     }
     if ((bit & mask) == 0u) { continue; }
-    if (apart(e, f) <= apart(e, h)) { return keep(v, e, f); }
-    return keep(v, e, h);
+    return keep(v, e, other);
   }
-  return e.raw;
+  return part;
 }`;

@@ -253,9 +253,14 @@ if(SDL3_FOUND)
             Threads::Threads ${CMAKE_DL_LIBS} m)
         set_target_properties(d2_modern PROPERTIES ENABLE_EXPORTS ON)
         # The game's blocking main() on a pthread, the page's thread free for the canvas and input;
-        # WasmFS for the archives (ranged fetches) and the saves (OPFS). -g2 keeps the function
-        # names for a trap's stack and leaves the DWARF out of the file the browser loads.
-        target_link_options(d2_modern PRIVATE ${D2_WEB_CODEGEN_LINK_OPTIONS}
+        # WasmFS for the archives (ranged fetches) and the saves (OPFS).
+        # -g1 in place of the -g2 the test programs keep: no name section in the file the browser
+        # loads (a seventh of it). The names go beside it instead, to opend2.js.symbols, one
+        # "index:name" a line, for reading a trap's stack (docs/building.md).
+        # Taken out of the list: a later -g1 does not undo -g2.
+        set(_game_link_options ${D2_WEB_CODEGEN_LINK_OPTIONS})
+        list(REMOVE_ITEM _game_link_options -g2)
+        target_link_options(d2_modern PRIVATE ${_game_link_options} -g1 --emit-symbol-map
             # Quitting: WebHost.cpp's wrappers tell the page, which stops the threads.
             -Wl,--wrap=exit -Wl,--wrap=_exit
             -sENVIRONMENT=web,worker -sMODULARIZE -sEXPORT_NAME=createDiablo2

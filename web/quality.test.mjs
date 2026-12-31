@@ -1,7 +1,66 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PRESETS, createSettings, named } from './enhance.mjs';
-import { LOWEST, createGovernor, detailFor, lessened } from './quality.mjs';
+import { LOWEST, createGovernor, detailFor, lessened, levelMemory } from './quality.mjs';
+
+function store() {
+  const kept = {};
+  return { kept, getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } };
+}
+const card = (name, storage) => levelMemory(storage, () => name);
+
+test('a level that has held is where the next visit starts, and higher is tried from there', () => {
+  const storage = store();
+  const slow = (level) => (level < 3 ? 0.5 : 0.02);  // at 3 it keeps up, with nothing over
+  const first = createGovernor(card('a', storage));
+  first.reset('1920x1080');
+  run(first, { now: 1000 }, 120, slow);  // past the first try upward, which fails
+  assert.equal(first.level, 3);
+  const again = createGovernor(card('a', storage));
+  again.reset('1920x1080');
+  assert.equal(again.level, 3);
+  again.reset('2560x1440');
+  assert.equal(again.level, 0);  // another size is learned by itself
+  const other = createGovernor(card('b', storage));
+  other.reset('1920x1080');
+  assert.equal(other.level, 0);  // and another card
+  again.reset('1920x1080');
+  run(again, { now: 1000 }, 120, () => 0);
+  assert.equal(again.level, 0);
+  assert.equal(card('a', storage).get('1920x1080'), 0);  // and that is kept
+});
+
+test('a level learned in a short busy time is not kept', () => {
+  const storage = store();
+  const governor = createGovernor(card('a', storage));
+  governor.reset('s');
+  const state = { now: 1000 };
+  run(governor, state, 12, () => 0.5);
+  assert.ok(governor.level > 0);
+  run(governor, state, 60, () => 1, { moves: false });  // then it stands still
+  assert.equal(card('a', storage).get('s'), 0);
+});
+
+test('a card between two levels, which holds neither for long, is learned too', () => {
+  const storage = store();
+  const governor = createGovernor(card('a', storage));
+  governor.reset('s');
+  // Too slow above 4; at 4 all is well, so 3 is tried every twenty seconds and fails.
+  run(governor, { now: 1000 }, 150, (level) => (level < 4 ? 0.5 : 0));
+  assert.equal(card('a', storage).get('s'), 4);
+});
+
+test('what is kept may be nonsense, full or refused', () => {
+  const memory = card('a', { getItem: () => '{"card":"a","levels":[["s",99]]}', setItem: () => { throw new Error('full'); } });
+  assert.equal(memory.get('s'), 0);
+  memory.set('s', 2);
+  assert.equal(card('a', { getItem: () => 'x' }).get('s'), 0);
+  const storage = store();
+  const many = card('a', storage);
+  for (let i = 0; i < 12; i++) many.set(`s${i}`, 1);
+  assert.equal(JSON.parse(storage.kept.d2quality).levels.length, 8);
+  assert.equal(many.get('s11'), 1);
+});
 
 const V = PRESETS.enhanced;
 // Runs the governor for some seconds on a card that misses this share of the refreshes at a level.

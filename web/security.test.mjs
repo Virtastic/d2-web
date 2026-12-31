@@ -71,13 +71,14 @@ async function page(url, kept = {}, { d2test, config } = {}) {
   const meta = config && { content: JSON.stringify(config) };
   const presenter = async () => ({ attach() {}, stats: {}, enhancer: { settings: {} } });
   const context = vm.createContext({
-    URL, URLSearchParams, TextEncoder, Error, window, WebAssembly, SharedArrayBuffer, performance, crossOriginIsolated: true,
+    // The program is not compiled here: the stand-in createDiablo2 takes none.
+    URL, URLSearchParams, TextEncoder, Error, window, WebAssembly: { validate: WebAssembly.validate, compileStreaming: async () => ({}) }, SharedArrayBuffer, performance, crossOriginIsolated: true,
     console: { ...console, error: (error) => started({ failure: String(error?.message ?? error) }) },
     location: new URL(url), navigator: { gpu: {} }, localStorage: { getItem: (key) => kept[key] ?? null },
     document: { querySelector: () => meta ?? null, getElementById: element, body: element(), documentElement: element(), addEventListener() {} },
     innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, addEventListener() {}, setInterval: () => 0, clearInterval() {},
     MutationObserver: class { observe() {} }, settle, widthFor, HEIGHTS, heightFor, wanted, finish: async () => {},
-    createLoot, setUpLoot() {}, Atomics, Uint32Array,
+    createLoot, setUpLoot() {}, setUpPicture() {}, Atomics, Uint32Array,
     createRenderer: presenter, createPresenter: presenter, createAudio: () => ({ attach: async () => {} }), setUpSaves() {},
     setUpEnhancements: () => ({ close() {} }),
     // The program's part: preRun before it is made, as Emscripten does.
@@ -89,7 +90,7 @@ async function page(url, kept = {}, { d2test, config } = {}) {
     },
     fetch: async (what) => {
       fetched.push(String(what));
-      return { ok: true, text: async () => 'ItemDisplay[hp1]:', body: { getReader: () => ({ read: async () => ({ done: true }) }) } };
+      return { ok: true, text: async () => 'ItemDisplay[hp1]:', clone() { return this; }, body: { getReader: () => ({ read: async () => ({ done: true }) }) } };
     },
   });
   vm.runInContext(source, context);

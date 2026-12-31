@@ -7,7 +7,7 @@
 // canvas where the game's window layer says, as its scaling setting asks.
 
 import { NO_ADAPTER, findAdapter } from './adapter.mjs';
-import { createEnhancer, createSettings, createTimer } from './enhance.mjs';
+import { TONE_WGSL, createEnhancer, createSettings, createTimer, toneValues } from './enhance.mjs';
 import { placed } from './shape.mjs';
 import { createVideoSync } from './video-sync.mjs';
 
@@ -16,6 +16,7 @@ export const IN_FLIGHT = 2;  // presentations the GPU may be behind by
 export const HEAD_WORDS = 16;       // before the slots
 export const SLOT_HEAD_WORDS = 16;  // before a slot's palette
 export const PALETTE_WORDS = 256;
+export const TONE_WORD = 10;        // in the head: WebHost_SetTone's (enhance.mjs, toneValues)
 
 const FRAME_WGSL = /* wgsl */ `
 @group(0) @binding(0) var indexed: texture_2d<u32>;
@@ -34,12 +35,12 @@ const FRAME_WGSL = /* wgsl */ `
 }`;
 
 // The scale pass's uniforms: the picture (width x height) into x, y, w, h of the canvas as the
-// window layer's scaling mode asks.
-export function viewValues(x, y, w, h, width, height, mode) {
+// window layer's scaling mode asks, and the game's gamma and contrast (the head's TONE_WORD).
+export function viewValues(x, y, w, h, width, height, mode, tone = 0) {
   const blocks = Math.max(1, Math.floor(Math.min(w / width, h / height)));
   const whole = w === width * blocks && h === height * blocks;
   const nearest = mode === 1 || (mode === 0 && whole);
-  return new Float32Array([x, y, w, h, width, height, mode === 2 ? 1 : blocks, nearest ? 1 : 0]);
+  return new Float32Array([x, y, w, h, width, height, mode === 2 ? 1 : blocks, nearest ? 1 : 0, ...toneValues(tone)]);
 }
 
 // Adds a sample to a list of at most 125 (five seconds of game frames) and gives their mean.
@@ -107,7 +108,7 @@ export async function develop({ out, row, width, height, format, resolve, reject
 }
 
 export const SCALE_WGSL = /* wgsl */ `
-struct View { rect: vec4f, size: vec2f, blocks: f32, nearest: f32 };
+struct View { rect: vec4f, size: vec2f, blocks: f32, nearest: f32, tone: vec4f };
 @group(0) @binding(0) var picture: texture_2d<f32>;
 @group(0) @binding(1) var smooth_: sampler;
 @group(0) @binding(2) var<uniform> view: View;
@@ -123,14 +124,15 @@ struct View { rect: vec4f, size: vec2f, blocks: f32, nearest: f32 };
   let near = textureLoad(picture, vec2i(clamp(texel, vec2f(0.0), view.size - 1.0)), 0);
   let blend = textureSampleLevel(picture, smooth_, select(edge, texel, view.blocks < 1.5) / view.size, 0.0);
   let inside = all(at >= vec2f(0.0)) && all(at < vec2f(1.0));
-  return select(vec4f(0.0, 0.0, 0.0, 1.0), select(blend, near, view.nearest > 0.5), inside);
-}`;
+  let c = select(vec4f(0.0, 0.0, 0.0, 1.0), select(blend, near, view.nearest > 0.5), inside);
+  return vec4f(toned(c.rgb, view.tone), 1.0);
+}` + TONE_WGSL;
 
 // In place of the scale pass while a menu with a painting is up: the painting over the whole canvas,
 // and on it only what the game drew over its own background (each pixel that is no longer the bare
 // background's). Scaled as above, the four pixels round a point each with its own share.
 export const PAINT_WGSL = /* wgsl */ `
-struct View { rect: vec4f, size: vec2f, blocks: f32, nearest: f32, origin: vec2f, scale: vec2f };
+struct View { rect: vec4f, size: vec2f, blocks: f32, nearest: f32, tone: vec4f, origin: vec2f, scale: vec2f };
 @group(0) @binding(0) var picture: texture_2d<f32>;
 @group(0) @binding(1) var smooth_: sampler;
 @group(0) @binding(2) var<uniform> view: View;
@@ -158,7 +160,7 @@ fn drawn(at: vec2i) -> vec4f {
   let texel = (p.xy - view.rect.xy) / view.rect.zw * view.size;
   if (view.nearest > 0.5) {
     let over = drawn(vec2i(floor(texel)));
-    return vec4f(over.rgb + under * (1.0 - over.a), 1.0);
+    return vec4f(toned(over.rgb + under * (1.0 - over.a), view.tone), 1.0);
   }
   let seam = floor(texel + 0.5);
   let edge = seam + clamp((texel - seam) * view.blocks, vec2f(-0.5), vec2f(0.5));
@@ -167,8 +169,8 @@ fn drawn(at: vec2i) -> vec4f {
   let part = point - floor(point);
   let over = mix(mix(drawn(at), drawn(at + vec2i(1, 0)), part.x),
                  mix(drawn(at + vec2i(0, 1)), drawn(at + vec2i(1, 1)), part.x), part.y);
-  return vec4f(over.rgb + under * (1.0 - over.a), 1.0);
-}`;
+  return vec4f(toned(over.rgb + under * (1.0 - over.a), view.tone), 1.0);
+}` + TONE_WGSL;
 
 // The menu backgrounds the game reports (WebHost.cpp has the same list), from 1.
 const BACKGROUNDS = ['trademarkscreenexp', 'gameselectscreenexp', 'characterselectscreenexp', 'charactercreationscreenexp',
@@ -227,7 +229,7 @@ export async function createPresenter(canvas, { onLost, enhance = null, timing =
   const enhancer = createEnhancer(device, format, createSettings(enhance), timer);
   const uniform = (size) => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const depthBuffer = uniform(16);
-  const viewBuffer = uniform(32);
+  const viewBuffer = uniform(48);
   const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const upload = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
   const palette = device.createTexture({ size: [PALETTE_WORDS, 1], format: 'bgra8unorm', usage: upload });
@@ -235,7 +237,7 @@ export async function createPresenter(canvas, { onLost, enhance = null, timing =
   const paintings = [];
   let paint = null;  // { pipe, view, bare }, made with the first painting
   async function loadBackgrounds(folder) {
-    paint = { pipe: pipeline(PAINT_WGSL, format), view: uniform(48),
+    paint = { pipe: pipeline(PAINT_WGSL, format), view: uniform(64),
       bare: device.createTexture({ size: [BARE_WIDTH, BARE_HEIGHT], format: 'r8uint', usage: upload }) };
     await loadPaintings(device, folder, paintings);
   }
@@ -332,7 +334,8 @@ export async function createPresenter(canvas, { onLost, enhance = null, timing =
     }
     // The canvas keeps what was last drawn: only a new frame, a new size (which clears it), another
     // choice of enhancements or a painting just loaded needs drawing, or a screen() waiting for one.
-    const choice = `${enhancer.settings.version} ${Object.keys(paintings).length}`;
+    const tone = words[TONE_WORD];
+    const choice = `${enhancer.settings.version} ${Object.keys(paintings).length} ${tone}`;
     if (!have || (!fresh && !look && choice === drawnChoice && canvas.width === drawnWidth && canvas.height === drawnHeight)) return;
     drawnWidth = canvas.width; drawnHeight = canvas.height; drawnChoice = choice;
     const began = performance.now();
@@ -369,7 +372,7 @@ export async function createPresenter(canvas, { onLost, enhance = null, timing =
       }
       Atomics.store(words, 4, enhancer.wantsWorld() ? 1 : 0);
     }
-    const view = viewValues(...placed(...ints.subarray(4, 8), canvas.width, canvas.height), width, height, mode);
+    const view = viewValues(...placed(...ints.subarray(4, 8), canvas.width, canvas.height), width, height, mode, tone);
     const target = context.getCurrentTexture().createView();
     const bareAt = (slot + slotWords) * 4 - BARE_WIDTH * BARE_HEIGHT;
     const bareRows = { offset: bareAt, bytesPerRow: BARE_WIDTH };
@@ -381,7 +384,7 @@ export async function createPresenter(canvas, { onLost, enhance = null, timing =
       }
       enhancer.draw(encoder, {
         source: s.picture.createView(), size: [width, height], game: [width, height],
-        world: s.hasWorld ? s.world.view : null, view, target, painting: painting && { ...painting, bare: s.bare.view },
+        world: s.hasWorld ? s.world.view : null, view, target, tone: toneValues(tone), painting: painting && { ...painting, bare: s.bare.view },
       });
     } else {
       const pass = encoder.beginRenderPass({ timestampWrites: timer.writes('scale'),

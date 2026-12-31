@@ -5,6 +5,13 @@
 //
 //   node web/linktime.mjs --mpq <folder> --out <folder> [--build build-wasm] [--rtt 50] [--mbit 50]
 //     [--visits 2] [--play] [--port 8150] [--kills 3] [--args "-seed 1234"] [--invited]
+//     [--d2s <file>] [--then <lines>] [--trace] [--most <MB>]
+//
+// --d2s puts a saved character in the browser first, and the game takes it instead of making one.
+// --then appends the file's script lines ("+<ms> travel 2") once in the camp; its last is
+// "shot /shots/done.bmp". For each area arrived at: the longest wait for a read since the one before.
+// --trace writes visit<n>/trace.json, every read and arrival, for web/warm-list.mjs --areas.
+// --most holds the reader to that many megabytes of blocks in memory.
 //
 // --invited closes the server to all but an invitation of this run, so every request is checked.
 // Reports, for each visit: seconds from navigation to the title screen, the main menu and the
@@ -13,7 +20,7 @@
 // --play walks the camp, opens panels, walks to the Blood Moor and fights: it needs a build with
 // the state-aware script verbs (waitfor, travel, kill).
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,10 +68,22 @@ async function line(child, stream, pattern, ms) {
 }
 
 // Runs in the page: watches the frames the game presents and says which screen the newest one is.
-function probe() {
-  window.d2link = { frames: [], reads: [] };
+function probe(wanted) {
+  window.d2link = { frames: [], reads: [], trace: [], arrivals: [], held: null };
   // The archive reads that waited: { end (ms since 1970), ms, file }, from the backend's thread.
   new BroadcastChannel('d2-reads').onmessage = (e) => d2link.reads.push(e.data);
+  // The areas the player arrives in, as the game tells the reader; and what the reader reads and holds.
+  const now = () => performance.timeOrigin + performance.now();
+  new BroadcastChannel('d2-area').onmessage = (e) => d2link.arrivals.push({ at: now(), level: e.data });
+  const trace = new BroadcastChannel('d2-trace');
+  trace.onmessage = ({ data }) => {
+    if (data.file === undefined) d2link.held = data; else if (wanted.trace) d2link.trace.push({ at: now(), ...data });
+  };
+  // Asked until the reader is there to hear.
+  const ask = setInterval(() => {
+    trace.postMessage({ trace: true, most: wanted.most });
+    if (d2link.held || d2link.trace.length) clearInterval(ask);
+  }, 200);
   let seen = 0;
   // The game's frames: the software renderer's taken ones, or the GPU scene's.
   const tick = () => {
@@ -184,8 +203,19 @@ async function visit(number, profile, link) {
     link.requests.length = 0;
     await page.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 601, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.addScriptToEvaluateOnNewDocument', {
-      source: `window.d2test = ${JSON.stringify({ args: option('args', '-seed 1234'), script:'# driven by linktime.mjs\n' })}; (${probe})();`,
+      source: `window.d2test = ${JSON.stringify({ args: option('args', '-seed 1234'), script:'# driven by linktime.mjs\n' })}; (${probe})(${JSON.stringify({ trace: process.argv.includes('--trace'), most: Number(option('most', 0)) * 1024 * 1024 })});`,
     });
+    if (option('d2s') && number === 1) {
+      const bytes = readFileSync(option('d2s'));
+      const name = bytes.subarray(0x14, 0x24).toString('latin1').replace(/\0.*$/s, '');  // the character's
+      await page.evaluate(`(async () => {
+        let d = await navigator.storage.getDirectory();
+        for (const n of ['player', 'Diablo II', 'Save']) d = await d.getDirectoryHandle(n, { create: true });
+        const w = await (await d.getFileHandle(${JSON.stringify(`${name}.d2s`)}, { create: true })).createWritable();
+        await w.write(Uint8Array.from(atob('${bytes.toString('base64')}'), (c) => c.charCodeAt(0)));
+        await w.close();
+      })()`);
+    }
     const began = performance.now();
     await page.send('Page.navigate', { url });
     const now = () => (performance.now() - began) / 1000;
@@ -215,7 +245,7 @@ async function visit(number, profile, link) {
     // A repeated click that lands late on the class screen picks a class by itself, and the list of
     // characters has a name in gold where that screen has its heading: both look 'classnamed'.
     const first = await until(['class', 'select', 'classnamed'], () => press(400, 306), 6000);
-    result.savedCharacter = number > 1 && first !== 'class';  // the one an earlier visit made
+    result.savedCharacter = (number > 1 || Boolean(option('d2s'))) && first !== 'class';  // one that is there already
     // Under load a key or a click can find its screen not ready: the whole of it is given again,
     // the name box emptied first.
     const named = () => [...press(402, 250), ...Array.from({ length: 15 }, (_, i) => `+${600 + i * 40} key Backspace`),
@@ -241,10 +271,30 @@ async function visit(number, profile, link) {
         if (await page.evaluate("d2.module.FS.analyzePath('/shots/done.bmp').exists || d2.module.FS.analyzePath('/shots/fail.bmp').exists")) break;
         if (performance.now() - began > limit) { result.playTimedOut = true; break; }
       }
+    } else if (option('then')) {
+      await script(readFileSync(option('then'), 'utf8').split('\n').filter(Boolean));
+      for (;;) {
+        await sleep(500);
+        const broke = await failure();
+        if (broke) throw new Error(broke);
+        if (await page.evaluate("d2.module.FS.analyzePath('/shots/done.bmp').exists || d2.module.FS.analyzePath('/shots/fail.bmp').exists")) break;
+        if (performance.now() - began > limit) { result.playTimedOut = true; break; }
+      }
     } else {
       await sleep(8000);
     }
     stretch('end');
+    const { trace, arrivals, held, reads: waits } = await page.evaluate('({ trace: d2link.trace, arrivals: d2link.arrivals, held: d2link.held, reads: d2link.reads })');
+    if (process.argv.includes('--trace')) writeFileSync(join(dir, 'trace.json'), JSON.stringify({ trace, arrivals }));
+    result.held = held;
+    // The longest read a thread stood for while the area was come to: from 3 s after the arrival
+    // before to 3 s after this one.
+    let since = 0;
+    result.areas = arrivals.map(({ at, level }) => {
+      const mine = waits.filter((r) => r.end > since && r.end <= at + 3000);
+      since = at + 3000;
+      return { level, longestWaitMs: Math.round(Math.max(0, ...mine.map((r) => r.ms))), waitedMs: Math.round(mine.reduce((a, r) => a + r.ms, 0)), waits: mine.filter((r) => r.ms > 50).length };
+    });
 
     result.seconds = { title: stretches.title, menu: stretches.menu, camp: stretches.camp };
     result.traffic = {};

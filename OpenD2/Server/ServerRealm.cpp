@@ -53,8 +53,8 @@ struct Session {
 // the client (the game vanished) never reaches the leave that would end its session, so when
 // every slot is taken the oldest is reused. The engine seats at most 8 players in each of at
 // most OD2_ENGINE_MAX_GAMES games.
-constexpr size_t kMaxSessions = 256;
-constexpr size_t kMaxPendingLoads = 256;
+constexpr size_t kMaxSessions = 2 * OD2_ENGINE_MAX_GAMES * D2_MAX_PLAYERS;
+constexpr size_t kMaxPendingLoads = kMaxSessions;
 
 Lock gRealmLock;  // guards everything below
 Session gaSessions[kMaxSessions];

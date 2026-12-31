@@ -25,6 +25,7 @@
 #include <atomic>
 #include <string>
 
+#include "Source/Win32Posix/ScriptGame.h"
 #include "Source/Win32Posix/WebHost.h"
 #include "Source/Win32Posix/WideScreen.h"
 
@@ -62,7 +63,8 @@ struct Shared {
     std::atomic<uint32_t> nHidden;     // set by the page while its tab is hidden (web/main.mjs)
     std::atomic<uint32_t> nLoot;       // set by the page (web/loot.mjs): WebHost_Loot
     std::atomic<uint32_t> nHeight;     // the in-game height in use (WideScreen.h)
-    uint32_t aReserved[6];
+    std::atomic<uint32_t> nTone;       // the video options' gamma and contrast: WebHost_SetTone
+    uint32_t aReserved[5];
     Slot aSlots[3];
 };
 
@@ -192,6 +194,15 @@ void WebHost_Start(void) {
 
 void WebHost_RunQueued(void) {
     emscripten_current_thread_process_queued_calls();
+    // Where the player is, told to the thread that reads the archives (WebArchive.js), which fetches
+    // what the areas around it need. Through the page's thread: a channel of this one, which never
+    // goes back to its event loop, would send nothing.
+    static int s_nArea = 0;
+    const int nArea = Win32PosixScript::PlayerArea();
+    if (nArea && nArea != s_nArea) {
+        s_nArea = nArea;
+        MAIN_THREAD_ASYNC_EM_ASM({ (globalThis.d2Area ??= new BroadcastChannel('d2-area')).postMessage($0); }, nArea);
+    }
 }
 
 void WebHost_ShowMessage(const char* szCaption, const char* szText) {
@@ -223,6 +234,10 @@ void WideScreen_PictureDrawn(const void* pPicture) {
         }
         WebGpu_BackgroundDrawn((uint32_t)i + 1);
     }
+}
+
+void WebHost_SetTone(uint32_t nTone) {
+    s_tShared.nTone.store(nTone);
 }
 
 void WebHost_KeepWorld(const uint8_t* pPixels, int nWidth, int nHeight) {

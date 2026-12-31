@@ -5,8 +5,8 @@
 // one the game asks for is not used.
 //
 // The page's thread owns the WebSockets and never waits: what arrives goes into a ring per
-// socket, and a counter it bumps wakes the game's threads. A game thread that sends, opens or
-// closes runs that on the page's thread and waits for it.
+// socket, and a counter it bumps wakes the game's threads. A game thread that opens or closes
+// runs that on the page's thread and waits for it; a send it queues there and does not.
 //
 // Outgoing connections only: a browser cannot listen.
 
@@ -33,6 +33,11 @@ struct WebSocketSlot {
 std::mutex gWebLock;  // the slots' allocation and nTail; the page's thread never takes it
 WebSocketSlot gaWebSockets[kWebSockets];
 uint32_t gnWebEvents;  // bumped by the page on every change of any socket
+
+constexpr int kGamePort = 4000;  // the game server's (D2Net/Src/Client.cpp)
+constexpr uint32_t kArrivals = 256;
+double gafArrival[kArrivals];  // when each of its last messages reached the page
+uint32_t gnArrivals;
 
 WebSocketSlot* WebSlot(int nFd) {
     const int nSlot = nFd - kFirstFd;
@@ -67,7 +72,31 @@ uint8_t ReadyBits(const WebSocketSlot& s) {
     return nBits;
 }
 
+// What one Send gives the page's thread; the bytes follow.
+struct PageSend {
+    int nSlot;
+    int nLen;
+};
+
+void SendOnPage(void* pArg) {
+    PageSend* pSend = (PageSend*)pArg;
+    EM_ASM({
+        const ws = Module.d2net && Module.d2net[$0];
+        // A copy: a WebSocket takes no view of shared memory.
+        if (ws && ws.readyState === 1) ws.send(HEAPU8.slice($1, $1 + $2));
+    }, pSend->nSlot, (double)(uintptr_t)(pSend + 1), pSend->nLen);
+    free(pSend);
+}
+
 }  // namespace
+
+uint32_t WebArrivalCount() {
+    return Load(gnArrivals);
+}
+
+double WebArrivalAt(uint32_t nIndex) {
+    return gafArrival[nIndex % kArrivals];
+}
 
 int Socket(int nAf, int nType, int nProtocol) {
     if (MapFamily(nAf) < 0) {
@@ -140,6 +169,9 @@ int Connect(int nFd, const void* pWinAddr, int nLen) {
         const ring = $5;
         const size = $6;
         const events = $7 / 4;
+        const times = $8 / 8;
+        const count = $9 / 4;
+        const slots = $10;
         const wake = () => {
             Atomics.add(HEAP32, events, 1);
             Atomics.notify(HEAP32, events);
@@ -177,12 +209,18 @@ int Connect(int nFd, const void* pWinAddr, int nLen) {
             HEAPU8.set(data.subarray(0, first), ring + offset);
             HEAPU8.set(data.subarray(first), ring);
             Atomics.store(HEAP32, head, (at + data.length) | 0);
+            if (slots) {
+                const n = Atomics.load(HEAP32, count) >>> 0;
+                HEAPF64[times + n % slots] = performance.timeOrigin + performance.now();
+                Atomics.store(HEAP32, count, (n + 1) | 0);
+            }
             wake();
         };
         ws.onclose = () => finish(opened ? 3 : 4);
         (Module.d2net ||= {})[slot] = ws;
     }, nFd - kFirstFd, (int)ntohs(tAddr.sin_port), (double)(uintptr_t)&s->nState, (double)(uintptr_t)&s->nHead,
-        (double)(uintptr_t)&s->nTail, (double)(uintptr_t)s->pRing, kRingSize, (double)(uintptr_t)&gnWebEvents);
+        (double)(uintptr_t)&s->nTail, (double)(uintptr_t)s->pRing, kRingSize, (double)(uintptr_t)&gnWebEvents,
+        (double)(uintptr_t)gafArrival, (double)(uintptr_t)&gnArrivals, ntohs(tAddr.sin_port) == kGamePort ? kArrivals : 0);
     if (s->bNonBlocking) {
         return Fail(WSA_EWOULDBLOCK);
     }
@@ -221,11 +259,20 @@ int Send(int nFd, const char* pBuf, int nLen, int nFlags) {
     if (nState != WEB_OPEN) {
         return Fail(nState == WEB_CONNECTING ? WSA_ENOTCONN : WSA_ECONNRESET);
     }
-    MAIN_THREAD_EM_ASM({
-        const ws = Module.d2net && Module.d2net[$0];
-        // A copy: a WebSocket takes no view of shared memory.
-        if (ws && ws.readyState === 1) ws.send(HEAPU8.slice($1, $1 + $2));
-    }, nFd - kFirstFd, (double)(uintptr_t)pBuf, nLen);
+    // The page's thread sends it in its own time, so a frame it is busy with costs the game nothing.
+    // Its queue keeps the order: of one send and the next, and of the sends and a Close after them.
+    PageSend* pSend = (PageSend*)malloc(sizeof(PageSend) + nLen);
+    if (!pSend) {
+        return Fail(WSA_ENOBUFS);
+    }
+    *pSend = {nFd - kFirstFd, nLen};
+    memcpy(pSend + 1, pBuf, nLen);
+    if (emscripten_is_main_runtime_thread()) {
+        SendOnPage(pSend);
+    } else if (!emscripten_proxy_async(emscripten_proxy_get_system_queue(), emscripten_main_runtime_thread_id(), SendOnPage, pSend)) {
+        free(pSend);
+        return Fail(WSA_ENOBUFS);
+    }
     return Succeed(nLen);
 }
 

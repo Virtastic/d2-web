@@ -79,6 +79,8 @@ void __stdcall BuildCollisionFlags();
 int __stdcall GetQualityLevel();
 void __stdcall dLightMapUpdate();
 void __stdcall FreeAll();
+// The list's head, for a renderer that reads the lights (pPrev goes on through them).
+const struct D2LightMapStrc * __stdcall FirstLight();
 // 11 internal functions (defined in .cpp)
 
 } // namespace D2Client::Draw::LightMap

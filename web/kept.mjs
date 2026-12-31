@@ -13,8 +13,14 @@ const FIRST_BYTES = 2 * 1024 * 1024;
 // next is due. late: how long a tick's picture takes to get here, which the movement stands back by
 // so that it does not stop short of the next one.
 export function left(now, tick, late) {
-  return Math.min(1, Math.max(0, 1 - (now - tick - late) / TICK_MS));
+  return Math.min(1, Math.max(0, 1 - (now - tick - late) / TICK_MS)) * (motion.quick ? QUICK : 1);
 }
+
+// "Quick response" (the Picture dialog): so much of the way behind, so half as far behind the newest
+// tick. Half a tick's movement then happens at once as the tick's picture comes, which is less even.
+// It never goes past where the game has a thing.
+export const motion = { quick: false };
+const QUICK = 0.5;
 
 // The usual longest time from a tick to its picture, over the last ones. A single slow one is not
 // waited for by all that follow.

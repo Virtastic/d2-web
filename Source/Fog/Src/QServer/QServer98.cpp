@@ -41,15 +41,20 @@ static inline void __fastcall AllocConnectionStruct(int nSocket, in_addr nIpAddr
     }
 }
 
+// The clients one select serves: a set holds 64 sockets and the listener is one of them. The
+// original game takes 64, which leaves no room for the listener, so from 64 clients on nobody
+// else is accepted. Above this many the clients are served in turns.
+static constexpr int kClientsPerSelect = 63;
+
 DWORD __stdcall sServerThread(D2QServerStrc * pQServer) {
-    D2QServerClientConnectionStrc* aScannedClients[64];
+    D2QServerClientConnectionStrc* aScannedClients[kClientsPerSelect];
+    SOCKET aScannedSockets[kClientsPerSelect];
     fd_set sReadSet;
     fd_set sExceptSet;
     timeval tvTimeout;
     int nAddrLen;
     struct {
         sockaddr_in sClientAddr;
-        char aDiscardBuf[1460];
         char szErrBuf[100];
     } sBuffers;
     int nBucket = 0;
@@ -60,67 +65,45 @@ DWORD __stdcall sServerThread(D2QServerStrc * pQServer) {
       EnterCriticalSection(&pQServer->csClientLifecycle);
       sReadSet.fd_count = 0;
       sExceptSet.fd_count = 0;
+      // The turn starts after the nSkip clients of bucket nBucket the last one ended with. The
+      // original game loses that place from one pass to the next and can put a client in a turn
+      // twice; the second read of it finds nothing and drops it.
       D2QServerClientConnectionStrc* pClient = pQServer->pQServerClientList[nBucket];
-      while (pClient && nSkip--) {
+      for (int i = 0; i < nSkip && pClient; ++i) {
         pClient = pClient->pNextByToken;
       }
-      for (int i = 0; i < 64; ++i) {
+      for (int i = 0; i < kClientsPerSelect; ++i) {
         if (i >= pQServer->nConnectedClients) {
           break;
         }
-        if (!pClient) {
+        while (!pClient) {
           nSkip = 0;
-          do {
-            pClient = pQServer->pQServerClientList[nBucket];
-            if (++nBucket == pQServer->nClientBucketCountForScan) {
-              nBucket = 0;
-            }
-          } while (!pClient);
+          if (++nBucket == pQServer->nClientBucketCountForScan) {
+            nBucket = 0;
+          }
+          pClient = pQServer->pQServerClientList[nBucket];
         }
         CRITICAL_SECTION* pClientLock = &pClient->clientLock;
         EnterCriticalSection(pClientLock);
         if (pClient->socket != INVALID_SOCKET) {
           IncrementClientRefCount(pQServer, pClient);
-          aScannedClients[nCount++] = pClient;
+          aScannedClients[nCount] = pClient;
+          aScannedSockets[nCount++] = pClient->socket;
           if (sReadSet.fd_count < 64) {
             sReadSet.fd_array[sReadSet.fd_count++] = pClient->socket;
           }
           if (sExceptSet.fd_count < 64) {
             sExceptSet.fd_array[sExceptSet.fd_count++] = pClient->socket;
           }
-          ++nSkip;
         }
+        ++nSkip;
         pClient = pClient->pNextByToken;
         LeaveCriticalSection(pClientLock);
       }
       tvTimeout.tv_sec = 0;
-      tvTimeout.tv_usec = 100000 / (pQServer->nConnectedClients / 64 + 1);
+      // In turns, a wait on one turn's quiet sockets delays the next turn's packets: wait 2 ms.
+      tvTimeout.tv_usec = pQServer->nConnectedClients > kClientsPerSelect ? 2000 : 100000;
       LeaveCriticalSection(&pQServer->csClientLifecycle);
-      for (int j = 0; j < nCount; ++j) {
-        pClient = aScannedClients[j];
-        EnterCriticalSection(&pClient->clientLock);
-        if (pClient->socket == INVALID_SOCKET) {
-          uint32_t k;
-          for (k = 0; k < sReadSet.fd_count; ++k) {
-            if (sReadSet.fd_array[k] == pClient->socket) {
-              for (; k < sReadSet.fd_count - 1; ++k) {
-                sReadSet.fd_array[k] = sReadSet.fd_array[k + 1];
-              }
-              --sReadSet.fd_count;
-              break;
-            }
-          }
-          for (k = 0; k < sExceptSet.fd_count; ++k) {
-            if (sExceptSet.fd_array[k] == pClient->socket) {
-              for (; k < sExceptSet.fd_count - 1; ++k) {
-                sExceptSet.fd_array[k] = sExceptSet.fd_array[k + 1];
-              }
-              --sExceptSet.fd_count;
-              break;
-            }
-          }
-        }
-      }
       if (pQServer->aListenSockets[0] != INVALID_SOCKET) {
         if (sReadSet.fd_count < 64) {
           sReadSet.fd_array[sReadSet.fd_count++] = pQServer->aListenSockets[0];
@@ -130,13 +113,10 @@ DWORD __stdcall sServerThread(D2QServerStrc * pQServer) {
         }
       }
       int nSelected = select(64, &sReadSet, nullptr, &sExceptSet, &tvTimeout);
-      // The original game drops each reference right after its lock, so a client whose last reference this
-      // is gets removed (csClientLifecycle) while the thread still holds the locks of the clients
-      // after it, which the game thread, holding csClientLifecycle in QSrvCloseRemoteConnection,
-      // may be waiting for. Every lock is let go before any reference is dropped.
-      for (int j = 0; j < nCount; ++j) {
-        LeaveCriticalSection(&aScannedClients[j]->clientLock);
-      }
+      // The original game holds every scanned client's lock over the select, so the game thread closing
+      // one waits the select out, up to 100 ms, and every game with it. No lock is held here: a record
+      // lives by the reference taken above, and its socket may have been closed meanwhile, which fails
+      // this select (the next pass leaves it out) or is seen when it is served.
       // The references are dropped after the sockets are served, not here (the original game reads
       // the records after letting them go: a connection the game had closed meanwhile was freed
       // under the loop).
@@ -157,15 +137,18 @@ DWORD __stdcall sServerThread(D2QServerStrc * pQServer) {
       }
       const int nServe = (!nSelected || nSelected == -1) ? -1 : nCount;
       for (int j = -1; j < nServe; ++j) {
-        SOCKET hSocket = j == -1 ? pQServer->aListenSockets[0] : aScannedClients[j]->socket;
+        // The number the select was asked about. A client's record keeps it until the connection is
+        // closed (under csClientLifecycle) and then holds none, so a record that still has it is the
+        // one the select saw, even if another connection has taken the number of a closed one.
+        SOCKET hSocket = j == -1 ? pQServer->aListenSockets[0] : aScannedSockets[j];
         // An urgent byte is no part of the protocol, and unread it keeps the socket in
         // the except set, so the select never waits again. The original game skips the socket; its
         // connection is dropped here.
         if (__WSAFDIsSet(hSocket, &sExceptSet)) {
           if (j >= 0) {
             EnterCriticalSection(&pQServer->csClientLifecycle);
-            pClient = FindClientBySocket(pQServer, hSocket);
-            if (pClient) {
+            pClient = aScannedClients[j];
+            if (pClient->socket == hSocket) {
               QSrvCloseRemoteConnection(pQServer, pClient->nClientToken, ".\\Src\\QServer\\QServer98.cpp", 0x192);
             }
             LeaveCriticalSection(&pQServer->csClientLifecycle);
@@ -175,7 +158,7 @@ DWORD __stdcall sServerThread(D2QServerStrc * pQServer) {
         if (!__WSAFDIsSet(hSocket, &sReadSet)) {
           continue;
         }
-        if (hSocket == pQServer->aListenSockets[0]) {
+        if (j == -1) {
           nAddrLen = sizeof(sBuffers.sClientAddr);
           memset(&sBuffers.sClientAddr, 0, sizeof(sBuffers.sClientAddr));
           uint32_t nRetries = 0;
@@ -216,8 +199,8 @@ DWORD __stdcall sServerThread(D2QServerStrc * pQServer) {
           }
         } else {
           EnterCriticalSection(&pQServer->csClientLifecycle);
-          pClient = FindClientBySocket(pQServer, hSocket);
-          if (pClient) {
+          pClient = aScannedClients[j];
+          if (pClient->socket == hSocket) {
             EnterCriticalSection(&pClient->clientLock);
             int nReceived = 0;
             if (pClient->nBytesRead <= sizeof(pClient->aRecvBuffer)) {
@@ -237,8 +220,6 @@ DWORD __stdcall sServerThread(D2QServerStrc * pQServer) {
             } else {
               QSrvCloseRemoteConnection(pQServer, pClient->nClientToken, ".\\Src\\QServer\\QServer98.cpp", 0x192);
             }
-          } else {
-            recv(hSocket, sBuffers.aDiscardBuf, sizeof(sBuffers.aDiscardBuf), 0);
           }
           LeaveCriticalSection(&pQServer->csClientLifecycle);
         }

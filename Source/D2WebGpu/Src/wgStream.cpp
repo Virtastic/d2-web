@@ -36,7 +36,7 @@ Shared s_tShared;
 
 enum Op : uint32_t {
     kOpWrap, kOpScene, kOpPicture, kOpTable, kOpDraws, kOpSync, kOpPalette, kOpFrame, kOpCheck, kOpSubmit, kOpRead,
-    kOpBare, kOpWorld, kOpHeld, kOpMode, kOpKeep, kOpKept,
+    kOpBare, kOpWorld, kOpHeld, kOpMode, kOpKeep, kOpKept, kOpLights,
 };
 constexpr uint32_t kWishColour = 1, kWishFine = 2;
 
@@ -557,6 +557,10 @@ void SendFrame(int nViewX, int nViewY, int nViewWidth, int nViewHeight, int nSca
     Emit(kOpFrame, aWords, 12);
     s_nFramesSent++;
     s_nFrame++;
+}
+
+void SendLights(const uint32_t* pWords, uint32_t nWords) {
+    Emit(kOpLights, pWords, nWords);
 }
 
 // The end of a picture that is not shown (a tick's own, with frames drawn between ticks).

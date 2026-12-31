@@ -1,0 +1,6 @@
+# Added by d2-host with D2_HTTPS=on and D2_HTTP3=on: Caddy also answers over QUIC, on UDP 443.
+services:
+  https:
+    ports: ["443:443/udp"]
+    environment:
+      D2_PROTOCOLS: h1 h2 h3

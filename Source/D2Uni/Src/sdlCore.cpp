@@ -57,7 +57,7 @@ void UniFatal(const char * szMessage) {
 // ---- the palette ----
 
 // Rebuilds the ARGB words from the shared colour table (16-bit components, the top byte the
-// colour). Gamma is not applied, and SdlCheckGamma says so.
+// colour). Gamma and contrast are not in these words: the page applies them (SdlSendTone).
 static void sSdlRebuildPalette() {
     if (!ghUniColorTable) {
         return;
@@ -394,10 +394,18 @@ void SdlSetGamma(int nGamma) {
         nGamma = 0xFF;
     }
     gnUniGamma = nGamma;
+    SdlSendTone();
+}
+
+// The page applies both, to the finished picture. Its defaults send nothing: the picture is as drawn.
+void SdlSendTone() {
+    int nContrast = gnUniContrast < 0 ? 0 : gnUniContrast > 100 ? 100 : gnUniContrast;
+    bool bAsDrawn = gnUniGamma == 0x9B && nContrast >= 99;
+    WebHost_SetTone(bAsDrawn ? 0 : (uint32_t)(gnUniGamma | nContrast << 8));
 }
 
 int SdlCheckGamma() {
-    return 0;
+    return 1;
 }
 
 int * SdlGetRenderStatistics() {

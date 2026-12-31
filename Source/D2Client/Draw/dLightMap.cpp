@@ -1144,6 +1144,11 @@ void __fastcall ActCallbackFunc(D2RoomStrc * pRoom) {
     }
 }
 
+// The list's head, for a renderer that reads the lights (pPrev goes on through them).
+const D2LightMapStrc * __stdcall FirstLight() {
+    return gpLightMap;
+}
+
 } // namespace D2Client::Draw::LightMap
 
 // =============================================================================

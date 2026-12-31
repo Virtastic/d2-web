@@ -61,7 +61,7 @@ import { createServer } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
-import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+import { brotliCompressSync, brotliDecompressSync, constants, gzipSync } from 'node:zlib';
 import { accessDir, accessMode, body, fromHere, gate, ourPage } from './access.mjs';
 import { maintenance } from './admin-server.mjs';
 import { adminPages } from './admin.mjs';
@@ -70,6 +70,7 @@ import { plain } from './bridge.mjs';
 import { doorArt } from './door-art.mjs';
 import { savesPages } from './saves-store.mjs';
 import { VALUES, choose, withChoices } from './settings.mjs';
+import { warm } from './warm.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const env = (name, fallback) => process.env[name] || fallback;
@@ -108,32 +109,50 @@ const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8'
   mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', txt: 'text/plain; charset=utf-8',
   filter: 'text/plain; charset=utf-8' };
 
-// The page's files, held in memory with their compressed forms. Their address carries a hash of
-// all of them, so a browser keeps them for good and an update is a new address.
+// The page's files, held in memory with their compressed forms: "<hash>/<path>" -> file. The page's
+// modules, the program and the paintings each have a hash of their own files in their address, so a
+// browser keeps them for good and after an update fetches only the group that changed. The modules
+// import each other relatively, so they are one group.
 // The page's modules are every one that is not the server's or a test's, so a new one needs no list.
 const app = new Map();
-const digest = createHash('sha256');
 const SERVER_SIDE = ['access.mjs', 'archives.mjs', 'audio-report.mjs', 'bridge.mjs', 'door-art.mjs', 'drive.mjs', 'host.mjs', 'linktime.mjs',
-  'mpq.mjs', 'realm-admin.mjs', 'saves-store.mjs', 'serve.mjs', 'settings.mjs', 'slowlink.mjs', 'stash-stand-in.mjs', 'warm-list.mjs'];
+  'mpq.mjs', 'realm-admin.mjs', 'saves-store.mjs', 'serve.mjs', 'settings.mjs', 'slowlink.mjs', 'stash-stand-in.mjs', 'warm-list.mjs', 'warm.mjs'];
 const pageFiles = [...readdirSync(here).filter((f) => /(?<!\.test)\.(mjs|css)$/.test(f) && !SERVER_SIDE.includes(f) && !/^admin[.-]/.test(f)), 'audio-worklet.js'].sort();
 const doorFiles = readdirSync(join(here, 'door'), { recursive: true }).filter((f) => /(?<!\.test)\.(mjs|js|wasm)$/.test(f)).sort();
-for (const [path, file] of [
-  ...pageFiles.map((f) => [`web/${f}`, join(here, f)]),
-  ...doorFiles.map((f) => [`web/door/${f}`, join(here, 'door', f)]),
-  ...readdirSync(join(here, 'freeres')).filter((f) => f.endsWith('.dc6')).sort().map((f) => [`web/freeres/${f}`, join(here, 'freeres', f)]),
-  ...readdirSync(join(here, 'loot')).filter((f) => f.endsWith('.filter')).sort().map((f) => [`web/loot/${f}`, join(here, 'loot', f)]),
-  ...['opend2.js', 'opend2.wasm'].map((f) => [`build/${f}`, join(build, f)]),
-  ...paintings(),
-]) {
-  const content = readFileSync(file);
-  digest.update(path).update(content);
-  add(path, content);
+const groups = {
+  web: [
+    ...pageFiles.map((f) => [`web/${f}`, join(here, f)]),
+    ...doorFiles.map((f) => [`web/door/${f}`, join(here, 'door', f)]),
+    ...readdirSync(join(here, 'freeres')).filter((f) => f.endsWith('.dc6')).sort().map((f) => [`web/freeres/${f}`, join(here, 'freeres', f)]),
+    ...readdirSync(join(here, 'loot')).filter((f) => f.endsWith('.filter')).sort().map((f) => [`web/loot/${f}`, join(here, 'loot', f)]),
+  ],
+  build: ['opend2.js', 'opend2.wasm'].map((f) => [`build/${f}`, join(build, f)]),
+  backgrounds: paintings(),
+};
+const versions = {};  // group -> its hash
+for (const [group, list] of Object.entries(groups)) {
+  const digest = createHash('sha256');
+  const read = list.map(([path, file]) => {
+    const content = readFileSync(file);
+    digest.update(path).update(content);
+    return { path, file, content };
+  });
+  versions[group] = digest.digest('hex').slice(0, 16);
+  for (const { path, file, content } of read) add(`${versions[group]}/${path}`, content, readyBrotli(file, content));
 }
-function add(path, content) {
+function add(path, content, br) {
   // Quality 9: the higher ones take seconds at every start for a tenth less.
   app.set(path, { body: content, type: TYPES[path.split('.').pop()] ?? 'application/octet-stream',
-    br: brotliCompressSync(content, { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: content.length } }),
+    br: br ?? brotliCompressSync(content, { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: content.length } }),
     gzip: gzipSync(content, { level: 9 }) });
+}
+// The package's copy, compressed once at quality 11 (selfhost/pack), if it is this file's: one left
+// beside a build made since is not.
+function readyBrotli(file, content) {
+  try {
+    const br = readFileSync(`${file}.br`);
+    return brotliDecompressSync(br, { maxOutputLength: content.length }).equals(content) ? br : null;
+  } catch { return null; }
 }
 // Only the pictures the manifest names, and only from its own folder.
 function paintings() {
@@ -142,7 +161,8 @@ function paintings() {
   const files = Object.values(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).map((entry) => basename(entry.file));
   return ['manifest.json', ...new Set(files)].map((f) => [`backgrounds/${f}`, join(folder, f)]);
 }
-const version = digest.digest('hex').slice(0, 16);
+// Of everything at once, for the log and the admin page.
+const version = createHash('sha256').update(Object.values(versions).join()).digest('hex').slice(0, 16);
 
 // The characters saved here. Without a folder to write to they stay in the browsers.
 const fronts = env('D2_TRUSTED_PROXY', '').split(',').map((a) => a.trim()).filter(Boolean);
@@ -177,11 +197,14 @@ async function offer(assets, files, saves) {
   }
   const config = JSON.stringify({ assets, saves, stash: process.env.D2_STASH === '1', ladder: process.env.D2_LADDER_ITEMS === '1',
     pandemonium: process.env.D2_PANDEMONIUM === '1', charms: process.env.D2_IMMUNITY_CHARMS === '1', terror: process.env.D2_TERROR_ZONES !== '0', autoGold: process.env.D2_AUTO_GOLD === '1', data: `mpq/${dataVersion}`, archives: [...served.keys()],
-    doorArt: art && `v/${version}/${art}`,
-    wasmBytes: app.get('build/opend2.wasm').body.length,
-    backgrounds: app.has('backgrounds/manifest.json') && `v/${version}/backgrounds/` });
+    doorArt: art && `v/${art}`,
+    build: `v/${versions.build}/build/`,
+    wasmBytes: app.get(`${versions.build}/build/opend2.wasm`).body.length,
+    backgrounds: app.has(`${versions.backgrounds}/backgrounds/manifest.json`) && `v/${versions.backgrounds}/backgrounds/` });
   const index = Buffer.from(readFileSync(join(here, 'index.html'), 'utf8')
-    .replace('<head>', `<head>\n<base href="v/${version}/web/">\n<meta name="d2-config" content="${config.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">`));
+    .replace('<head>', `<head>\n<base href="v/${versions.web}/web/">\n<meta name="d2-config" content="${config.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">`)
+    // The program's address is its own: from the modules' folder, two up and into its hash.
+    .replace('src="../build/opend2.js"', `src="../../${versions.build}/build/opend2.js"`));
   if (assets === 'own') say('players choose their own game files: of the folder only patch_d2.mpq is served.');
   return { assets, saves, files, served, dataVersion, index };
 }
@@ -425,8 +448,9 @@ const server = createServer(async (req, res) => {
     if (path === '/healthz') return text(req, res, 200, 'ok\n');
     if (path === '/favicon.ico') return send(req, res, 204, TYPES.txt, Buffer.alloc(0));
     const wanted = /^\/mpq\/([^/]+)\/(.+)$/.exec(path);
+    if (wanted?.[2] === 'warm.json') return await warm(req, res, offered.assets === 'hosted' && addresses.get(wanted[1]), HEADERS);
     if (wanted) return await archive(req, res, wanted[1], wanted[2]);
-    const entry = path.startsWith(`/v/${version}/`) && app.get(path.slice(version.length + 4));
+    const entry = path.startsWith('/v/') && app.get(path.slice(3));
     if (!entry) return text(req, res, 404, 'not found\n');
     const accept = String(req.headers['accept-encoding'] ?? '');
     const coding = ['br', 'gzip'].find((c) => new RegExp(`\\b${c}\\b`).test(accept));

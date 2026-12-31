@@ -6,6 +6,7 @@
 #include <cstddef>
 #include "Source/D2Headers/d2_platform.h"
 #include "Source/Storm/Storm.h"
+#include "OpenD2/Server/include/opend2/server.h"
 
 // Forward declarations
 struct D2ArchiveStrc;
@@ -204,9 +205,9 @@ D2_PACKED_BEGIN struct __attribute__((packed)) D2PoolManagerStrc {
 D2_PACKED_BEGIN struct __attribute__((packed)) D2MemoryManagerStrc {
     BOOL bInit;
     CRITICAL_SECTION pSync;
-    D2PoolManagerStrc pManagers[8];
+    D2PoolManagerStrc pManagers[OD2_ENGINE_MAX_GAMES + 1];  /* the global one and one a game */
     int nManagers;
-    size_t nManagerIndex[8];
+    size_t nManagerIndex[OD2_ENGINE_MAX_GAMES + 1];
     size_t nFreeManagerIndex;
 }; D2_PACKED_END
 #endif // D2_DEFINED_D2MemoryManagerStrc

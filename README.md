@@ -19,8 +19,9 @@ stay on your computer.
 
 ## What it adds to the original
 
-- **The picture:** drawn at your screen's own size and refresh rate, with finer figures, soft light and shadows, and
-  moving water. It eases off by itself where the graphics card cannot keep up.
+- **The picture:** drawn at your screen's own size and refresh rate, with finer figures, soft shadows, moving water,
+  and fires and spells that light what is around them. It eases off by itself where the graphics card cannot keep up.
+  The Picture button in the page's menu has the choices, the original look and colours for colour blindness among them.
 - **Terror Zones:** once a character has beaten Baal, every 30 minutes another group of areas has monsters of that
   character's level, which give a quarter more experience. On unless switched off.
 - **Off unless switched on:** more stash pages with a shared stash, gold picked up by walking over it, a loot filter, the

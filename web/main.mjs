@@ -39,6 +39,8 @@ import { chooseVersion, finish, setUpSaves, wanted } from './saves.mjs';
 import { serverSaves, takeLink } from './saves-sync.mjs';
 import { createLoot } from './loot.mjs';
 import { setUpLoot } from './loot-menu.mjs';
+import { setUpPicture } from './picture-menu.mjs';
+import { setUpKeep } from './keep.mjs';
 import { HEIGHTS, heightFor, settle, widthFor } from './shape.mjs';
 
 const ARCHIVES = ['d2char.mpq', 'd2data.mpq', 'd2exp.mpq', 'd2music.mpq', 'd2sfx.mpq', 'd2speech.mpq', 'd2video.mpq',
@@ -123,21 +125,39 @@ function missing() {
   return null;
 }
 
-// Fetches the program into the browser's cache, showing how far it is: Emscripten's own load of
-// it, straight after, then comes from there.
-async function download(url, bytes) {
-  progress.hidden = false;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`The game cannot be downloaded (${response.status}). Reload the page.`);
-  const reader = response.body.getReader();
+// Fetches the program and compiles it as it arrives, showing how far it is.
+// The browser's own response is compiled, not a copy of its bytes, so that the compiled code can be
+// kept for its address until the next visit; the progress is counted from a second reading of it.
+// Once something else has stopped the page, its message stays.
+async function loadProgram(url, bytes) {
+  const fetched = async () => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`The game cannot be downloaded (${response.status}). Reload the page.`);
+    return response;
+  };
+  const response = await fetched();
+  const counted = response.clone();
+  const compiled = WebAssembly.compileStreaming(response).catch(async (error) => {
+    // A proxy that renames the type, as Emscripten's own load allows for.
+    console.warn(`The program is compiled only once all of it is here: ${error.message}`);
+    return WebAssembly.compile(await (await fetched()).arrayBuffer());
+  });
+  compiled.catch(() => {});  // thrown from below, after the download's own failure
+  const reader = counted.body.getReader();
   for (let got = 0; ;) {
     const { done, value } = await reader.read();
     if (done) break;
     got += value.length;
+    if (state.failure) continue;
+    progress.hidden = false;
     progress.value = state.downloaded = got / bytes;
     say(`Downloading the game: ${Math.floor(100 * got / bytes)}%`);
   }
-  progress.hidden = true;
+  if (!state.failure) {
+    progress.hidden = true;
+    say('Starting');
+  }
+  return compiled;
 }
 
 // The player's own files (door/), with the server's patch in place of theirs, so that every version of
@@ -194,31 +214,39 @@ async function start() {
   const root = new URL('.', location.href);
   characters = config?.saves ? charactersOnServer(new URL('saves', root).href)
     : finish(player).catch((e) => console.warn(`Characters: ${e.message}`));  // a save the last visit did not get through
+  // What needs nothing of the rest runs beside it: the program (which has an address of its own,
+  // host.mjs; in serve.mjs's layout it is beside the modules'), the GPU, the art and the loot rules.
+  // Without host.mjs's settings, in development, Emscripten loads the program itself.
+  const programs = config?.build ? new URL(config.build, root) : new URL('../build/', import.meta.url);
+  const program = config ? loadProgram(new URL('opend2.wasm', programs).href, config.wasmBytes) : null;
+  program?.catch(() => {});  // waited for below
   const own =(config ? config.assets === 'own' : query.has('door')) && await playersFiles(root);
   // The GPU draws the scene (D2WebGpu), with -gpucheck comparing it with the software renderer's frame;
   // with -software the software renderer draws it and the GPU only presents.
   const extra = (test.args ?? query.get('args') ?? '').split(' ').filter(Boolean);
   const webgpu = !extra.includes('-software');
   const compared = extra.includes('-gpucheck') || extra.includes('-gpuslots');
-  state.presenter = await (webgpu ? createRenderer : createPresenter)(canvas, {
-    onLost: (message) => { state.messages.push(message); say(message); },
-    enhance: query.get('enhance') ?? test.enhance ?? (testRun || compared ? 'original' : null), timing: query.has('gputime'),
-    check: compared });
-  state.enhance = state.presenter.enhancer.settings;
-  const wasm = new URL('../build/opend2.wasm', import.meta.url).href;
-  if (config) await download(wasm, config.wasmBytes);
   const named = query.get('script') ? new URL(query.get('script'), location.href) : null;
   if (named && named.origin !== location.origin) throw new Error('The script must come from this page’s own server.');
-  const script = test.script ?? (named ? await (await fetch(named)).text() : null);
   const lockstep = query.get('lockstep') === '1';
-  const reference = query.get('reference') ? new Uint8Array(await (await fetch(query.get('reference'))).arrayBuffer()) : null;
-  const art = wide > 800 || tall > 600 ? await fetchArt() : [];
+  const [presenter, script, reference, art] = await Promise.all([
+    (webgpu ? createRenderer : createPresenter)(canvas, {
+      onLost: (message) => { state.messages.push(message); say(message); },
+      enhance: query.get('enhance') ?? test.enhance ?? (testRun || compared ? 'original' : null), timing: query.has('gputime'),
+      check: compared }),
+    test.script ?? (named ? fetch(named).then((r) => r.text()) : null),
+    query.get('reference') ? fetch(query.get('reference')).then(async (r) => new Uint8Array(await r.arrayBuffer())) : null,
+    wide > 800 || tall > 600 ? fetchArt() : [],
+    loot.prepare(),
+  ]);
+  state.presenter = presenter;
+  state.enhance = presenter.enhancer.settings;
   // Without the paintings the menus stand between black sides.
   const backgrounds = config?.backgrounds !== false && new URL(config?.backgrounds ?? '../backgrounds/', root);
   if (wide > 800 && backgrounds) state.presenter.loadBackgrounds(backgrounds).catch(fail);
   const started = wide;
   const startedLines = tall;
-  await loot.prepare();
+  const compiled = await program;
 
   const Module = {
     canvas,
@@ -227,7 +255,12 @@ async function start() {
     // SDL's own divides by 4n, but Emscripten hands its main-thread calls pointers as Numbers.
     SDL3: { CPtrToHeap32Index: (pointer) => Number(pointer) / 4 },
     arguments: ['-w', ...extra],
-    locateFile: (file) => new URL(`../build/${file}`, import.meta.url).href,
+    locateFile: (file) => new URL(file, programs).href,
+    // The program is compiled already; the game's threads are sent the same module by Emscripten.
+    ...(compiled && { instantiateWasm: (imports, done) => {
+      WebAssembly.instantiate(compiled, imports).then((instance) => done(instance, compiled), fail);
+      return {};
+    } }),
     print: (line) => keep(line, console.log),
     printErr: (line) => keep(line, console.info),  // the game's stderr is its log, not its errors
     preRun: [(m) => {
@@ -447,6 +480,14 @@ let sync = null;
 const showServer = setUpSaves(player, () => state.module !== null && state.exited === null, extras);
 setUpLoot(document.getElementById('loot'), loot);
 state.loot = loot;  // for the tests
+// A test run takes nothing kept, as one that names its enhancements does not.
+state.picture = setUpPicture(document.getElementById('picture'), state,
+  { keep: !testRun && !query.has('enhance') && test.enhance === undefined });
+// Only where the server gives all of the game's files: a player's own are on their computer already.
+if (config?.assets === 'hosted') {
+  document.getElementById('keep-row').hidden = false;
+  setUpKeep(document.getElementById('keep'), document.getElementById('keep-note'), () => state.module !== null);
+}
 
 // SDL asks to be told of the page closing; Emscripten's handler for that aborts on wasm64. A
 // player in a running game is asked first: what was not saved is lost.

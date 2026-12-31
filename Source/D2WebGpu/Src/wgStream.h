@@ -160,6 +160,10 @@ void SendPalette(const uint32_t* pArgb);
 void SendCheck(const uint8_t* pPixels, int nWidth, int nHeight);
 // The world is drawn and nothing over it: the page's enhancements keep the scene as it is.
 void SendWorld();
+// The lights on the picture being recorded (D2WebGpu.h, 17).
+void SendLights(const uint32_t* pWords, uint32_t nWords);
+// Reads the game's lights for this picture and sends them (wgLights.cpp).
+void SendGameLights(bool bPerspective, int nWidth, int nHeight);
 // nRecordUs: what the game's thread took from the frame's BeginScene to here.
 void SendFrame(int nViewX, int nViewY, int nViewWidth, int nViewHeight, int nScaleMode, uint32_t nRecordUs);
 // The end of a picture that is not shown: its check runs, nothing is presented. bSent: it was

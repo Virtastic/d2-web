@@ -88,6 +88,10 @@ Without a terminal it stops unless `D2_HTTPS=on` says so.
 On a server that is installed already: `D2_URL=https://play.example.com/ D2_HTTPS=on d2-host start`; `D2_HTTPS=off`
 turns it off. If no certificate arrives, `d2-host logs` says why.
 
+HTTP/3 is off. `D2_HTTP3=on` (with `D2_HTTPS=on`) lets Caddy offer it too, which can help players on a link that
+loses packets. It opens UDP port 443, which your firewall or router has to let through; browsers that cannot reach it
+go on over TCP. `D2_HTTP3=off` closes the port again.
+
 For testers: `D2_ACME_CA` (a certificate authority's directory address) and `D2_ACME_ROOT` (the file of the root to
 trust it by) use another authority.
 
@@ -277,6 +281,7 @@ says where they are. `d2-host uninstall --delete-accounts` deletes all of that. 
 |---|---|---|
 | `D2_URL` | `http://localhost:8080/` (with your port) | the address players open |
 | `D2_HTTPS` | `on` for a new installation given an `https` name and no proxy | `on`: Caddy gets the certificate for `D2_URL`'s name; ports 80 and 443 |
+| `D2_HTTP3` | `off` | `on`, with `D2_HTTPS=on`: HTTP/3 too, on UDP port 443 |
 | `D2_KEEPER` | `on` for a new installation | the container that lets the admin page restart, update and change settings |
 | `D2_BIND` | `127.0.0.1` | address of this machine to listen on; `0.0.0.0` for every interface. With `D2_HTTPS=on` always `127.0.0.1` |
 | `D2_PORT` | `8080` | port |
@@ -326,7 +331,10 @@ From a tree whose builds are finished:
     selfhost/pack <output folder> [<tree with build-wasm/ and build-realm/>] [<address>] [<notes file>]
 
 writes `d2-host-<version>.tar.gz`, its `.sha256` and `install.sh` into the folder: the files of the images,
-`d2-host`, the licences and the realm server without its symbols. It lists what it packed, and refuses game archives,
+`d2-host`, the licences and the realm server without its symbols. The program is compressed here, with `brotli`
+(which the machine that packs needs), and the server sends that copy. `d2-host-<version>.symbols` beside the package,
+not in it, names the program's functions for reading crash reports ([building.md](../docs/building.md#crash-reports)).
+It lists what it packed, and refuses game archives,
 Windows programs and pictures. `<address>` is where the folder will be served, over HTTPS; it is written into
 `install.sh`. A notes file is put beside them as `notes.txt`: what is new, which the admin page shows before an update.
 For the releases:

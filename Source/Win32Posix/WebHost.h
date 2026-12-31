@@ -49,6 +49,10 @@ bool WebHost_PageHidden(void);
 // other bits change with every new text of the filter, which the page has then left in /loot.txt.
 uint32_t WebHost_Loot(void);
 
+// The video options' gamma and contrast (D2Uni), which the page's last pass applies to the picture:
+// gamma | contrast << 8, or 0 where they leave it as drawn (web/enhance.mjs, toneValues).
+void WebHost_SetTone(uint32_t nTone);
+
 // The time in its video of the picture about to be presented, and the video's length; a negative
 // time: no video. The page sets it beside the sound it is playing, to measure how far apart they are.
 void WebHost_VideoStamp(double dPictureMs, double dLengthMs);

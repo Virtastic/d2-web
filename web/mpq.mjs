@@ -162,7 +162,19 @@ export function openArchive(path) {
       throw new Error(`holds ${name} in a compression this check does not read`);
     };
 
-    return { size, has: (name) => find(name) !== null, head: head_, close: () => closeSync(fd) };
+    // Every file, by the two hashes of its name: where it lies and how long it is there (warm.mjs).
+    const layout = () => {
+      const files = new Map();
+      for (let i = 0; i < hashCount; i++) {
+        const block = hashes.readUInt32LE(i * 16 + 12);
+        if (block >= blockCount || blocks.readUInt32LE(block * 16 + 12) < 0x80000000) continue;
+        files.set(`${hashes.readUInt32LE(i * 16)}:${hashes.readUInt32LE(i * 16 + 4)}`,
+          [start + blocks.readUInt32LE(block * 16), blocks.readUInt32LE(block * 16 + 4)]);
+      }
+      return files;
+    };
+
+    return { size, has: (name) => find(name) !== null, head: head_, layout, close: () => closeSync(fd) };
   } catch (error) {
     closeSync(fd);
     throw error;

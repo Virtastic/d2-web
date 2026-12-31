@@ -18,6 +18,19 @@ and 5 GB of disk. The result is `build-wasm/opend2.js` and `build-wasm/opend2.wa
 |`D2_WASM_IMAGE`|another builder image; the default is `emscripten/emsdk:6.0.5`. One with Ninja lets you add `-G Ninja`|
 |`D2_FFMPEG_SRC`|an FFmpeg 6.1.2 source folder, for the videos. Without it the build has none. See [ffmpeg-build.README.md](../cmake/ffmpeg-build.README.md)|
 
+## Crash reports
+
+The browser's copy of the program carries no function names, so a stack trace from it reads `wasm-function[1234]`.
+`build-wasm/opend2.js.symbols`, written by the same link, has one `index:name` a line:
+
+```sh
+grep '^1234:' build-wasm/opend2.js.symbols | c++filt
+```
+
+The names belong to that one build. Keep the file for as long as the build is out; `selfhost/pack` puts it beside the
+package as `d2-host-<version>.symbols`. Functions named `byn$fpcast-emu$...` are the call adapters, one for the function
+named after them.
+
 Options for the configure step:
 
 |Option|Meaning|

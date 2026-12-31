@@ -1,7 +1,9 @@
 // The pipelines that draw the scene (scene-wgsl.mjs), each made when it is first needed, or ahead
 // of that (prepare).
 import { CHUNKS, PAGE_BINDING } from './enlarge.mjs';
-import { ADDED_WGSL, COLOUR_WGSL, INDEXED_WGSL, PALETTE_WGSL, RESOLVE_WGSL, SHADE_WGSL, SLANT_WGSL } from './scene-wgsl.mjs';
+import { LAMPS_WGSL } from './lights.mjs';
+import { RESOLVE_WGSL } from './resolve-wgsl.mjs';
+import { ADDED_WGSL, COLOUR_WGSL, INDEXED_WGSL, PALETTE_WGSL, SHADE_WGSL, SLANT_WGSL } from './scene-wgsl.mjs';
 
 export const INSTANCE_BYTES = 80;
 export const VIEW_BYTES = 48;  // scene-wgsl.mjs, View
@@ -29,7 +31,9 @@ export function createScenePipes(device, cache) {
   const read = (sampleType, viewDimension = '2d') => ({ visibility: FRAGMENT, texture: { sampleType, viewDimension } });
   // One layout for every pipeline that draws the scene: they take turns within a pass.
   const drawLayout = device.createBindGroupLayout({ entries: [{ visibility: VERTEX | FRAGMENT, buffer: {} },
-    read('uint', '2d-array'), read('uint'), read('uint'), read('float'), read('float'), { visibility: FRAGMENT, sampler: {} }]
+    read('uint', '2d-array'), read('uint'), read('uint'), read('float'), read('float'), { visibility: FRAGMENT, sampler: {} },
+    read('float'),  // the lights' small picture (lights.mjs)
+    read('float')]  // the shadows' mask, for where walls are
     .map((e, binding) => ({ binding, ...e }))
     .concat(CHUNKS.map((_, i) => ({ binding: PAGE_BINDING + i, ...read('uint', '2d-array') }))) });
   const layout = device.createPipelineLayout({ bindGroupLayouts: [drawLayout] });
@@ -49,35 +53,44 @@ export function createScenePipes(device, cache) {
       [{ format: 'rg8uint' }, ...(lit ? [{ format: 'rgba8unorm', blend: MIXED }] : [])])),
     // The full-colour scene's, for a Put. glow: with what is added as light as a second target. shaped:
     // the light has a direction (it needs the ground's light). figures: their colours run into each other.
-    coloured: (put, lit, glow, shaped = false, figures = false) => keep(`coloured ${put} ${lit} ${glow} ${shaped} ${figures}`, () => {
+    // fires: each fire and spell casts its own light (lights.mjs).
+    coloured: (put, lit, glow, shaped = false, figures = false, fires = false) => keep(`coloured ${put} ${lit} ${glow} ${shaped} ${figures} ${fires}`, () => {
       const shader = module('coloured', COLOUR_WGSL);
       const times = put === PUT.multiply;
       return drawer(shader, times ? 'multiply' : glow ? 'glowing' : 'fs',
         [{ format: 'rgba16float', blend: times ? TIMES : PREMULTIPLIED },
           ...(glow ? [times ? { format: 'rgba8unorm', writeMask: 0 } : { format: 'rgba8unorm', blend: PREMULTIPLIED }] : [])],
-        { tinted: lit ? 1 : 0, shaped: shaped ? 1 : 0, figures: figures ? 1 : 0 });
+        { tinted: lit ? 1 : 0, shaped: shaped ? 1 : 0, figures: figures ? 1 : 0, fires: fires ? 1 : 0 });
     }),
+    // Where the lights fall, ahead of the scene.
+    lamps: () => keep('lamps', () => whole(module('lamps', LAMPS_WGSL), 'fs', [{ format: 'rgba16float' }])),
     // The ground's light and the shadows' mask, and that over the scene.
     ground: () => keep('ground', () => drawer(module('coloured', COLOUR_WGSL), 'lit_ground', [{ format: 'rgba8unorm' }], {}, 'floors')),
     slant: () => keep('slant', () => whole(module('slant', SLANT_WGSL), 'fs', [{ format: 'rgba16float' }])),
     mask: () => keep('mask', () => drawer(module('coloured', COLOUR_WGSL), 'shadows', [MOST])),
     touching: () => keep('touching', () => drawer(module('coloured', COLOUR_WGSL), 'touching', [MOST], {}, 'walls')),
+    upright: () => keep('upright', () => drawer(module('coloured', COLOUR_WGSL), 'upright', [MOST], {}, 'uprights')),
     shade: (glow) => keep(`shade ${glow}`, () => whole(module('shade', SHADE_WGSL), 'fs',
       [{ format: 'rgba16float', blend: TIMES }, ...(glow ? [{ format: 'rgba8unorm', writeMask: 0 }] : [])])),
     // The palette scene as colours; added: only what was drawn as light.
     finished: (lit, added = false) => keep(`finished ${lit} ${added}`, () =>
       whole(module(`finished ${added}`, added ? ADDED_WGSL : PALETTE_WGSL), lit ? 'lit' : 'fs', [{ format: 'rgba8unorm' }])),
-    // The full-colour scene as a finished picture. wide: for a display brighter than white.
-    resolve: (format, wide) => keep(`resolve ${format} ${wide}`, () =>
-      whole(module('resolve', RESOLVE_WGSL), 'fs', [{ format }], { wide: wide ? 1 : 0 })),
+    // The full-colour scene as a finished picture. wide: for a display brighter than white. raw: the
+    // colours as they are, for enhance.mjs.
+    resolve: (format, wide, raw = false) => keep(`resolve ${format} ${wide} ${raw}`, () =>
+      whole(module('resolve', RESOLVE_WGSL), 'fs', [{ format }], { wide: wide ? 1 : 0, raw: raw ? 1 : 0 })),
     // What a full-colour scene draws with, made ahead. want: as the renderer's wanted() gives it.
-    prepare({ lit, glow, shaped, soft, bright, figures }) {
+    prepare({ lit, glow, shaped, soft, bright, figures, fires, raw }) {
       ahead = [];
-      for (const put of [PUT.over, PUT.multiply]) for (const light of new Set([false, shaped])) pipes.coloured(put, lit, glow, light, figures);
+      for (const put of [PUT.over, PUT.multiply]) for (const light of new Set([false, shaped])) {
+        for (const lamps of new Set([false, !!fires])) pipes.coloured(put, lit, glow, light, figures, lamps);
+      }
+      if (fires) pipes.lamps();
       if (shaped) { pipes.ground(); pipes.slant(); }
-      if (soft) { pipes.mask(); pipes.touching(); pipes.shade(glow); }
+      if (soft) { pipes.mask(); pipes.touching(); pipes.upright(); pipes.shade(glow); }
       pipes.resolve('rgba8unorm', false);
-      if (bright) pipes.resolve('rgba16float', true);
+      if (raw) pipes.resolve('rgba16float', false, true);
+      else if (bright) pipes.resolve('rgba16float', true);
       const all = ahead;
       ahead = null;
       return Promise.all(all);

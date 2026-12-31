@@ -1958,6 +1958,7 @@ extern "C" void WebGpu_WorldBegins(void) { s_bWorld = true; }
 
 extern "C" void WebGpu_WorldDrawn(void) {
     if (s_bWorld && !s_bMuted) {
+        D2WebGpu::SendGameLights(PerspectiveSet(), Width(), Height());
         D2WebGpu::SendWorld();
     }
     s_bWorld = false;

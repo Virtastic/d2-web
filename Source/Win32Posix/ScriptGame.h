@@ -23,4 +23,7 @@ struct Input {
 // One turn of a verb; bFirst on the first. Called again while it answers kRunning.
 Status GameStep(const char* szVerb, const char* szArgs, const Input& tInput, bool bFirst, uint64_t nNowMs);
 
+// The level the player stands in, 0 outside a game. Only read, for what the page fetches ahead.
+int PlayerArea();
+
 }  // namespace Win32PosixScript

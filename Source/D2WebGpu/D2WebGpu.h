@@ -77,6 +77,11 @@
 //  16 kept      view x, y, w, h, scale mode, recording time in us, 1 it moves + 2 finer than a pixel,
 //               mouse x, y, the edges tiles are cut to (left, right, bottom), the tick's time in ms (f64),
 //               place (6 words)
+//  17 lights    count, ambient, then 7 words a light
+//                                            the room's own light (0 to 255), and the game's lights on
+//                                            this picture: x, y, reach across and
+//                                            down (game pixels in eighths), red | green << 8 | blue << 16 |
+//                                            owner's unit type << 24, an id, gamma (web/lights.mjs)
 //
 // A video's pictures do not come through the ring: the software driver presents them into
 // WebHost.cpp's mailbox, which the page's renderer takes while the ring is silent.
